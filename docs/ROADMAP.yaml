@@ -287,7 +287,7 @@ items:
     evidence: measured
     basis: Measured on this practice on 2026-11-12, two days after 1.15.0 added due dates, 3 of the 7 planned goals created since carry one. From 1.16.1 a goal can come back when a release is tagged, and the forecast pass proposes a date or a release for every planned goal it creates.
     falsifier: Count planned goals created after the 1.15.0 tag and before 2026-12-10 in this practice, and find that fewer than half have a due_at.
-    horizon: "1.17.20"
+    horizon: "1.17.21"
     steered: true
     status: predicted
     revisions:
@@ -303,6 +303,10 @@ items:
         from: 0.4
         to: 0.4
         reason: "Past its 1.17.12 horizon the same day: three patch releases were cut on 2026-11-19, so a release number does not track a window that ends on 2026-12-10. The horizon moves past the window, and the measurement is taken on that date. The confidence holds; nothing new was measured."
+      - "on": "2026-11-28"
+        from: 0.4
+        to: 0.4
+        reason: "Past its 1.17.20 horizon, with the window open to 2026-12-10, so the horizon moves to 1.17.21. Measured today: 6 of the 14 goals still planned that were created since 1.15.0 carried a due date (43%). The forecast pass that day then gave a date to the other 8, so the count now reads 16 of 16, but by the pass's own hand, not by goals created with one. The confidence holds until the 2026-12-10 measurement, which should count goals created after today separately."
 
   - id: cortex-connect
     title: A local practice moves onto Cortex in one command
@@ -317,3 +321,14 @@ items:
     resolved_in: "1.17.0"
     reason: "Graded at 1.17.11, shipped in 1.17.0 as `empirica mesh connect` rather than under a `cortex` verb. It signs in, registers the practice under its own id and imports its artifacts and links. Its first real run, on another practice on 2026-11-15, registered it and created 213 of 225 artifacts with 91 links; 12 sources failed on Cortex's side. The no-team clause does not arise: every Cortex user belongs to an org, so there is no no-team case to refuse."
 
+  - id: org-map-provisioning
+    title: A member's practices are set up from the organisation's map
+    prediction: A member who joins an organisation on Cortex runs one command and gets the local practices the organisation's map assigns them (shared ones cloned, with their type, domain and skills), instead of setting each up by hand.
+    confidence: 0.5
+    evidence: reported
+    basis: The organisation map's schema is in review on the Cortex side and covers what local setup needs (practice names, the nine practice templates, harness, repository, status); core's setup already provisions from a workflow protocol the same way. The schema is not settled yet, and a new member's history did not carry over by the manual path in November.
+    falsifier: By the horizon release, the command that provisions practices does not accept an organisation map, or provisioning a member from a map produces practices whose type, domain or repository differ from what the map names.
+    horizon: "1.17.24"
+    steered: true
+    status: predicted
+    made_in: "1.17.20"
