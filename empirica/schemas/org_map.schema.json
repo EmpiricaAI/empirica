@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cortex.getempirica.com/schemas/org_map/0.2.0",
+  "title": "Org map",
+  "description": "An admin-owned description of one organisation: what it does, how its people work, its functions and its shared practices. Produced by the admin interview (Set A answers, Set B predictions) and edited by the org admin. Never holds emails or free-text identity: people are referenced by user id, added through a form. Cortex owns this schema; core vendors it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "org"
+  ],
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "0.2.0"
+      ]
+    },
+    "org": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "company",
+            "team"
+          ]
+        },
+        "size_band": {
+          "enum": [
+            "1-5",
+            "6-20",
+            "21-100",
+            "100+"
+          ]
+        },
+        "work_kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "build_software",
+                  "research",
+                  "writing",
+                  "outreach",
+                  "client_work",
+                  "operations",
+                  "data"
+                ]
+              },
+              "frequency": {
+                "enum": [
+                  "often",
+                  "sometimes"
+                ]
+              },
+              "people_band": {
+                "enum": [
+                  "1",
+                  "2-5",
+                  "6+"
+                ]
+              }
+            }
+          }
+        },
+        "default_seat_mode": {
+          "enum": [
+            "local",
+            "cloud",
+            "mix"
+          ]
+        },
+        "ai_tools": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "claude",
+              "chatgpt",
+              "mistral",
+              "other"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "human_gates": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "external_send",
+              "spending",
+              "legal",
+              "deleting"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "default_harness": {
+          "enum": [
+            "claude-code",
+            "ecodex",
+            "both",
+            "none"
+          ],
+          "description": "The harness a local seat gets when its function names none (Set A asks it once)."
+        }
+      }
+    },
+    "functions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "description": "A slug such as 'engineering' or 'client-work', never a person's name."
+          },
+          "work_kinds": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "build_software",
+                "research",
+                "writing",
+                "outreach",
+                "client_work",
+                "operations",
+                "data"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "seat_mode": {
+            "enum": [
+              "local",
+              "cloud",
+              "connect-existing"
+            ]
+          },
+          "harness": {
+            "enum": [
+              "claude-code",
+              "ecodex",
+              "both",
+              "none"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "user_id"
+              ],
+              "properties": {
+                "user_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$",
+                  "description": "A Cortex user id of this org; Cortex refuses any id that is not one."
+                },
+                "seat_mode": {
+                  "enum": [
+                    "local",
+                    "cloud",
+                    "connect-existing"
+                  ],
+                  "description": "This person's seat, when it differs from the function's."
+                }
+              }
+            }
+          },
+          "practices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/practice"
+            }
+          }
+        }
+      }
+    },
+    "shared_practices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/practice"
+      }
+    }
+  },
+  "$defs": {
+    "practice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "template"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "template": {
+          "enum": [
+            "coordinator",
+            "support",
+            "builder",
+            "writer",
+            "outreach",
+            "engagement",
+            "operations",
+            "analyst",
+            "research"
+          ]
+        },
+        "purpose": {
+          "enum": [
+            "function",
+            "coordinator",
+            "engagement"
+          ]
+        },
+        "client_org_id": {
+          "type": "string",
+          "pattern": "^org-[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "status": {
+          "enum": [
+            "predicted",
+            "confirmed",
+            "created"
+          ],
+          "description": "predicted (from the interview), confirmed (by the admin), created (set only by Cortex when the practice is registered; an admin write that sets or removes it is refused)."
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^(https://|ssh://|git@)[A-Za-z0-9._~:/@%+=-]{1,280}$",
+          "description": "Where a shared practice's repo lives, so a second member clones it instead of starting empty."
+        },
+        "harness": {
+          "enum": [
+            "claude-code",
+            "ecodex",
+            "both",
+            "none"
+          ],
+          "description": "For shared practices, which belong to no function; a function's practices take the function's harness."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "predicted_by": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_.-]{0,62}$",
+          "description": "The rule that predicted this practice (for counting confirm/edit/reject outcomes per rule)."
+        }
+      }
+    }
+  }
+}
