@@ -2807,6 +2807,35 @@ def _update_foreign_artifact(atype: str, aid: str, item: dict) -> tuple[int, lis
     return (1 if result.get("updated") else 0), errs, rejected_entry
 
 
+def _restamp_goal_extras(cursor, aid: str, extras: dict, errors: list) -> None:
+    """Rewrite the goal's note for each goal_data field set outside the columns it reconciles (kind, engagement), so a
+    rebuild from notes keeps them; a failed rewrite is reported, never silent."""
+    from empirica.core.canonical.empirica_git.goal_note_state import restamp_goal_note
+
+    for action, extra in extras.items():
+        if extra is not None and not restamp_goal_note(cursor.connection, aid, action, extra=extra):
+            errors.append(f"goal {aid[:8]}: {action} set, but its git note was not rewritten (a rebuild would lose it)")
+
+
+def _set_goal_engagement(cursor, aid: str, updates: dict) -> bool:
+    """Put the engagement in goal_data too (Goal.to_dict carries it, and the goal's note is built from goal_data): column and
+    body move together, or a rebuild from notes brings back the old value. False when the goal does not exist."""
+    if "goal_data" in updates:
+        data = json.loads(updates["goal_data"])
+    else:
+        row = cursor.execute("SELECT goal_data FROM goals WHERE id = ?", (aid,)).fetchone()
+        if not row:
+            return False
+        try:
+            data = json.loads(row[0]) if row[0] else {}
+        except (TypeError, ValueError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+    updates["engagement_id"] = updates["engagement_id"] or None  # empty detaches
+    updates["goal_data"] = json.dumps({**data, "engagement_id": updates["engagement_id"]})
+    return True
+
+
 def _apply_session_row(cursor, atype: str, aid: str, item: dict, errors: list, rejected_report: list) -> int:
     """Correct one row in sessions.db. Mirror of `_apply_foreign` for the local store."""
     import time as _time
@@ -2844,6 +2873,11 @@ def _apply_session_row(cursor, atype: str, aid: str, item: dict, errors: list, r
         meta = {k: v for k, v in meta.items() if k != "kind"} | ({"kind": kind} if kind else {})
         updates["goal_data"] = json.dumps({**data, "metadata": meta})
 
+    engagement_set = atype == "goal" and "engagement_id" in updates
+    if engagement_set and not _set_goal_engagement(cursor, aid, updates):
+        errors.append(f"goal {aid[:8]}: not found")
+        return 0
+
     table, id_col = ARTIFACT_TABLES[atype]
     sets = ", ".join(f"{k} = ?" for k in updates)
     try:
@@ -2855,11 +2889,11 @@ def _apply_session_row(cursor, atype: str, aid: str, item: dict, errors: list, r
         changed = cursor.rowcount
         from empirica.core.canonical.empirica_git.due_note import note_needs_restamp, restamp_note
 
-        if kind_set:
-            from empirica.core.canonical.empirica_git.goal_note_state import restamp_goal_note
-
-            if not restamp_goal_note(cursor.connection, aid, "kind", extra={"metadata": meta}):
-                errors.append(f"goal {aid[:8]}: kind set, but its git note was not rewritten (a rebuild would lose it)")
+        extras = {
+            "kind": {"metadata": meta} if kind_set else None,
+            "engagement": {"engagement_id": updates.get("engagement_id")} if engagement_set else None,
+        }
+        _restamp_goal_extras(cursor, aid, extras, errors)
         if note_needs_restamp(atype, updates):
             # A snooze, a cleared date, an assumption's outcome or a decision's assessment reaches the note, or a
             # rebuild brings back the old value.

@@ -1677,6 +1677,11 @@ def handle_goals_list_command(args):
             base_query += " AND s.ai_id = ?"
             params.append(ai_id)
 
+        engagement_id = getattr(args, "engagement_id", None)
+        if engagement_id:  # remote client work: the goals of one CRM engagement (prop_w5px4oq7)
+            base_query += " AND g.engagement_id = ?"
+            params.append(engagement_id)
+
         # Filter by completion status. is_completed BOOLEAN is canonical; status
         # text has historical drift. Helper keeps complexity down.
         status_sql, status_params = _build_goals_status_filter(status_filter, show_completed)

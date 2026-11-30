@@ -56,7 +56,9 @@ ARTIFACT_UPDATABLE_FIELDS: dict[str, set[str]] = {
     "source": {"confidence", "description", "visibility"},
     # `due_at` is when the item comes back up (empirica/data/due.py): moving it is a snooze, null clears it.
     # `kind` (core/work_kinds.py) lives in goal_data.metadata, not a column; graph_commands writes it there (goal 1dfb9911).
-    "goal": {"objective", "status", "due_at", "kind", "visibility"},
+    # `engagement_id` (column and goal_data): a goal started before its CRM engagement existed is attached later
+    # (Easy Computers, prop_w5px4oq7). The id is opaque, CRM's lane; core does not look it up. Null detaches.
+    "goal": {"objective", "status", "due_at", "kind", "visibility", "engagement_id"},
     # A lesson's TEXT is immutable by the same rule as a finding's claim — a lesson
     # that turns out wrong is superseded, not edited. What is correctable is the
     # governance metadata, and `sharing_policy` is the one that matters: it decides

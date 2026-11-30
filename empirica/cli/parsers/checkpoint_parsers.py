@@ -2162,6 +2162,9 @@ Example:
         ),
     )
     goals_list_parser.add_argument("--ai-id", help="Filter by AI identifier")
+    goals_list_parser.add_argument(
+        "--engagement-id", help="Filter by CRM engagement (goals created or attached with it)"
+    )
     goals_list_parser.add_argument("--session-id", help="Derive project_id from session (convenience)")
     goals_list_parser.add_argument("--transaction-id", help="Filter by transaction ID (measurement scope)")
     goals_list_parser.add_argument("--project-id", help="Filter by project ID (structural scope)")
