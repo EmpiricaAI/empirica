@@ -104,6 +104,17 @@ def update_session_project(session_id: str, project_id: str) -> bool:
         return False
 
 
+def _current_practitioner() -> str | None:
+    """The Claude conversation (claude_session_id) this process runs in, the practitioner a new session belongs to (goal
+    4f71e98b). None outside Claude Code or when it cannot be told."""
+    try:
+        from empirica.utils.session_resolver import get_claude_session_id
+
+        return get_claude_session_id()
+    except Exception:
+        return None
+
+
 class SessionRepository(BaseRepository):
     """Handles session-related database operations"""
 
@@ -143,6 +154,9 @@ class SessionRepository(BaseRepository):
             instance_id = R.instance_id()
 
         session_id = str(uuid.uuid4())
+        # The practitioner (the Claude conversation) this session belongs to, so a practitioner's own view can tell its
+        # artifacts from the rest of the practice's (goal 4f71e98b). None outside Claude Code.
+        practitioner_id = _current_practitioner()
         # project_id lands on the LOCAL row too, not only the global registry
         # below. Before this, the parameter was accepted and silently dropped
         # locally — the CLI's separate link_session_to_project step was the
@@ -153,8 +167,8 @@ class SessionRepository(BaseRepository):
             """
             INSERT INTO sessions (
                 session_id, ai_id, user_id, start_time, components_loaded,
-                subject, bootstrap_level, instance_id, parent_session_id, project_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                subject, bootstrap_level, instance_id, parent_session_id, project_id, practitioner_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 session_id,
@@ -167,6 +181,7 @@ class SessionRepository(BaseRepository):
                 instance_id,
                 parent_session_id,
                 project_id,
+                practitioner_id,
             ),
         )
 
@@ -430,8 +445,8 @@ class SessionRepository(BaseRepository):
             """
             INSERT INTO sessions (
                 session_id, ai_id, start_time, components_loaded,
-                bootstrap_level, instance_id, project_id, session_notes
-            ) VALUES (?, ?, ?, 0, 1, ?, ?, 'auto-healed (cross-project session reuse)')
+                bootstrap_level, instance_id, project_id, session_notes, practitioner_id
+            ) VALUES (?, ?, ?, 0, 1, ?, ?, 'auto-healed (cross-project session reuse)', ?)
         """,
             (
                 session_id,
@@ -439,6 +454,7 @@ class SessionRepository(BaseRepository):
                 datetime.now(timezone.utc).isoformat(),
                 instance_id,
                 project_id,
+                _current_practitioner(),
             ),
         )
 

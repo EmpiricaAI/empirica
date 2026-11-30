@@ -1639,6 +1639,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Allow `assumptions.status` = 'expired': an assumption nobody checked before its subject went away (a removed code path, a window that passed), the same word the falsifier verdict uses. verified and falsified were the only closes, so the gardening pass of 2026-11-12 left 4 moot assumptions open rather than mislabel them (David's ruling). SQLite cannot widen a CHECK in place, so the table is rebuilt from its own stored SQL (every column added by later migrations is kept), rows copied, indexes and triggers recreated, inside a savepoint. Idempotent: a table that already allows 'expired' is left alone.",
         lambda cursor: migration_080_assumption_expired_status(cursor),
     ),
+    (
+        "081_session_practitioner",
+        "Add `practitioner_id` to sessions: the Claude conversation (claude_session_id) the session belongs to. Artifacts accrue to the practice and calibration to the practitioner (David 2026-09-21); in a shared practice every member sees every artifact, and a practitioner's own view (the statusline's 'mine' count) needs to know which sessions are its own (David 2026-11-30, goal 4f71e98b). user_id was meant for this and is empty in every row. Nullable, not backfilled: a session's conversation cannot be recovered after the fact.",
+        lambda cursor: migration_081_session_practitioner(cursor),
+    ),
 ]
 
 
@@ -3069,6 +3074,12 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+def migration_081_session_practitioner(cursor: sqlite3.Cursor):
+    """sessions.practitioner_id: the Claude conversation a session belongs to (goal 4f71e98b)."""
+    add_column_if_missing(cursor, "sessions", "practitioner_id", "TEXT")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_practitioner ON sessions(practitioner_id)")
 
 
 def migration_080_assumption_expired_status(cursor: sqlite3.Cursor):

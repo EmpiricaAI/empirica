@@ -185,7 +185,7 @@ projects (1) ──> (N) auto_captured_issues
 
 ## Table Inventory (generated)
 
-**65 tables** (+ 0 FTS5 shadow tables), **126 indexes**, **5 triggers** — the schema a fresh install materialises: `ALL_SCHEMAS` plus every migration in `empirica/data/migrations/migrations.py`, applied in order.
+**65 tables** (+ 0 FTS5 shadow tables), **127 indexes**, **5 triggers** — the schema a fresh install materialises: `ALL_SCHEMAS` plus every migration in `empirica/data/migrations/migrations.py`, applied in order.
 
 Regenerate with `python3 scripts/gen_schema_doc.py`; CI fails when this block is stale. A live database can hold tables outside this inventory (created lazily by code, or left behind by removed schemas): `python3 scripts/gen_schema_doc.py --diff-db <sessions.db>` lists them.
 
@@ -1118,7 +1118,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `description` TEXT
 
 #### `sessions`
-**17 columns**
+**18 columns**
 - `session_id` TEXT PRIMARY KEY
 - `ai_id` TEXT NOT NULL
 - `user_id` TEXT
@@ -1136,7 +1136,8 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `subject` TEXT
 - `instance_id` TEXT
 - `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-- *indexes:* `idx_sessions_instance`, `idx_sessions_parent`
+- `practitioner_id` TEXT
+- *indexes:* `idx_sessions_instance`, `idx_sessions_parent`, `idx_sessions_practitioner`
 
 #### `subagent_sessions`
 **10 columns**
