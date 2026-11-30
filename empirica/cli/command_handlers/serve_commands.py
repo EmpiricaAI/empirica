@@ -56,6 +56,20 @@ def handle_serve_service_command(args):
 
     try:
         if action == "install":
+            # A unit whose server cannot start restarts until systemd gives up (a pipx install without the [api] extra,
+            # Francisco's shared-server seat, prop_qjrjew6sj); provisioning checked this, the command itself did not.
+            from empirica.cli.command_handlers.provision_practice_commands import _api_extra_missing
+
+            missing = _api_extra_missing()
+            if missing:
+                return _emit(
+                    {
+                        "ok": False,
+                        "error": f"the server needs the [api] extra, which this install lacks: {missing}. Install it "
+                        "(pipx install --force 'empirica[api]', or pip install 'empirica[api]'), then run this again",
+                    },
+                    1,
+                )
             root = Path(getattr(args, "path", None) or ".").resolve()
             unit = svc.install(
                 root,

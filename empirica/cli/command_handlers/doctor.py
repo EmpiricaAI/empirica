@@ -331,7 +331,10 @@ def _is_checkout(d: Path) -> bool:
     package — not by directory name, which any clone, backup or docs folder shadows.
     """
     pyproject = d / "pyproject.toml"
-    if not (d / "empirica" / "__init__.py").is_file() or not pyproject.is_file():
+    try:
+        if not (d / "empirica" / "__init__.py").is_file() or not pyproject.is_file():
+            return False
+    except OSError:  # another account's directory (/home/empirica on a shared server): not a checkout, not a crash
         return False
     try:
         head = pyproject.read_text()[:2000]

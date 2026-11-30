@@ -154,8 +154,40 @@ def _auto_detect_project_id(project_id_arg, output_format):
     if project_id:
         return project_id, None
 
-    # Method 2: Git remote URL (fallback for repos without project-init or no active context)
+    # Method 2: the practice this command runs in, by its own .empirica/project.yaml (a plain terminal has no session
+    # context; this step was documented and missing, so a registered practice failed on the git-remote match below:
+    # Francisco's shared-server seat, prop_a4kz3o44x).
+    project_id = _resolve_project_via_cwd()
+    if project_id:
+        return project_id, None
+
+    # Method 3: Git remote URL (fallback for repos without project-init)
     return _resolve_project_via_git(output_format)
+
+
+def _resolve_project_via_cwd() -> str | None:
+    """The project_id in the nearest .empirica/project.yaml at or above the working directory, up to the git root."""
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    here = Path.cwd().resolve()
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5)
+    stop = Path(top.stdout.strip()).resolve() if top.returncode == 0 and top.stdout.strip() else None
+    for d in (here, *here.parents):
+        candidate = d / ".empirica" / "project.yaml"
+        try:
+            if candidate.is_file():
+                data = yaml.safe_load(candidate.read_text(encoding="utf-8")) or {}
+                pid = data.get("project_id") if isinstance(data, dict) else None
+                if pid:
+                    return str(pid)
+        except (OSError, yaml.YAMLError):
+            pass
+        if stop is not None and d == stop:
+            break
+    return None
 
 
 def _backfill_calibration_weights():
