@@ -2140,7 +2140,7 @@ def _rebuild_reflexes_only(args, output_format: str) -> int:
 
 REBUILD_VISIBILITY_NOTE = (
     "shared and public tags come back from the visibility notes each machine writes at POSTFLIGHT when "
-    "EMPIRICA_VISIBILITY_NOTES=1 (off by default; the latest entry wins); a tag set after a machine's last POSTFLIGHT comes back local, kept off Cortex. Re-tag it with "
+    "visibility notes (on by default, EMPIRICA_VISIBILITY_NOTES=0 turns them off; the latest entry wins); a tag set after a machine's last POSTFLIGHT comes back local, kept off Cortex. Re-tag it with "
     "update-artifacts (visibility shared). Lessons keep their sharing policy."
 )
 

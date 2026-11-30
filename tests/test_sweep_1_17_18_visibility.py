@@ -46,7 +46,7 @@ def test_a_profile_import_with_notes_off_leaves_visibility_alone(monkeypatch, tm
     """With the opt-in unset, import applied peers' notes: a row withdrawn here could come back shared and reach Cortex."""
     from empirica.core.canonical.empirica_git import profile_import
 
-    monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
     called = []
     monkeypatch.setattr(gx, "prepare_visibility_rebuild", lambda *a, **k: called.append("prepare") or set())
     monkeypatch.setattr(gx, "apply_visibility_notes", lambda *a, **k: called.append("apply") or 0)
@@ -67,7 +67,7 @@ def test_a_rebuild_with_notes_off_leaves_visibility_alone(monkeypatch):
 
     from empirica.cli.command_handlers import sync_commands
 
-    monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
     monkeypatch.setattr(gx, "apply_visibility_notes", lambda *a, **k: pytest_fail())
     rebuilt = {}
     sync_commands._rebuild_visibility(SimpleNamespace(adapter=SimpleNamespace(conn=None)), rebuilt, root="/nonexistent")
@@ -82,7 +82,7 @@ def test_a_rebuild_with_notes_off_prepares_nothing_and_keeps_an_old_marker(monke
     """The prepare gate, and (fourth pass) an opted-in rebuild's marker is kept: an opted-in export still needs it."""
     from empirica.cli.command_handlers import sync_commands
 
-    monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
     monkeypatch.setattr(gx, "prepare_visibility_rebuild", lambda *a, **k: pytest_fail())
     (tmp_path / ".empirica").mkdir()
     marker = tmp_path / ".empirica" / gx.REBUILD_MARKER
@@ -94,7 +94,7 @@ def test_a_rebuild_with_notes_off_prepares_nothing_and_keeps_an_old_marker(monke
 def test_doctor_is_quiet_about_visibility_with_notes_off(monkeypatch, tmp_path):
     from empirica.cli.command_handlers import doctor
 
-    monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
     (tmp_path / ".empirica").mkdir()
     (tmp_path / ".empirica" / gx.REBUILD_MARKER).write_text("{}")
     assert doctor.check_visibility_notes(tmp_path).status == doctor.SKIP

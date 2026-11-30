@@ -835,9 +835,10 @@ def _no_live_local_server_probe(request):
 @pytest.fixture(autouse=True)
 def _visibility_notes_off_unless_a_test_opts_in():
     """The opt-in comes from the developer's environment (Claude Code settings can set it), so a run on a machine that
-    opted in tested a different program than CI did (1.17.18 fifth pass). Tests that need it set it themselves.
+    opted in tested a different program than CI did (1.17.18 fifth pass). Tests that need it set it themselves. Pinned to
+    0 (off), not cleared: the notes are on by default since goal cbe438c6, and a cleared variable would turn them on.
     Its OWN MonkeyPatch, not the fixture: see no_real_service_mutations (depending on `monkeypatch` reorders teardown)."""
     mp = MonkeyPatch()
-    mp.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+    mp.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
     yield
     mp.undo()

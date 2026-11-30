@@ -93,9 +93,14 @@ def test_the_machine_name_is_ref_safe():
     assert re.fullmatch(r"[a-z0-9][a-z0-9-]*", gx.machine_name())
 
 
-def test_the_export_is_off_unless_asked_for(monkeypatch):
-    """1.17.15 sweep: the per-machine layout can still bring back a withdrawn share, so it stays opt-in."""
+def test_the_export_is_on_by_default_and_0_opts_out(monkeypatch):
+    """Default on since the 2026-11-23..30 trial on David's machine (goal cbe438c6: 11,275 artifacts in three practices agreed
+    between notes and stores, no visibility or sync error captured); EMPIRICA_VISIBILITY_NOTES=0 opts out."""
     monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+    assert gx.visibility_notes_enabled() is True
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
+    assert gx.visibility_notes_enabled() is False
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", " 0 ")
     assert gx.visibility_notes_enabled() is False
     monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "1")
     assert gx.visibility_notes_enabled() is True

@@ -618,7 +618,7 @@ class ProfileImporter:
 
         visibility: dict = {}
         if not notes_on:
-            visibility["skipped"] = "visibility notes are off (EMPIRICA_VISIBILITY_NOTES)"
+            visibility["skipped"] = "visibility notes are off (EMPIRICA_VISIBILITY_NOTES=0)"
         elif held_before is not None:
             try:
                 visibility["restored"] = notes.apply_visibility_notes(

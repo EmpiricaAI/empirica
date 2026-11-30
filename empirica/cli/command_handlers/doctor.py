@@ -642,7 +642,7 @@ def check_visibility_notes(cwd: Path | None = None) -> Check:
         return Check(
             "Visibility notes",
             SKIP,
-            f"off in this shell (EMPIRICA_VISIBILITY_NOTES=1 turns them on){leftover}",
+            f"off in this shell (EMPIRICA_VISIBILITY_NOTES=0; unset it to turn them back on){leftover}",
             data=health,
         )
     if health["rebuild_pending"]:

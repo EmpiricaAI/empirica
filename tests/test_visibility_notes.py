@@ -89,7 +89,7 @@ def test_the_export_is_on_unless_turned_off(practice, monkeypatch):
     try:
         _finding(db, "shared")
         # Off unless asked for (1.17.15 sweep: a withdrawn share can still come back across machines).
-        monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES", raising=False)
+        monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
         assert "visibility" not in gx.export_graph_notes(db.conn, str(practice), full=True)
         monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "1")
         assert "visibility" in gx.export_graph_notes(db.conn, str(practice), full=True)
