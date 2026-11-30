@@ -289,9 +289,14 @@ def _register_step(args, proj_dir: Path, dry_run: bool, run=None) -> dict:
     """Register the practice. ``changed`` is true only when it was not registered before: it used to be the command's
     success, so every idempotent re-run read as a change (gardening, unknown 599327d0)."""
     register_cmd = ["empirica", "project-register", ".", "--output", "json"]
+    before = _already_registered(proj_dir)
     if getattr(args, "no_cortex", False):
         register_cmd.append("--no-cortex")
-    before = _already_registered(proj_dir)
+    elif not before:
+        # Onboarding step 6 (Cortex prop_zkusssqai): when Cortex keeps another id than the one posted (diverged), a store
+        # this run just created adopts the server's id. Nothing depends on the new store's id yet; an already registered
+        # practice is left to a person's --reconcile.
+        register_cmd.append("--reconcile")
     ok, err = (run or _run)(register_cmd, proj_dir, dry_run)
     step = {"step": "project-register", "changed": ok and not before, "error": None if ok else err}
     if before:
