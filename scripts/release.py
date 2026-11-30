@@ -1873,6 +1873,8 @@ class ReleaseManager:
         self.run_command(["git", "tag", "-a", tag, "-m", f"Release {self.version}"])
 
         # Push
+        # --prepare ran the whole suite on this commit; the pre-push hook would run it again (goal a433e9fd)
+        os.environ["EMPIRICA_PREPUSH_SUITE"] = "0"
         self.run_command(["git", "push", "origin", "main", "--tags"])
         success(f"Created and pushed tag: {tag}")
 
@@ -2082,6 +2084,26 @@ brew install empirica
             self.run_command(["git", "checkout", "develop"])
             self.run_command(["git", "merge", "main", "-m", f"Merge main — post-release {self.version}"])
             self.run_command(["git", "push", "origin", "develop"], check=False)
+
+    def installed_hook_is_current(self) -> bool:
+        """Is .git/hooks/pre-push byte-identical to the tracked scripts/git-hooks/pre-push? No installed hook counts as current
+        only where there is no .git directory (an sdist or a CI checkout)."""
+        tracked = self.repo_root / "scripts" / "git-hooks" / "pre-push"
+        probe = subprocess.run(
+            ["git", "rev-parse", "--git-path", "hooks/pre-push"], capture_output=True, text=True, cwd=str(self.repo_root)
+        )
+        if probe.returncode != 0 or not tracked.exists():
+            return True
+        installed = Path(probe.stdout.strip())
+        if not installed.is_absolute():
+            installed = self.repo_root / installed
+        if not installed.exists():
+            warning("No pre-push hook installed: run make install-hooks so pushes run the suite gate.")
+            return False
+        if installed.read_bytes() != tracked.read_bytes():
+            return False
+        success("pre-push hook is the tracked one")
+        return True
 
     def run_ruff(self) -> bool:
         """Lint gate — mirrors the CI ruff check step.
@@ -2613,6 +2635,12 @@ brew install empirica
             # Gate: import smoke test
             if not self.run_import_check():
                 error("Import check failed — fix before publishing.")
+
+            # Gate: the installed pre-push hook is the tracked one. A stale copy missed a tracked fix for weeks (found
+            # 2026-11-30, goal a433e9fd): nothing reinstalls hooks after an update, and the push gate is the hook.
+            if not self.installed_hook_is_current():
+                error("The installed pre-push hook differs from scripts/git-hooks/pre-push. Run: make install-hooks")
+                sys.exit(1)
 
             # Gate: ruff (lint) — mirrors CI's ruff check step. Cheap; catches
             # the kind of leftover-import drift that broke v1.9.4's post-tag CI.

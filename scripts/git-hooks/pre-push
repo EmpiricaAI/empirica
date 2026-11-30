@@ -12,7 +12,7 @@
 # minutes a full run takes). It used to be left out as "rarer"; two type errors
 # in new test files reached develop in one session (2026-11-10), because pytest
 # does not type-check and CI runs `pyright empirica/ tests/`. Run the full trio
-# with `make check` before a release.
+# with `make check` before a release. The full test suite runs too (below).
 #
 # Install with `make install-hooks` (preserves any existing beads pre-push as
 # pre-push.beads and delegates to it below).
@@ -60,6 +60,54 @@ if [ -n "$PY_FILES" ] && command -v pyright >/dev/null 2>&1; then
     echo "✓ pre-push: pyright clean on the changed files." >&2
 elif [ -n "$PY_FILES" ]; then
     echo "pre-push: pyright not found — skipping the type check (pip install pyright)." >&2
+fi
+
+# The full non-integration suite, gated on pytest's own exit status (goal a433e9fd, 2026-11-28: 8 of a week's 17 mistakes were
+# pushes or commits past a gate: a pipeline that hid pytest's status, only the new tests run, a new file left unstaged, a
+# generated README not rebuilt; CI caught each one only after the push). The suite runs on the working tree, so the tree must
+# be what is pushed: uncommitted changes to tracked files, or an untracked .py under empirica/ or tests/ (a new module or
+# test the commit forgot), refuse the push first. Pushing only tags skips the suite; EMPIRICA_PREPUSH_SUITE=0 skips it too
+# (release.py --publish sets it: --prepare just ran the suite on that commit). EMPIRICA_PREPUSH_SUITE_CMD replaces the suite
+# command, for this hook's own tests. `git push --no-verify` skips the whole hook.
+PUSHES_BRANCH=$(printf '%s\n' "$PUSH_REFS" | while read -r lref lsha _rref _rsha; do
+    case "$lref" in refs/tags/*) ;; *) [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && echo yes ;; esac
+done | head -1)
+if [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ] && [ -n "$PUSHES_BRANCH" ]; then
+    NEW_PY=$(git ls-files --others --exclude-standard -- 'empirica/*.py' 'tests/*.py')
+    if [ -n "$NEW_PY" ]; then
+        echo "" >&2
+        echo "❌ pre-push: untracked Python files the push does not include — push aborted:" >&2
+        printf '   %s\n' $NEW_PY >&2
+        echo "   git add them (and commit), or remove them. CI would not see them; the suite here would." >&2
+        exit 1
+    fi
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+        echo "" >&2
+        echo "❌ pre-push: uncommitted changes — push aborted. The suite runs on the working tree, which must be what is pushed:" >&2
+        git status --short --untracked-files=no >&2
+        echo "   Commit or stash them, then push again." >&2
+        exit 1
+    fi
+    HEAD_SHA=$(git rev-parse HEAD)
+    NOT_HEAD=$(printf '%s\n' "$PUSH_REFS" | while read -r lref lsha _rref _rsha; do
+        case "$lref" in refs/tags/*) continue ;; esac
+        [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && [ "$lsha" != "$HEAD_SHA" ] && echo "$lref"
+    done | head -1)
+    if [ -n "$NOT_HEAD" ]; then
+        echo "" >&2
+        echo "❌ pre-push: $NOT_HEAD is not the checked-out commit, and the suite can only run on the working tree — push aborted." >&2
+        echo "   Check the branch out and push from there, or skip with --no-verify." >&2
+        exit 1
+    fi
+    SUITE_CMD=${EMPIRICA_PREPUSH_SUITE_CMD:-"python -m pytest tests/ -q -n auto --no-cov -m 'not integration' -p no:cacheprovider"}
+    echo "pre-push: full suite on the pushed commit ($SUITE_CMD)…" >&2
+    START=$(date +%s)
+    if ! sh -c "$SUITE_CMD" >&2; then
+        echo "" >&2
+        echo "❌ pre-push: the suite failed — push aborted. (Skip only on purpose: git push --no-verify.)" >&2
+        exit 1
+    fi
+    echo "✓ pre-push: suite green in $(( $(date +%s) - START ))s." >&2
 fi
 
 # Delegate to the beads pre-push (preserved by the installer) so JSONL-sync

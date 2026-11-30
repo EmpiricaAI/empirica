@@ -20,7 +20,8 @@
    Homebrew tap, and a fresh `pip -U` install. PyPI's simple index can lag the job by minutes.
 10. Refresh this machine: `pip install -e . --no-deps`,
     `empirica setup-claude-code --force` (deploys the prompt, hooks and skills to `~/.claude`; running sessions keep what they
-    loaded). Restart persistent listener units only if listener code changed.
+    loaded), and `make install-hooks` (the pre-push gate is the installed hook; `--prepare` refuses a stale one). Restart
+    persistent listener units only if listener code changed.
 
 Known quirks: the compliance report's `release_chain` check reads FAIL until the version is published; Chocolatey is skipped where
 there is no `choco` CLI; `release.py` returns you to `develop` after publish.
