@@ -58,3 +58,34 @@ def test_requests_for_planned_work_still_are(prompt):
 
 def test_the_nudge_list_still_suggests_structured_planning_for_framework_words():
     assert tracker._COMPLEX_WORK.search("open a transaction for this")
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Let's go on the next goals then",  # goal 5d950388: requests to carry out work, measured on real prompts
+        "go ahead and ship it",
+        "ok, refactor the listener",
+        "continue with the work",
+        "Now migrate the profiles to the new layout.",
+        "work on the cockpit bar next",
+        "yes, release it",
+    ],
+)
+def test_requests_to_carry_out_work_are_planned(prompt):
+    assert tracker._PLAN_REQUEST.search(prompt)
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "fix the typo in the README",  # small tasks keep the budget: their leading verbs are not in the request list
+        "add a comment there",
+        "update the date in the header",
+        "where are we at?",
+        "arm the monitor",
+        "the build is green",  # 'build' as a noun, not at the start of a request
+    ],
+)
+def test_small_tasks_and_questions_are_not(prompt):
+    assert not tracker._PLAN_REQUEST.search(prompt)
