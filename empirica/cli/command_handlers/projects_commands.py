@@ -2382,7 +2382,7 @@ def _register_project_id(args, project_yaml: dict, project_yaml_path: Path, proj
         project_id = own_copy["project_id"]
     else:
         project_id = project_yaml.get("project_id")
-        _finish_pending_claim(project_path)  # a claim that stopped after recording its entry
+        _settle_own_work(project_path)  # finishes a claim that stopped midway; a no-op otherwise
     if not project_id:
         sys.exit(
             _project_register_error(
@@ -2407,7 +2407,6 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
     other case."""
     import uuid
 
-    from empirica.core.identity_migration import local_db_rowid_marks
     from empirica.utils.yaml_cache import (
         OWN_COPY_KEY,
         load_yaml_cached,
@@ -2445,7 +2444,7 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
         if answer.get("status") in (200, 201) and answer.get("named_id") == candidate and not answer.get("diverged"):
             _set_local_keys(project_path, {OWN_COPY_KEY: candidate})
             _record_owner_entry(project_path, tenant, candidate, verified_owner=True)
-            report = _finish_pending_claim(project_path)
+            report = _settle_own_work(project_path)
             return {"project_id": candidate, "verified": True, "rekeyed_from": None, "report": report}
         if answer.get("outcome") != "owner_conflict":
             raise ValueError(
@@ -2455,14 +2454,9 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
         if candidate == recorded:
             _set_local_keys(project_path, {OWN_COPY_KEY: None})  # the record named someone else's copy: dropped
     new_id = str(uuid.uuid4())
-    pending = (
-        {PENDING_CLAIM_KEY: {"from": tracked_id, "to": new_id, "upto": local_db_rowid_marks(project_path)}}
-        if tracked_id
-        else {}
-    )
-    _set_local_keys(project_path, {OWN_COPY_KEY: new_id, **pending})  # durable before anything else changes
+    _set_local_keys(project_path, {OWN_COPY_KEY: new_id})  # durable before anything else changes
     _record_owner_entry(project_path, tenant, new_id)
-    report = _finish_pending_claim(project_path)
+    report = _settle_own_work(project_path)
     return {"project_id": new_id, "verified": False, "rekeyed_from": tracked_id, "report": report}
 
 
@@ -2522,6 +2516,10 @@ def _record_owner_entry(project_path: Path, tenant: str, new_id: str, *, verifie
     yaml_path = Path(project_path) / ".empirica" / "project.yaml"
     text = yaml_path.read_text(encoding="utf-8")
     fresh = _yaml.safe_load(text) or {}
+    from empirica.utils.yaml_cache import is_shared_repo
+
+    if not is_shared_repo(fresh):  # the checkout changed under the claim: never write a top-level id from here
+        raise ValueError("this practice is no longer marked shared (seats: per-clone); nothing was recorded")
     with_seat_project_id(fresh, yaml_path.parent, new_id, verified_owner=verified_owner)  # same refusals, fresh state
     edited = set_owner_entry_text(text, tenant, new_id)
     if edited is None:
@@ -2551,37 +2549,19 @@ def _set_local_keys(project_path: Path, updates: dict[str, Any]) -> None:
     write_text_atomic(local, _yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
 
 
-PENDING_CLAIM_KEY = "own_copy_claim"
+def _settle_own_work(project_path: Path) -> dict:
+    """In a clone of a shared practice acting as its own copy, move its own earlier work from the tracked id to that
+    copy (``identity_migration.rekey_own_work``: by provenance, so rows synced in from other members stay theirs).
+    Idempotent, so it runs on every register and finishes a claim that stopped midway (goal c4714d29)."""
+    from empirica.core.identity_migration import rekey_own_work
+    from empirica.utils.yaml_cache import is_shared_repo, load_yaml_cached, seat_project_id
 
-
-def _set_pending_claim(project_path: Path, claim: dict[str, str] | None) -> None:
-    """Record (or clear, with None) an unfinished re-key in this clone's untracked project.local.yaml."""
-    _set_local_keys(project_path, {PENDING_CLAIM_KEY: claim})
-
-
-def _finish_pending_claim(project_path: Path) -> dict:
-    """Re-key this clone's local stores for a recorded claim, then clear it. Only in a shared repo, only toward the copy
-    this clone acts as now (a marker left behind by a checkout or merge that moved the repo or the entry elsewhere is
-    dropped, not run), and only the rows that existed when the claim was taken: rows synced in later under the tracked
-    id are another member's (goal c4714d29)."""
-    from empirica.core.identity_migration import rekey_project_local_dbs
-    from empirica.utils.yaml_cache import is_shared_repo, load_yaml_cached, local_file, seat_project_id
-
-    emp = Path(project_path) / ".empirica"
-    claim = load_yaml_cached(local_file(emp)).get(PENDING_CLAIM_KEY)
-    if not (isinstance(claim, dict) and isinstance(claim.get("from"), str) and isinstance(claim.get("to"), str)):
+    tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
+    top = tracked.get("project_id")
+    seat = seat_project_id(project_path)
+    if not (is_shared_repo(tracked) and isinstance(top, str) and top and seat and seat != top):
         return {}
-    upto = claim.get("upto")
-    if (
-        not is_shared_repo(load_yaml_cached(emp / "project.yaml"))
-        or seat_project_id(project_path) != claim["to"]
-        or not isinstance(upto, dict)
-    ):
-        _set_pending_claim(project_path, None)
-        return {"dropped": claim}
-    report = rekey_project_local_dbs(project_path, claim["from"], claim["to"], upto=upto, move_projects_row=True)
-    _set_pending_claim(project_path, None)
-    return report
+    return rekey_own_work(project_path, top, seat)
 
 
 def _project_register_cortex_step(

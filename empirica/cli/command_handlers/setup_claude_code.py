@@ -2097,8 +2097,11 @@ def _write_local_person_keys(
     import yaml
 
     from empirica.config.project_config_loader import compose_canonical_seat
+    from empirica.utils.yaml_cache import local_file
 
-    local_yaml = project_root / ".empirica" / "project.local.yaml"
+    # A worktree's per-person keys live in the main clone's file, beside its own_copy_id (goal c4714d29): a separate
+    # worktree file would hide that record.
+    local_yaml = local_file(project_root / ".empirica")
     try:
         local = (yaml.safe_load(local_yaml.read_text(encoding="utf-8")) or {}) if local_yaml.exists() else {}
     except Exception:

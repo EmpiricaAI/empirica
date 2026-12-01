@@ -420,7 +420,9 @@ def _patch_project_yaml(
     if shared:
         desired = {}
     if person_tenant:
-        local_yaml = project_yaml.parent / "project.local.yaml"
+        from empirica.utils.yaml_cache import local_file
+
+        local_yaml = local_file(project_yaml.parent)  # a worktree writes the main clone's file (goal c4714d29)
         try:
             local = yaml.safe_load(local_yaml.read_text()) or {} if local_yaml.exists() else {}
         except Exception:

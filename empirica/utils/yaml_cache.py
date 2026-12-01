@@ -226,11 +226,16 @@ def _practice_root(project_path: str | Path) -> Path | None:
     """The practice ``project_path`` is in: the nearest directory at or above it holding .empirica/project.yaml, never
     past a boundary of its own (a repo root, or an .empirica of another practice without its yaml), so a nested repo or
     practice is never answered with the enclosing clone's copy."""
-    start = Path(project_path)
+    try:
+        start = Path(project_path).resolve()
+    except OSError:
+        start = Path(project_path).absolute()
     for d in (start, *start.parents):
         if (d / ".empirica" / "project.yaml").is_file():
             return d
-        if (d / ".git").exists() or (d / ".empirica").is_dir():
+        # A repo root, or another practice's store. A bare, cache-only .empirica/ (made when a command runs from a
+        # subdirectory) is not a boundary: stopping there would switch the guard off for the enclosing clone.
+        if (d / ".git").exists() or (d / ".empirica" / "sessions" / "sessions.db").is_file():
             return None
     return None
 
