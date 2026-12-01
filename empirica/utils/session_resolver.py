@@ -2741,6 +2741,10 @@ def _get_project_id_from_local_db(project_path: "Path") -> str | None:
             from empirica.utils.yaml_cache import OWNERS_KEY, is_shared_repo, load_yaml_cached, seat_project_id
 
             tracked = load_yaml_cached(project_yaml)
+            from empirica.utils.yaml_cache import unreadable_shared
+
+            if unreadable_shared(project_yaml.parent):
+                return None  # a shared practice's yaml that does not parse: no fallback to the store (goal c4714d29)
             seat = seat_project_id(project_path)
             if seat or (is_shared_repo(tracked) and isinstance(tracked.get(OWNERS_KEY), dict) and tracked[OWNERS_KEY]):
                 return seat

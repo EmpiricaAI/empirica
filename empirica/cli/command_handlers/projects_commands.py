@@ -1536,13 +1536,12 @@ def _resolve_project_id_from_yaml() -> str | None:
     """Walk up from cwd looking for `.empirica/project.yaml` and return its
     `project_id` field, or None if not found / not readable."""
     try:
-        project_path = Path.cwd()
-        for parent in [project_path, *project_path.parents]:
-            yaml_path = parent / ".empirica" / "project.yaml"
-            if yaml_path.exists():
-                from empirica.utils.yaml_cache import seat_project_id
+        from empirica.utils.yaml_cache import _practice_root, seat_project_id
 
-                return seat_project_id(parent)  # this clone's own copy in a shared repo (goal c4714d29)
+        # Never past a nested repo's root: unregister (and --purge) must not reach the enclosing practice. In a shared
+        # repo, this clone's own copy (goal c4714d29).
+        root = _practice_root(Path.cwd())
+        return seat_project_id(root) if root else None
     except Exception as e:
         logger.debug(f"project.yaml resolution failed: {e}")
     return None

@@ -253,13 +253,34 @@ def shared_seat(project_path: str | Path | None) -> tuple[bool, str | None]:
     emp = root / ".empirica"
     tracked = load_yaml_cached(emp / "project.yaml")
     if not is_shared_repo(tracked):
-        return False, None
+        # A shared repo's yaml that does not parse (a merge left conflict markers, say) reads as {}: fail closed, or
+        # every fallback would answer again for those minutes.
+        return (True, None) if unreadable_shared(emp) else (False, None)
     owners = tracked.get(OWNERS_KEY)
     local = load_yaml_cached(local_file(emp))
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
     if not ((isinstance(owners, dict) and owners) or (isinstance(recorded, str) and recorded)):
         return False, None
     return True, seat_project_id(root)
+
+
+def unreadable_shared(empirica_dir: str | Path) -> bool:
+    """True when a practice's project.yaml exists but does not parse to a mapping, and it is, or this clone has been, part
+    of a shared practice (the marker in the raw text, or this clone's per-person record). Readers then answer nothing."""
+    import re
+
+    emp = Path(empirica_dir)
+    yaml_path = emp / "project.yaml"
+    if not yaml_path.is_file() or load_yaml_cached(yaml_path):
+        return False
+    try:
+        raw = yaml_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if re.search(r"(?m)^[\"']?seats[\"']?\s*:\s*[\"']?per-clone", raw):
+        return True
+    local = load_yaml_cached(local_file(emp))
+    return isinstance(local, dict) and bool(local.get(OWN_COPY_KEY))
 
 
 def own_copy_row(row: dict[str, Any], id_key: str = "id", path_key: str = "trajectory_path") -> dict[str, Any] | None:
@@ -334,7 +355,13 @@ def set_owner_entry_text(text: str, tenant: str, new_id: str) -> str | None:
         if mine is not None:
             lines[mine] = entry
         else:
-            lines.insert(head + 1, entry)
+            # In key order among the entries, so two members adding theirs at once touch different lines more often.
+            at = head + 1
+            for i in range(head + 1, end):
+                child = re.match(r"^(\s+)([^\s:#][^:]*?)\s*:", lines[i])
+                if child and child.group(2).strip("'\"") < tenant:
+                    at = i + 1
+            lines.insert(at, entry)
         out = "".join(lines)
     expected = dict(before)
     owners = before.get(OWNERS_KEY)

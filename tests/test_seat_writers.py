@@ -395,7 +395,7 @@ def test_recording_an_entry_keeps_comments_unicode_and_other_entries(tmp_path):
     yaml_cache.clear_cache()
     pc._record_owner_entry(root, "francisco", FRANCISCO)
     out = (root / ".empirica" / "project.yaml").read_text()
-    assert out == text.replace("owners:\n", "owners:\n  francisco: " + FRANCISCO + "\n")
+    assert out == text + "  francisco: " + FRANCISCO + "\n"  # in key order, after david
 
 
 def test_reconcile_is_not_used_in_a_shared_practice(tmp_path, monkeypatch):
@@ -429,9 +429,7 @@ def test_a_record_naming_another_members_copy_is_ignored(tmp_path):
 def test_a_crlf_file_keeps_its_line_endings():
     text = "name: c\r\nseats: per-clone\r\nowners:\r\n  david: " + DAVID + "\r\n"
     out = yaml_cache.set_owner_entry_text(text, "francisco", FRANCISCO)
-    assert (
-        out == "name: c\r\nseats: per-clone\r\nowners:\r\n  francisco: " + FRANCISCO + "\r\n  david: " + DAVID + "\r\n"
-    )
+    assert out == text + "  francisco: " + FRANCISCO + "\r\n"
 
 
 def _claimed(tmp_path):
@@ -670,3 +668,30 @@ def test_rows_under_rebuild_stub_sessions_and_tables_without_a_session_stay_put(
     assert _rows(root, "SELECT project_id FROM lessons") == [(DAVID,)]
     assert dict(_rows(root, "SELECT session_id, project_id FROM sessions")) == {"mine": FRANCISCO, "alices": DAVID}
     assert _rows(root, "SELECT id FROM projects") == [(DAVID,)]  # a rebuild's stub row is not this clone's
+
+
+# --- fifth review, read side: an unreadable shared yaml fails closed --------------------------------------------------
+
+
+def test_a_shared_yaml_with_conflict_markers_answers_nothing(tmp_path):
+    from empirica.utils.session_resolver import _get_project_id_from_local_db
+
+    root = _clone(tmp_path, SHARED)  # an unclaimed member; the store still carries the owner's id
+    _store(root, DAVID)
+    text = (root / ".empirica" / "project.yaml").read_text()
+    conflicted = text + "<<<<<<< HEAD\n  bob: x\n=======\n  carol: y\n>>>>>>> theirs\n"
+    (root / ".empirica" / "project.yaml").write_text(conflicted)
+    yaml_cache.clear_cache()
+    assert yaml_cache.load_yaml_cached(root / ".empirica" / "project.yaml") == {}
+    assert yaml_cache.shared_seat(root) == (True, None)
+    assert _get_project_id_from_local_db(root) is None
+
+
+def test_unregister_never_reaches_past_a_nested_repo(tmp_path, monkeypatch):
+    root = _claimed(tmp_path)
+    nested = root / "vendor" / "lib"
+    (nested / ".git").mkdir(parents=True)
+    monkeypatch.chdir(nested)
+    assert pc._resolve_project_id_from_yaml() is None
+    monkeypatch.chdir(root)
+    assert pc._resolve_project_id_from_yaml() == FRANCISCO

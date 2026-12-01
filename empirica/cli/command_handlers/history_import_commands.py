@@ -18,7 +18,10 @@ import yaml
 
 def _practice(path: Path) -> dict[str, Any]:
     """The practice at or above ``path``: its root, project_id, ai_id and live store."""
-    for root in (path, *path.parents):
+    from empirica.utils.yaml_cache import _practice_root
+
+    found = _practice_root(path)  # never past a nested repo's root (goal c4714d29)
+    for root in (found,) if found else ():
         project_yaml = root / ".empirica" / "project.yaml"
         if project_yaml.exists():
             from empirica.utils.yaml_cache import with_person_overlay
