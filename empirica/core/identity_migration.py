@@ -61,8 +61,11 @@ def _read_yaml_project_id(project_root: str | Path) -> str | None:
     if not yaml_path.exists():
         return None
     try:
+        from empirica.utils.yaml_cache import with_person_overlay
+
         cfg = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
-        return cfg.get("project_id") or None
+        # This clone's own copy in a shared repo (goal c4714d29); the tracked top-level id may be another member's.
+        return with_person_overlay(cfg, yaml_path.parent).get("project_id") or None
     except Exception:
         return None
 

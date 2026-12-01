@@ -282,7 +282,11 @@ def _maybe_link_worktree_in_auto_init(git_root, project_id, output_format):
     try:
         import yaml as _yaml
 
+        from empirica.utils.yaml_cache import with_person_overlay
+
         linked_yaml = _yaml.safe_load((main_empirica / "project.yaml").read_text()) or {}
+        if isinstance(linked_yaml, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+            linked_yaml = with_person_overlay(linked_yaml, main_empirica)
         if isinstance(linked_yaml, dict) and linked_yaml.get("project_id"):
             linked_project_id = linked_yaml["project_id"]
     except Exception:
@@ -420,7 +424,11 @@ def _handle_auto_init(args, output_format, project_id):
         try:
             import yaml as _yaml
 
+            from empirica.utils.yaml_cache import with_person_overlay
+
             existing = _yaml.safe_load(project_yaml.read_text()) or {}
+            if isinstance(existing, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+                existing = with_person_overlay(existing, project_yaml.parent)
             if isinstance(existing, dict) and existing.get("project_id"):
                 project_id = existing["project_id"]
         except Exception:
@@ -525,10 +533,14 @@ def _get_project_id_from_context(context_data):
         project_yaml = os.path.join(project_path, ".empirica", "project.yaml")
         if os.path.exists(project_yaml):
             try:
+                from empirica.utils.yaml_cache import with_person_overlay
+
                 with open(project_yaml) as f:
                     config = yaml.safe_load(f)
-                    if config and config.get("project_id"):
-                        return config["project_id"]
+                if isinstance(config, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+                    config = with_person_overlay(config, os.path.dirname(project_yaml))
+                if config and config.get("project_id"):
+                    return config["project_id"]
             except Exception:
                 pass
 
@@ -610,10 +622,14 @@ def _resolve_from_sessions_db():
     project_yaml = os.path.join(context_project, ".empirica", "project.yaml")
     if os.path.exists(project_yaml):
         try:
+            from empirica.utils.yaml_cache import with_person_overlay
+
             with open(project_yaml) as f:
                 project_config = yaml.safe_load(f)
-                if project_config and project_config.get("project_id"):
-                    return project_config["project_id"]
+            if isinstance(project_config, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+                project_config = with_person_overlay(project_config, os.path.dirname(project_yaml))
+            if project_config and project_config.get("project_id"):
+                return project_config["project_id"]
         except Exception:
             pass
     return None
@@ -670,7 +686,14 @@ def _read_cwd_project_yaml():
         return None, f"{cfg} could not be parsed ({type(exc).__name__})"
     if not isinstance(data, dict):
         return None, f"{cfg} is not a mapping"
-    pid = data.get("project_id")
+    from empirica.utils.yaml_cache import with_person_overlay
+
+    pid = with_person_overlay(data, cfg.parent).get("project_id")  # this clone's own copy (goal c4714d29)
+    if not pid and data.get("owners"):
+        return (
+            None,
+            f"{cfg} lists this practice's owners and this clone has no copy yet: run `empirica project-register`",
+        )
     if not pid:
         return None, f"{cfg} has no project_id"
     return str(pid), None

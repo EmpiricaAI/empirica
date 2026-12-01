@@ -59,7 +59,10 @@ def _resolve_project(path: Path) -> tuple[str | None, str | None]:
         py = path / ".empirica" / "project.yaml"
         if not py.exists():
             return None, None
+        from empirica.utils.yaml_cache import with_person_overlay
+
         cfg = yaml.safe_load(py.read_text()) or {}
+        cfg = with_person_overlay(cfg, py.parent) if isinstance(cfg, dict) else {}  # own copy (goal c4714d29)
         return cfg.get("project_id"), cfg.get("name") or cfg.get("ai_id")
     except Exception:
         return None, None

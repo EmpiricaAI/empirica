@@ -55,9 +55,12 @@ def _walk_up_for_empirica(start: Path, max_depth: int = 20) -> Path | None:
 def _read_project_yaml(project_path: Path) -> dict:
     """Read and parse .empirica/project.yaml. Returns {} on any error."""
     try:
+        from empirica.utils.yaml_cache import with_person_overlay
+
         content = (project_path / ".empirica" / "project.yaml").read_text(encoding="utf-8")
         data = yaml.safe_load(content)
-        return data if isinstance(data, dict) else {}
+        # This clone's view: in a shared repo, its own copy's project_id (goal c4714d29).
+        return with_person_overlay(data, project_path / ".empirica") if isinstance(data, dict) else {}
     except (OSError, yaml.YAMLError) as e:
         logger.debug(f"daemon_project: failed to read project.yaml: {e}")
         return {}

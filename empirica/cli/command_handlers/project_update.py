@@ -282,6 +282,10 @@ def handle_project_update_command(args):
             yaml.dump(updated, f, default_flow_style=False, sort_keys=False)
         _write_practice_facts(git_root)
 
+        # The rows to sync are this clone's own copy (goal c4714d29); the tracked file above keeps its top-level id.
+        from empirica.utils.yaml_cache import seat_project_id
+
+        config.project_id = seat_project_id(git_root)
         synced = _sync_to_db(config, git_root)
 
         _print_update_result(output_format, changes, updated, synced, comment_lines_dropped)

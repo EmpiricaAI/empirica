@@ -49,6 +49,10 @@ def _store_project_id(db_path: Path) -> tuple[str | None, str]:
         data = yaml.safe_load(cfg.read_text()) or {}
     except Exception as exc:
         return None, f"project.yaml unreadable: {type(exc).__name__}: {exc}"
+    from empirica.utils.yaml_cache import with_person_overlay
+
+    if isinstance(data, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+        data = with_person_overlay(data, cfg.parent)
     pid = data.get("project_id")
     return (str(pid), str(cfg)) if pid else (None, f"project.yaml carries no project_id ({cfg})")
 

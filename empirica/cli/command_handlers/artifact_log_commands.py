@@ -623,12 +623,12 @@ def _warn_if_cwd_project_differs(project_id: str | None) -> None:
     if not project_id:
         return
     try:
-        import yaml
+        from empirica.utils.yaml_cache import seat_project_id
 
         cwd_yaml = Path.cwd() / ".empirica" / "project.yaml"
         if not cwd_yaml.is_file():
             return
-        cwd_pid = (yaml.safe_load(cwd_yaml.read_text()) or {}).get("project_id")
+        cwd_pid = seat_project_id(Path.cwd())  # the seat's own id, not the tracked file's (goal c4714d29)
         if cwd_pid and str(cwd_pid) != str(project_id):
             logger.warning(
                 "artifact project MISMATCH: writing to %s (from the session), but cwd is "

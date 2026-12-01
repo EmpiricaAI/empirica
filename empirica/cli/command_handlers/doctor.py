@@ -2814,10 +2814,9 @@ def check_project_drift(cwd: Path | None = None) -> Check:
     if not project_yaml.exists():
         return Check("Project drift (Cortex membership)", SKIP, "no .empirica/project.yaml here")
     try:
-        import yaml
+        from empirica.utils.yaml_cache import seat_project_id
 
-        cfg = yaml.safe_load(project_yaml.read_text()) or {}
-        local_pid = cfg.get("project_id")
+        local_pid = seat_project_id(cwd)  # this clone's own copy in a shared repo (goal c4714d29)
     except Exception as e:
         return Check("Project drift (Cortex membership)", WARN, f"project.yaml unreadable: {e}")
     if not local_pid:
@@ -3249,11 +3248,9 @@ def _project_root_above(cwd: Path) -> Path:
 
 def _project_id_of(cwd: Path) -> str | None:
     try:
-        import yaml as _yaml
+        from empirica.utils.yaml_cache import seat_project_id
 
-        data = _yaml.safe_load((cwd / ".empirica" / "project.yaml").read_text(encoding="utf-8")) or {}
-        value = data.get("project_id")
-        return str(value) if value else None
+        return seat_project_id(cwd)  # this clone's own copy in a shared repo (goal c4714d29)
     except Exception:
         return None
 

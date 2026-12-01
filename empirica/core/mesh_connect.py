@@ -336,7 +336,14 @@ def practice_of(root: str) -> dict[str, Any] | None:
             data = yaml.safe_load(fh) or {}
     except (OSError, yaml.YAMLError):
         return None
-    project_id = data.get("project_id") or data.get("id")
+    from empirica.utils.yaml_cache import OWNERS_KEY, with_person_overlay
+
+    if isinstance(data, dict) and data.get(OWNERS_KEY):
+        # A shared repo listing owners: this clone's own copy or nothing, never a top-level id (goal c4714d29).
+        data = with_person_overlay(data, os.path.dirname(path))
+        project_id = data.get("project_id")
+    else:
+        project_id = data.get("project_id") or data.get("id")
     name = data.get("ai_id") or data.get("name") or os.path.basename(root)
     if not project_id:
         return None

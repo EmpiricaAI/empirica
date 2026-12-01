@@ -434,7 +434,11 @@ def _resolve_canonical_project_id_for_root(project_root: str | Path | None) -> s
 
         project_yaml = Path(project_root) / ".empirica" / "project.yaml"
         if project_yaml.exists():
+            from empirica.utils.yaml_cache import with_person_overlay
+
             cfg = yaml.safe_load(project_yaml.read_text()) or {}
+            # This clone's own copy in a shared repo (goal c4714d29): never pin a member's session to another's copy.
+            cfg = with_person_overlay(cfg, project_yaml.parent) if isinstance(cfg, dict) else {}
             pid = (cfg.get("project_id") or "").strip()
             if _PROJECT_ID_UUID_RE.match(pid):
                 return pid

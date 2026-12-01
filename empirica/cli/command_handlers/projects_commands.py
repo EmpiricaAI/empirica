@@ -497,9 +497,12 @@ def _read_project_yaml_for_registry(raw_path: str) -> dict[str, Any]:
     if not raw_path:
         return {}
     try:
+        from empirica.utils.yaml_cache import with_person_overlay
+
         content = (Path(raw_path) / ".empirica" / "project.yaml").read_text(encoding="utf-8")
         data = yaml.safe_load(content)
-        return data if isinstance(data, dict) else {}
+        # This checkout's own view: in a shared repo, its own copy's project_id (goal c4714d29).
+        return with_person_overlay(data, Path(raw_path) / ".empirica") if isinstance(data, dict) else {}
     except (OSError, yaml.YAMLError):
         return {}
 
@@ -1254,14 +1257,12 @@ def _manifest_project_id(path) -> str | None:
     """``project_id`` from ``<path>/.empirica/project.yaml``, or None when there is no readable one."""
     if not path:
         return None
-    try:
-        import yaml
+    from empirica.utils.yaml_cache import seat_project_id
 
-        data = yaml.safe_load((Path(path) / ".empirica" / "project.yaml").read_text(encoding="utf-8")) or {}
-    except (OSError, ValueError, yaml.YAMLError):
+    try:
+        return seat_project_id(path)  # this clone's own copy in a shared repo (goal c4714d29)
+    except (OSError, ValueError):
         return None
-    pid = data.get("project_id") if isinstance(data, dict) else None
-    return str(pid) if pid else None
 
 
 def _declared_provides_domains(path) -> list[str] | None:
@@ -1543,9 +1544,9 @@ def _resolve_project_id_from_yaml() -> str | None:
         for parent in [project_path, *project_path.parents]:
             yaml_path = parent / ".empirica" / "project.yaml"
             if yaml_path.exists():
-                with open(yaml_path) as f:
-                    data = yaml.safe_load(f) or {}
-                return data.get("project_id")
+                from empirica.utils.yaml_cache import seat_project_id
+
+                return seat_project_id(parent)  # this clone's own copy in a shared repo (goal c4714d29)
     except Exception as e:
         logger.debug(f"project.yaml resolution failed: {e}")
     return None
@@ -2217,6 +2218,11 @@ def handle_project_register_command(args) -> None:
         # 2. Read project.yaml
         try:
             project_yaml = yaml.safe_load(project_yaml_path.read_text(encoding="utf-8")) or {}
+            if isinstance(project_yaml, dict):
+                from empirica.utils.yaml_cache import with_person_overlay
+
+                # This clone's own copy in a shared repo (goal c4714d29).
+                project_yaml = with_person_overlay(project_yaml, project_yaml_path.parent)
         except (OSError, yaml.YAMLError) as e:
             sys.exit(
                 _project_register_error(

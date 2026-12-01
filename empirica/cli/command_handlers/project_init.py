@@ -57,8 +57,6 @@ def _resolve_or_create_project(
     db, args, project_name, project_description, project_config_path, git_url, project_type, tags, output_format
 ):
     """Resolve existing project or create new one. Returns project_id."""
-    import yaml
-
     # Explicit --project-id flag: materialize the sessions.db row under it (repair),
     # so a fresh DB doesn't end up id-less while project.yaml claims this id.
     explicit_id = getattr(args, "project_id", None)
@@ -75,8 +73,9 @@ def _resolve_or_create_project(
     # minting a fresh id (the repair-pass remint bug).
     if project_config_path.exists():
         try:
-            with open(project_config_path) as f:
-                existing_id = (yaml.safe_load(f) or {}).get("project_id")
+            from empirica.utils.yaml_cache import seat_project_id
+
+            existing_id = seat_project_id(project_config_path.parent.parent)  # own copy (goal c4714d29)
             if existing_id:
                 _ensure_project_row(
                     db, existing_id, project_name, project_description, git_url, project_type, tags, output_format
@@ -355,7 +354,10 @@ def _repair_missing_store(git_root, output_format):
     if db_path.exists() or not project_yaml.is_file():
         return None
     try:
+        from empirica.utils.yaml_cache import with_person_overlay
+
         cfg = yaml.safe_load(project_yaml.read_text()) or {}
+        cfg = with_person_overlay(cfg, project_yaml.parent) if isinstance(cfg, dict) else cfg  # own copy (c4714d29)
     except Exception:
         return None
     project_id = cfg.get("project_id") if isinstance(cfg, dict) else None

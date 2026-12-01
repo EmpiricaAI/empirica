@@ -387,13 +387,10 @@ def _run_postflight_cortex_sync(vectors):
     try:
         project_root = find_project_root()
         if project_root:
-            project_yaml = project_root / ".empirica" / "project.yaml"
-            if project_yaml.exists():
-                with open(project_yaml) as f:
-                    for line in f:
-                        if line.startswith("project_id:"):
-                            push_project_id = line.split(":", 1)[1].strip()
-                            break
+            from empirica.utils.yaml_cache import seat_project_id
+
+            # This clone's own copy in a shared repo (goal c4714d29); also unquotes a quoted id the line scan kept.
+            push_project_id = seat_project_id(project_root) or ""
     except Exception:
         pass
 

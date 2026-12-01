@@ -386,11 +386,10 @@ def print_project_context(quiet: bool = False, verbose: bool = False) -> dict[st
                 safe_print("⚠️  No .empirica/project.yaml - run 'empirica project-init'")
             return None
 
-        # Load project config
-        import yaml
+        # Load project config: this clone's view, its own copy's id in a shared repo (goal c4714d29)
+        from empirica.utils.yaml_cache import load_project_yaml
 
-        with open(project_yaml) as f:
-            config = yaml.safe_load(f)
+        config = load_project_yaml(git_root)
 
         project_info = {
             "name": config.get("name", "Unknown"),

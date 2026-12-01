@@ -21,7 +21,11 @@ def _practice(path: Path) -> dict[str, Any]:
     for root in (path, *path.parents):
         project_yaml = root / ".empirica" / "project.yaml"
         if project_yaml.exists():
+            from empirica.utils.yaml_cache import with_person_overlay
+
             data = yaml.safe_load(project_yaml.read_text(encoding="utf-8")) or {}
+            if isinstance(data, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+                data = with_person_overlay(data, project_yaml.parent)
             pid = data.get("project_id")
             if not pid:
                 raise ValueError(f"{project_yaml} has no project_id")

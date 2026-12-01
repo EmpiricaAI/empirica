@@ -60,10 +60,14 @@ def _resolve_project_via_context():
 
         project_yaml = os.path.join(active_project, ".empirica", "project.yaml")
         if os.path.exists(project_yaml):
+            from empirica.utils.yaml_cache import with_person_overlay
+
             with open(project_yaml) as f:
                 project_config = yaml.safe_load(f)
-                if project_config and project_config.get("project_id"):
-                    return project_config["project_id"]
+            if isinstance(project_config, dict):  # this clone's own copy in a shared repo (goal c4714d29)
+                project_config = with_person_overlay(project_config, os.path.dirname(project_yaml))
+            if project_config and project_config.get("project_id"):
+                return project_config["project_id"]
     except Exception:
         pass
     return None
@@ -179,8 +183,11 @@ def _resolve_project_via_cwd() -> str | None:
         candidate = d / ".empirica" / "project.yaml"
         try:
             if candidate.is_file():
+                from empirica.utils.yaml_cache import with_person_overlay
+
                 data = yaml.safe_load(candidate.read_text(encoding="utf-8")) or {}
-                pid = data.get("project_id") if isinstance(data, dict) else None
+                # this clone's own copy in a shared repo (goal c4714d29)
+                pid = with_person_overlay(data, candidate.parent).get("project_id") if isinstance(data, dict) else None
                 if pid:
                     return str(pid)
         except (OSError, yaml.YAMLError):
