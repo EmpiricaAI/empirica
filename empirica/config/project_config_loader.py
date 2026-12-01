@@ -196,6 +196,11 @@ def load_project_config(project_root: Path | None = None) -> ProjectConfig | Non
     try:
         with open(config_path) as f:
             config_data = yaml.safe_load(f)
+        if isinstance(config_data, dict):
+            from empirica.utils.yaml_cache import with_person_overlay
+
+            # This clone's view (goal c4714d29): in a shared repo the per-person keys and the seat's own project_id.
+            config_data = with_person_overlay(config_data, config_path.parent)
 
         # Override project_id with authoritative value from sessions.db
         # This prevents UUID mismatch when yaml and workspace.db diverge

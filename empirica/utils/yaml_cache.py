@@ -115,7 +115,20 @@ def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, A
     local = load_yaml_cached(Path(empirica_dir) / "project.local.yaml")
     mine = {k: local[k] for k in PERSON_KEYS if isinstance(local, dict) and isinstance(local.get(k), str) and local[k]}
     # `tenant` is the older spelling of tenant_slug: a tracked one is someone's too.
-    return {**{k: v for k, v in data.items() if k not in (*PERSON_KEYS, "tenant")}, **mine}
+    seen = {k: v for k, v in data.items() if k not in (*PERSON_KEYS, "tenant")}
+    owners = data.get(OWNERS_KEY)
+    if isinstance(owners, dict) and owners:
+        # A copy per member (goal c4714d29): this seat's id is its own entry, never the top-level id or another member's.
+        seen.pop("project_id", None)
+        own = owners.get(mine.get("tenant_slug")) if mine.get("tenant_slug") else None
+        if isinstance(own, str) and own:
+            seen["project_id"] = own
+    return {**seen, **mine}
+
+
+#: In a shared repo, each member's own copy of the practice: `owners: {<tenant_slug>: <project_id>}` (goal c4714d29,
+#: David 2026-12-01). Without the map a shared repo still reads its top-level project_id, as before.
+OWNERS_KEY = "owners"
 
 
 def load_project_yaml(project_path: str | Path | None) -> dict[str, Any]:
@@ -126,6 +139,15 @@ def load_project_yaml(project_path: str | Path | None) -> dict[str, Any]:
     emp = Path(project_path) / ".empirica"
     data = load_yaml_cached(emp / "project.yaml")
     return with_person_overlay(data, emp) if data else data
+
+
+def seat_project_id(project_path: str | Path | None) -> str | None:
+    """The project_id THIS clone acts as: its own `owners` entry in a shared repo, else the top-level id.
+
+    None when there is no project.yaml, or when a shared repo lists owners and this clone has no entry (it has not
+    registered its own copy yet): callers must not fall back to someone else's id."""
+    pid = load_project_yaml(project_path).get("project_id")
+    return str(pid) if isinstance(pid, str) and pid else None
 
 
 def clear_cache() -> None:

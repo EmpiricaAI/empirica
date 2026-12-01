@@ -2724,16 +2724,18 @@ def _get_project_id_from_local_db(project_path: "Path") -> str | None:
 
     project_path = P(project_path)
 
-    # Priority 1: project.yaml is the authoritative source
+    # Priority 1: project.yaml is the authoritative source, as THIS clone sees it (goal c4714d29): in a shared repo
+    # listing owners, the seat's own entry or nothing. No sessions.db fallback there: a member's store may still carry the
+    # owner's id from before it registered its own copy.
     project_yaml = project_path / ".empirica" / "project.yaml"
     if project_yaml.exists():
         try:
-            import yaml
+            from empirica.utils.yaml_cache import OWNERS_KEY, is_shared_repo, load_yaml_cached, seat_project_id
 
-            with open(project_yaml) as f:
-                config = yaml.safe_load(f)
-                if config and config.get("project_id"):
-                    return config["project_id"]
+            tracked = load_yaml_cached(project_yaml)
+            seat = seat_project_id(project_path)
+            if seat or (is_shared_repo(tracked) and isinstance(tracked.get(OWNERS_KEY), dict) and tracked[OWNERS_KEY]):
+                return seat
         except Exception:
             pass
 
