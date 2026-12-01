@@ -180,9 +180,21 @@ def _tables_with_project_id(conn: sqlite3.Connection) -> list[str]:
     return out
 
 
-def rekey_project_id_in_db(db_path: str | Path, old_id: str, new_id: str) -> dict[str, int]:
+def rekey_project_id_in_db(
+    db_path: str | Path,
+    old_id: str,
+    new_id: str,
+    *,
+    max_rowids: dict[str, int] | None = None,
+    move_projects_row: bool = False,
+) -> dict[str, int]:
     """Re-key ``project_id`` from ``old_id`` to ``new_id`` across every table in
     one SQLite db that carries a ``project_id`` column.
+
+    ``max_rowids`` limits each table to the rows that existed when it was taken (``{table: max rowid}``; a table not
+    named is left alone): a claim re-keys only the work its clone had done, never rows synced in later (goal c4714d29).
+    ``move_projects_row`` also moves the practice's own ``projects`` row and the link columns that name it; a claim asks
+    for it, the identity reconcile and migration keep their earlier behaviour.
 
     Returns ``{table: rows_updated}`` for tables actually touched. A no-op (and
     empty dict) when the db is missing or ``old_id == new_id``.
@@ -193,32 +205,98 @@ def rekey_project_id_in_db(db_path: str | Path, old_id: str, new_id: str) -> dic
     conn = sqlite3.connect(str(db_path))
     try:
         for table in _tables_with_project_id(conn):
-            cur = conn.execute(
-                f'UPDATE "{table}" SET project_id = ? WHERE project_id = ?',
-                (new_id, old_id),
-            )
+            if max_rowids is None:
+                cur = conn.execute(f'UPDATE "{table}" SET project_id = ? WHERE project_id = ?', (new_id, old_id))
+            elif table in max_rowids:
+                cur = conn.execute(
+                    f'UPDATE "{table}" SET project_id = ? WHERE project_id = ? AND rowid <= ?',
+                    (new_id, old_id, max_rowids[table]),
+                )
+            else:
+                continue
             if cur.rowcount:
                 result[table] = cur.rowcount
-        # The practice's own row is keyed by `id`, not `project_id`: left behind, its folder-name lookups kept answering
-        # the old id after a re-key (review of the per-member copies, goal c4714d29). Moved unless the new id has a row.
-        if "projects" in {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}:
-            if not conn.execute("SELECT 1 FROM projects WHERE id = ?", (new_id,)).fetchone():
-                cur = conn.execute("UPDATE projects SET id = ? WHERE id = ?", (new_id, old_id))
-                if cur.rowcount:
-                    result["projects.id"] = cur.rowcount
+        if move_projects_row:
+            _move_projects_row(conn, old_id, new_id, result)
         conn.commit()
     finally:
         conn.close()
     return result
 
 
-def rekey_project_local_dbs(project_root: str | Path, old_id: str, new_id: str) -> dict[str, dict[str, int]]:
+def _move_projects_row(conn: sqlite3.Connection, old_id: str, new_id: str, result: dict[str, int]) -> None:
+    """Move the practice's own ``projects`` row, keyed by ``id``, and the columns that link to it, unless the new id has
+    a row already. Left behind, folder-name lookups kept answering the old id after a claim."""
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "projects" not in tables or conn.execute("SELECT 1 FROM projects WHERE id = ?", (new_id,)).fetchone():
+        return
+    cur = conn.execute("UPDATE projects SET id = ? WHERE id = ?", (new_id, old_id))
+    if not cur.rowcount:
+        return
+    result["projects.id"] = cur.rowcount
+    for table in sorted(tables):
+        cols = {r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')}
+        for col in ("source_project_id", "target_project_id"):
+            if col in cols:
+                moved = conn.execute(f'UPDATE "{table}" SET {col} = ? WHERE {col} = ?', (new_id, old_id)).rowcount
+                if moved:
+                    result[f"{table}.{col}"] = moved
+
+
+def local_db_rowid_marks(project_root: str | Path) -> dict[str, dict[str, int]]:
+    """``{db_relpath: {table: max rowid}}`` for every table with a ``project_id`` column in this clone's local stores:
+    the extent of the work done so far, which a later re-key is limited to."""
+    empirica_dir = Path(project_root) / ".empirica"
+    marks: dict[str, dict[str, int]] = {}
+    if not empirica_dir.exists():
+        return marks
+    for db_file in sorted(empirica_dir.rglob("*.db")):
+        try:
+            conn = sqlite3.connect(str(db_file))
+            try:
+                per = {}
+                for table in _tables_with_project_id(conn):
+                    try:
+                        per[table] = int(conn.execute(f'SELECT COALESCE(MAX(rowid), 0) FROM "{table}"').fetchone()[0])
+                    except sqlite3.OperationalError:  # a WITHOUT ROWID table: left out, so never re-keyed late
+                        continue
+                marks[str(db_file.relative_to(empirica_dir))] = per
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+    return marks
+
+
+def rekey_project_local_dbs(
+    project_root: str | Path,
+    old_id: str,
+    new_id: str,
+    *,
+    upto: dict[str, dict[str, int]] | None = None,
+    move_projects_row: bool = False,
+) -> dict[str, dict[str, int]]:
     """Re-key every ``.db`` under ``<project_root>/.empirica/`` (sessions +
-    artifacts). Returns ``{db_relpath: {table: rows}}`` for dbs touched."""
+    artifacts). Returns ``{db_relpath: {table: rows}}`` for dbs touched. With ``upto`` (from ``local_db_rowid_marks``)
+    only the rows that existed then are re-keyed, and a store not marked is left alone."""
     empirica_dir = Path(project_root) / ".empirica"
     out: dict[str, dict[str, int]] = {}
     if not empirica_dir.exists():
         return out
+    for db_file in sorted(empirica_dir.rglob("*.db")):
+        rel = str(db_file.relative_to(empirica_dir))
+        if upto is not None and rel not in upto:
+            continue
+        touched = rekey_project_id_in_db(
+            db_file,
+            old_id,
+            new_id,
+            max_rowids=upto.get(rel) if upto is not None else None,
+            move_projects_row=move_projects_row,
+        )
+        if touched:
+            out[rel] = touched
+    return out
     for db_file in sorted(empirica_dir.rglob("*.db")):
         touched = rekey_project_id_in_db(db_file, old_id, new_id)
         if touched:
@@ -346,6 +424,12 @@ def migrate_project_to_uuid(
         }
     if is_uuid(yaml_id):
         return {"status": "already_uuid", "project_id": yaml_id}
+    from empirica.utils.yaml_cache import is_shared_repo, load_yaml_cached
+
+    if is_shared_repo(load_yaml_cached(Path(project_root) / ".empirica" / "project.yaml")):
+        # A shared practice's clone settles its own copy with Cortex through project-register; a workspace.db row or a
+        # by-slug answer may be another member's (goal c4714d29).
+        return {"status": "shared_practice", "message": "a shared practice: run `empirica project-register`"}
 
     slug = yaml_id
     new_id, source = resolve_canonical_uuid(

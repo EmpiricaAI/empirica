@@ -563,8 +563,8 @@ def _practice_project_id(project_root) -> str | None:
         text = (Path(project_root) / ".empirica" / "project.yaml").read_text(encoding="utf-8")
     except OSError:
         return None
-    if re.search(r"(?m)^owners\s*:", text):
-        # A shared repo listing each member's copy (goal c4714d29): the top-level line may be someone else's.
+    if re.search(r"(?m)^[\"']?(owners|seats)[\"']?\s*:", text):
+        # A shared repo (goal c4714d29): the top-level line may be someone else's; the seat's own copy is read instead.
         try:
             from empirica.utils.yaml_cache import seat_project_id
 

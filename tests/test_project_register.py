@@ -354,7 +354,8 @@ def test_cortex_400_owner_conflict_surfaces_rekey_hint(tmp_path, capsys):
     assert payload["cortex"]["ok"] is False
     assert payload["cortex"]["outcome"] == "owner_conflict"
     assert payload["cortex"]["status"] == 400
-    assert "regenerate" in (payload["cortex"].get("hint") or "").lower()
+    hint = payload["cortex"].get("hint") or ""
+    assert "--project-id" in hint and "--shared-repo" in hint  # fork a stray copy, or register one's own (c4714d29)
     # the foreign pid must NEVER be linked to the caller (the leak vector)
     mock_link.assert_not_called()
 

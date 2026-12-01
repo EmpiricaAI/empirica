@@ -916,6 +916,7 @@ def _resolve_db_for_artifact(project_id: str | None):
     if cross_db is None:
         raise UnresolvableProjectError(project_id)
     resolved = cross_db.resolve_project_id(project_id)
+    resolved = _own_copy_in_target(cross_db, resolved)
     if not resolved:
         # The DB opened but the target is not a project in it. Same refusal: a
         # half-resolution is still an unresolved target.
@@ -940,6 +941,22 @@ def _project_exists_locally(db, project_id: str) -> bool:
         # write proceed as it did before this change. A resolution failure must not
         # silently convert into a cross-project route.
         return True
+
+
+def _own_copy_in_target(db, resolved):
+    """In a target that is a clone of a shared practice, its own copy, whatever its store maps the name to: the store
+    may still hold another member's id (goal c4714d29)."""
+    try:
+        from empirica.utils.yaml_cache import shared_seat
+
+        db_path = Path(str(getattr(db, "db_path", "") or ""))
+        if db_path.name == "sessions.db" and db_path.parent.name == "sessions":
+            applies, own = shared_seat(db_path.parent.parent.parent)
+            if applies:
+                return own
+    except Exception:
+        pass
+    return resolved
 
 
 def _get_db_for_project(project_name_or_id: str):

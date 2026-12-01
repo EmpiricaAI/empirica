@@ -946,6 +946,10 @@ def _adopt_existing_project_id(  # pyright: ignore[reportUnusedFunction]  # used
     local_id = _get_existing_project_id_from_local_db(git_root)
     if local_id:
         return local_id, "local sessions.db"
+    from empirica.utils.yaml_cache import shared_seat
+
+    if shared_seat(git_root)[0]:
+        return None, None  # a shared practice without its own copy: registry rows may be another member's (c4714d29)
 
     # 2. registry.yaml — the daemon's served set, matched by filesystem path.
     try:

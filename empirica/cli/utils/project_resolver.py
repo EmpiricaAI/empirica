@@ -121,6 +121,29 @@ def resolve_project_by_git_repo(git_repo: str, db) -> str | None:
     return None
 
 
+def _own_copy_for_name(name: str) -> str | None:
+    """When ``name`` names the shared practice this command runs in, this clone's own copy (goal c4714d29): its store
+    and the machine's registry may still map the name to another member's id. Raises ProjectNotFoundError when this
+    clone has no copy yet; None when the name is not this shared practice."""
+    from pathlib import Path
+
+    from empirica.utils.yaml_cache import _practice_root, load_project_yaml, shared_seat
+
+    root = _practice_root(Path.cwd())
+    if root is None:
+        return None
+    applies, own = shared_seat(root)
+    if not applies:
+        return None
+    data = load_project_yaml(root)
+    names = {str(v).lower() for v in (data.get("name"), data.get("ai_id"), data.get("display_name"), root.name) if v}
+    if name.lower() not in names:
+        return None
+    if not own:
+        raise ProjectNotFoundError(name)
+    return own
+
+
 def resolve_project_id(project_id_or_name: str, db=None) -> str:
     """
     Resolve project name or UUID to UUID.
@@ -155,6 +178,9 @@ def resolve_project_id(project_id_or_name: str, db=None) -> str:
         close_db = False
 
     try:
+        own = _own_copy_for_name(project_id_or_name)
+        if own is not None:
+            return own
         # Use SessionDatabase's resolve_project_id method (local DB)
         resolved_id = db.resolve_project_id(project_id_or_name)
 

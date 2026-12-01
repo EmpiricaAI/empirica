@@ -186,7 +186,7 @@ def test_cortex_confirming_the_tracked_id_records_it_without_rekeying(tmp_path, 
 
     claim = pc._claim_own_copy(_Args(), root, SHARED)
 
-    assert claim["project_id"] == DAVID and claim["verified_tracked_id"] is True
+    assert claim["project_id"] == DAVID and claim["verified"] is True
     assert _tracked(root)["owners"] == {"francisco": FRANCISCO, "david": DAVID}
     assert _store_ids(root) == {DAVID}
 
@@ -235,7 +235,9 @@ def test_no_claim_without_cortex_or_inside_a_transaction(tmp_path, monkeypatch):
 def test_a_claim_stopped_after_recording_its_entry_is_finished_once(tmp_path):
     root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "francisco": FRANCISCO}})
     _store(root, DAVID)
-    pc._set_pending_claim(root, {"from": DAVID, "to": FRANCISCO})
+    from empirica.core.identity_migration import local_db_rowid_marks
+
+    pc._set_pending_claim(root, {"from": DAVID, "to": FRANCISCO, "upto": local_db_rowid_marks(root)})
     pc._finish_pending_claim(root)
     assert _store_ids(root) == {FRANCISCO} and pc.PENDING_CLAIM_KEY not in _local(root)
     assert _local(root)["tenant_slug"] == "francisco"
@@ -323,10 +325,13 @@ def test_a_lost_entry_is_re_recorded_from_this_clones_own_record_without_minting
         yaml.safe_dump({"tenant_slug": "francisco", "own_copy_id": FRANCISCO})
     )
     yaml_cache.clear_cache()
-    posted = _cortex_answers(monkeypatch, lambda pid: {"ok": False, "outcome": "owner_conflict"})
+    posted = _cortex_answers(
+        monkeypatch,
+        lambda pid: {"ok": True, "status": 200, "outcome": "registered", "project_id": pid, "named_id": pid},
+    )
     assert yaml_cache.seat_project_id(root) == FRANCISCO  # readers already act as the recorded copy
     claim = pc._claim_own_copy(_Args(), root, SHARED)
-    assert claim["project_id"] == FRANCISCO and posted == []
+    assert claim["project_id"] == FRANCISCO and posted == [FRANCISCO]  # the record is re-verified, not trusted
     assert _tracked(root)["owners"] == {"david": DAVID, "francisco": FRANCISCO}
 
 
@@ -342,26 +347,42 @@ def test_a_lost_owners_map_still_reads_this_clones_own_copy(tmp_path):
 def test_a_stale_pending_claim_never_rekeys_an_unmarked_repo_or_toward_another_copy(tmp_path):
     unmarked = _clone(tmp_path / "a", {"name": "p", "project_id": DAVID})
     _store(unmarked, DAVID)
-    pc._set_pending_claim(unmarked, {"from": DAVID, "to": FRANCISCO})
+    pc._set_pending_claim(unmarked, {"from": DAVID, "to": FRANCISCO, "upto": {"sessions/sessions.db": {"sessions": 9}}})
     assert "dropped" in pc._finish_pending_claim(unmarked) and _store_ids(unmarked) == {DAVID}
     other = _clone(
         tmp_path / "b", SHARED | {"owners": {"david": DAVID, "francisco": "e0000000-0000-4000-8000-00000000000e"}}
     )
     _store(other, DAVID)
-    pc._set_pending_claim(other, {"from": DAVID, "to": FRANCISCO})
+    pc._set_pending_claim(other, {"from": DAVID, "to": FRANCISCO, "upto": {"sessions/sessions.db": {"sessions": 9}}})
     assert "dropped" in pc._finish_pending_claim(other) and _store_ids(other) == {DAVID}
 
 
-def test_the_sign_in_must_be_the_tenant_the_entry_is_filed_under(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "me, match",
+    [
+        ({"org_id": "org-t", "tenant_slug": "david"}, "sign-in is 'david'"),
+        ({"org_id": "local", "tenant_slug": "francisco"}, "local edition"),  # it registers any id to its one user
+        ({"org_id": "org-x", "tenant_slug": "francisco"}, "belongs to org-t"),
+        (None, "not answering"),
+        (["not", "a", "map"], "not answering"),
+    ],
+)
+def test_only_a_team_sign_in_as_this_tenant_can_prove_ownership(monkeypatch, me, match):
     from empirica.cli.command_handlers import setup_claude_code
 
     monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args, org_id=None: ("https://c", "k"))
-    monkeypatch.setattr(
-        setup_claude_code, "_fetch_tenant_metadata", lambda url, key, timeout=10.0: {"tenant_slug": "david"}
-    )
-    with pytest.raises(ValueError, match="sign-in is 'david'"):
-        pc._require_signed_in_tenant(_Args(), {}, "francisco")
-    pc._require_signed_in_tenant(_Args(), {}, "david")
+    monkeypatch.setattr(setup_claude_code, "_fetch_tenant_metadata", lambda url, key, timeout=10.0: me)
+    with pytest.raises(ValueError, match=match):
+        pc._require_signed_in_tenant(_Args(), {"org_id": "org-t"}, "francisco")
+
+
+def test_a_team_sign_in_as_this_tenant_passes(monkeypatch):
+    from empirica.cli.command_handlers import setup_claude_code
+
+    me = {"org_id": "org-t", "tenant_slug": "francisco"}
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args, org_id=None: ("https://c", "k"))
+    monkeypatch.setattr(setup_claude_code, "_fetch_tenant_metadata", lambda url, key, timeout=10.0: me)
+    pc._require_signed_in_tenant(_Args(), {"org_id": "org-t"}, "francisco")
 
 
 def test_recording_an_entry_keeps_comments_unicode_and_other_entries(tmp_path):
@@ -392,19 +413,72 @@ def test_reconcile_is_not_used_in_a_shared_practice(tmp_path, monkeypatch):
     assert info["blocked"] == "shared_practice" and _tracked(root) == SHARED
 
 
-def test_a_rekey_moves_the_projects_row_too(tmp_path):
+def test_a_claims_rekey_moves_the_projects_row_and_its_links_and_others_do_not(tmp_path):
     from empirica.core.identity_migration import rekey_project_id_in_db
 
-    db = tmp_path / "s.db"
-    conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE projects (id TEXT, name TEXT)")
-    conn.execute("INSERT INTO projects VALUES (?, 'consult')", (DAVID,))
+    def db_at(name):
+        db = tmp_path / name
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE projects (id TEXT, name TEXT)")
+        conn.execute("CREATE TABLE project_relationships (source_project_id TEXT, target_project_id TEXT)")
+        conn.execute("INSERT INTO projects VALUES (?, 'consult')", (DAVID,))
+        conn.execute("INSERT INTO project_relationships VALUES (?, 'other')", (DAVID,))
+        conn.commit()
+        conn.close()
+        return db
+
+    claim = db_at("claim.db")
+    assert rekey_project_id_in_db(claim, DAVID, FRANCISCO, move_projects_row=True) == {
+        "projects.id": 1,
+        "project_relationships.source_project_id": 1,
+    }
+    plain = db_at("plain.db")  # reconcile and migration keep their earlier behaviour (W4)
+    assert rekey_project_id_in_db(plain, DAVID, FRANCISCO) == {}
+    conn = sqlite3.connect(plain)
+    assert [r[0] for r in conn.execute("SELECT id FROM projects")] == [DAVID]
+    conn.close()
+
+
+def test_a_pending_claim_rekeys_only_the_rows_that_existed_when_it_was_taken(tmp_path):
+    from empirica.core.identity_migration import local_db_rowid_marks
+
+    root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "francisco": FRANCISCO}})
+    _store(root, DAVID)  # s1: this clone's work before the claim
+    marks = local_db_rowid_marks(root)
+    conn = sqlite3.connect(root / ".empirica" / "sessions" / "sessions.db")
+    conn.execute("INSERT INTO sessions VALUES ('synced', ?, '2026-12-02')", (DAVID,))  # arrives before the finish
     conn.commit()
     conn.close()
-    assert rekey_project_id_in_db(db, DAVID, FRANCISCO) == {"projects.id": 1}
-    conn = sqlite3.connect(db)
-    assert [r[0] for r in conn.execute("SELECT id FROM projects")] == [FRANCISCO]
+    pc._set_pending_claim(root, {"from": DAVID, "to": FRANCISCO, "upto": marks})
+    pc._finish_pending_claim(root)
+    conn = sqlite3.connect(root / ".empirica" / "sessions" / "sessions.db")
+    rows = dict(conn.execute("SELECT session_id, project_id FROM sessions"))
     conn.close()
+    assert rows == {"s1": FRANCISCO, "synced": DAVID}
+
+
+def test_migration_does_nothing_in_a_shared_practice(tmp_path):
+    from empirica.core.identity_migration import migrate_project_to_uuid
+
+    root = _clone(tmp_path, {"name": "consult", "seats": "per-clone", "project_id": "consult"})
+    out = migrate_project_to_uuid(root, workspace_db=tmp_path / "none.db", mint=lambda: FRANCISCO)
+    assert out["status"] == "shared_practice" and _tracked(root)["project_id"] == "consult"
+
+
+def test_a_record_naming_another_members_copy_is_ignored(tmp_path):
+    root = _clone(tmp_path, SHARED)
+    local = {"tenant_slug": "francisco", "own_copy_id": DAVID}
+    (root / ".empirica" / "project.local.yaml").write_text(yaml.safe_dump(local))
+    yaml_cache.clear_cache()
+    assert yaml_cache.seat_project_id(root) is None and yaml_cache.unclaimed_shared_seat(root)
+
+
+def test_a_crlf_file_keeps_its_line_endings():
+    text = "name: c\r\nseats: per-clone\r\nowners:\r\n  david: " + DAVID + "\r\n"
+    out = yaml_cache.set_owner_entry_text(text, "francisco", FRANCISCO)
+    assert (
+        out == "name: c\r\nseats: per-clone\r\nowners:\r\n  francisco: " + FRANCISCO + "\r\n  david: " + DAVID + "\r\n"
+    )
 
 
 def _claimed(tmp_path):
@@ -440,3 +514,72 @@ def test_session_create_from_a_subdirectory_binds_this_clones_copy(tmp_path, mon
     (unclaimed / "src").mkdir()
     monkeypatch.chdir(unclaimed / "src")
     assert session_create._resolve_early_project_id(None) is None
+
+
+# --- third review (8b2febc37) ----------------------------------------------------------------------------------------
+
+
+def _recorded(tmp_path, tenant="francisco", own=FRANCISCO, tracked=LEGACY):
+    root = _clone(tmp_path, tracked)
+    (root / ".empirica" / "project.local.yaml").write_text(yaml.safe_dump({"tenant_slug": tenant, "own_copy_id": own}))
+    yaml_cache.clear_cache()
+    return root
+
+
+def test_a_nested_repo_or_practice_is_never_answered_with_the_enclosing_clones_copy(tmp_path):
+    root = _claimed(tmp_path)
+    nested_repo = root / "vendor" / "lib"
+    (nested_repo / ".git").mkdir(parents=True)
+    nested_practice = root / "tools" / "other"
+    (nested_practice / ".empirica").mkdir(parents=True)
+    assert yaml_cache.shared_seat(nested_repo) == (False, None)
+    assert yaml_cache.shared_seat(nested_practice) == (False, None)
+    assert yaml_cache.shared_seat(root / "src" / "deep") == (True, FRANCISCO)
+
+
+def test_a_git_worktree_reads_the_main_clones_per_person_file(tmp_path):
+    main = _claimed(tmp_path / "main")
+    (main / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    (main / ".git" / "worktrees" / "wt" / "commondir").write_text("../..\n")
+    wt = tmp_path / "wt"
+    (wt / ".empirica").mkdir(parents=True)
+    (wt / ".empirica" / "project.yaml").write_text((main / ".empirica" / "project.yaml").read_text())
+    (wt / ".git").write_text(f"gitdir: {main / '.git' / 'worktrees' / 'wt'}\n")
+    yaml_cache.clear_cache()
+    assert yaml_cache.seat_project_id(wt) == FRANCISCO
+
+
+def test_mesh_connect_and_the_compaction_hook_read_the_own_copy_record(tmp_path):
+    from empirica.core import mesh_connect
+
+    root = _recorded(tmp_path)  # a shared repo whose owners map was lost; the record remains
+    assert (mesh_connect.practice_of(str(root)) or {}).get("project_id") == FRANCISCO
+    assert _hook("pre-compact")._practice_project_id(root) == FRANCISCO
+
+
+def test_naming_the_practice_resolves_to_this_clones_copy(tmp_path, monkeypatch):
+    from empirica.cli.utils import project_resolver
+
+    root = _claimed(tmp_path)
+    monkeypatch.chdir(root)
+
+    class DB:
+        def resolve_project_id(self, name):
+            return DAVID  # the store's stale row
+
+        def close(self):
+            pass
+
+    assert project_resolver.resolve_project_id("empirica-consult", db=DB()) == FRANCISCO
+    unclaimed = _clone(tmp_path / "u", SHARED)
+    monkeypatch.chdir(unclaimed)
+    with pytest.raises(project_resolver.ProjectNotFoundError):
+        project_resolver.resolve_project_id("empirica-consult", db=DB())
+
+
+def test_a_context_file_naming_a_shared_clone_binds_only_its_copy(tmp_path):
+    from empirica.cli.command_handlers import session_create
+
+    root = _claimed(tmp_path)
+    ctx = {"project_path": str(root), "folder_name": "empirica-consult", "project_id": DAVID}
+    assert session_create._get_project_id_from_context(ctx) == FRANCISCO

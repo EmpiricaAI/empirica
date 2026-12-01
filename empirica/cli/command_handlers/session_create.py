@@ -497,17 +497,28 @@ def _resolve_folder_name_to_uuid(folder_name):
     if os.path.exists(workspace_db):
         conn = sqlite3.connect(workspace_db)
         cursor = conn.cursor()
-        cursor.execute("SELECT id FROM global_projects WHERE name = ?", (folder_name,))
+        cursor.execute("SELECT id, trajectory_path FROM global_projects WHERE name = ?", (folder_name,))
         row = cursor.fetchone()
         conn.close()
         if row:
-            return row[0]
+            from empirica.utils.yaml_cache import own_copy_row
+
+            # A shared practice's row may name another member's copy: this clone's own or nothing (goal c4714d29).
+            mapped = own_copy_row({"id": row[0], "trajectory_path": row[1]})
+            return mapped["id"] if mapped else None
     return None
 
 
 def _get_project_id_from_context(context_data):
     """Extract project_id from context data, resolving folder_name or project_path."""
     import os
+
+    if context_data.get("project_path"):
+        from empirica.utils.yaml_cache import shared_seat
+
+        applies, own = shared_seat(context_data["project_path"])
+        if applies:
+            return own  # a shared practice: this clone's own copy or nothing, whatever the file names (goal c4714d29)
 
     # Priority 1: Direct project_id
     if context_data.get("project_id"):

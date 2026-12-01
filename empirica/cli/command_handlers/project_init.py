@@ -667,6 +667,20 @@ def handle_project_init_command(args):
     return 0 if run_project_init(args) else 1
 
 
+def _shared_practice_init_refusal(args, git_root, project_config_path) -> str | None:
+    """Why project-init must write nothing in a shared practice, or None (goal c4714d29). Only project-register, by
+    asking Cortex, can say whose an id is: an id named on the command line is nobody's proof, and a clone whose copy is
+    not recorded yet has none to keep."""
+    from empirica.utils.yaml_cache import is_shared_repo, load_yaml_cached, seat_project_id, shared_seat_unrecorded
+
+    explicit = getattr(args, "project_id", None)
+    if explicit and is_shared_repo(load_yaml_cached(project_config_path)) and explicit != seat_project_id(git_root):
+        return "in a shared practice your copy is settled by `empirica project-register`, not --project-id"
+    if shared_seat_unrecorded(git_root):
+        return "this is a shared practice and your copy is not recorded yet: run `empirica project-register`"
+    return None
+
+
 def _init_refusal(message: str, output_format: str) -> None:
     """Print why project-init wrote nothing, in the requested format."""
     print(json.dumps({"ok": False, "error": message}) if output_format == "json" else f"❌ {message}")
@@ -724,15 +738,9 @@ def run_project_init(args, emit_result=True):
         # canonical_seat, mesh_id_prefix, remotes, rich description). Merge so existing
         # values WIN and the template only fills genuinely-missing keys. Fresh inits have
         # no existing project.yaml, so this is a no-op there.
-        from empirica.utils.yaml_cache import shared_seat_unrecorded
-
-        if shared_seat_unrecorded(git_root):
-            # Refused before anything is written: only project-register can tell, by asking Cortex, whether the tracked id
-            # is this clone's or another member's (goal c4714d29).
-            _init_refusal(
-                "this is a shared practice and your copy is not recorded yet: run `empirica project-register`",
-                output_format,
-            )
+        refusal = _shared_practice_init_refusal(args, git_root, project_config_path)
+        if refusal:
+            _init_refusal(refusal, output_format)
             return None
         existing_config = {}
         if project_config_path.exists():

@@ -107,12 +107,35 @@ def is_shared_repo(data: dict[str, Any]) -> bool:
     return isinstance(data, dict) and data.get(SHARED_MARKER[0]) == SHARED_MARKER[1]
 
 
+def local_file(empirica_dir: str | Path) -> Path:
+    """This clone's untracked project.local.yaml. A git worktree has none of its own (the file is untracked), so it is
+    the main worktree's: the same person and the same copy (goal c4714d29)."""
+    own = Path(empirica_dir) / "project.local.yaml"
+    if own.is_file():
+        return own
+    dot_git = Path(empirica_dir).parent / ".git"
+    try:
+        if dot_git.is_file():  # `gitdir: <main>/.git/worktrees/<name>`
+            gitdir = Path(dot_git.read_text(encoding="utf-8").split(":", 1)[1].strip())
+            if not gitdir.is_absolute():
+                gitdir = (dot_git.parent / gitdir).resolve()
+            common = gitdir / "commondir"
+            main_git = (gitdir / common.read_text(encoding="utf-8").strip()).resolve() if common.is_file() else None
+            if main_git is not None and main_git.name == ".git":
+                candidate = main_git.parent / ".empirica" / "project.local.yaml"
+                if candidate.is_file():
+                    return candidate
+    except (OSError, IndexError):
+        pass
+    return own
+
+
 def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, Any]:
     """``data`` as this clone sees it: in a shared repo the per-person keys come only from project.local.yaml (string
     values only; anything else there is ignored). A copy: cached dicts are never mutated. Unmarked: ``data`` unchanged."""
     if not is_shared_repo(data):
         return data
-    local = load_yaml_cached(Path(empirica_dir) / "project.local.yaml")
+    local = load_yaml_cached(local_file(empirica_dir))
     mine = {k: local[k] for k in PERSON_KEYS if isinstance(local, dict) and isinstance(local.get(k), str) and local[k]}
     # `tenant` is the older spelling of tenant_slug: a tracked one is someone's too.
     seen = {k: v for k, v in data.items() if k not in (*PERSON_KEYS, "tenant")}
@@ -122,8 +145,9 @@ def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, A
     # or another member's. Without an owners map and without a record, the top-level id as before.
     own = owners.get(mine.get("tenant_slug")) if isinstance(owners, dict) and mine.get("tenant_slug") else None
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
-    if not (isinstance(own, str) and own) and isinstance(recorded, str) and recorded:
-        own = recorded
+    others = {v for k, v in owners.items() if k != mine.get("tenant_slug")} if isinstance(owners, dict) else set()
+    if not (isinstance(own, str) and own) and isinstance(recorded, str) and recorded and recorded not in others:
+        own = recorded  # never a record that names another member's entry (a copied local file, say)
     if isinstance(own, str) and own:
         seen["project_id"] = own
     elif isinstance(owners, dict) and owners:
@@ -199,11 +223,15 @@ def seat_project_id(project_path: str | Path | None) -> str | None:
 
 
 def _practice_root(project_path: str | Path) -> Path | None:
-    """The nearest directory at or above ``project_path`` holding .empirica/project.yaml."""
+    """The practice ``project_path`` is in: the nearest directory at or above it holding .empirica/project.yaml, never
+    past a boundary of its own (a repo root, or an .empirica of another practice without its yaml), so a nested repo or
+    practice is never answered with the enclosing clone's copy."""
     start = Path(project_path)
     for d in (start, *start.parents):
         if (d / ".empirica" / "project.yaml").is_file():
             return d
+        if (d / ".git").exists() or (d / ".empirica").is_dir():
+            return None
     return None
 
 
@@ -222,7 +250,7 @@ def shared_seat(project_path: str | Path | None) -> tuple[bool, str | None]:
     if not is_shared_repo(tracked):
         return False, None
     owners = tracked.get(OWNERS_KEY)
-    local = load_yaml_cached(emp / "project.local.yaml")
+    local = load_yaml_cached(local_file(emp))
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
     if not ((isinstance(owners, dict) and owners) or (isinstance(recorded, str) and recorded)):
         return False, None
@@ -285,7 +313,8 @@ def set_owner_entry_text(text: str, tenant: str, new_id: str) -> str | None:
     if head is None:
         if re.search(r"(?m)^[\"']?owners[\"']?\s*:", text):
             return None
-        out = text + ("\n" if text and not text.endswith("\n") else "") + f"owners:\n  {tenant}: {new_id}\n"
+        nl = "\r\n" if "\r\n" in text else "\n"
+        out = text + (nl if text and not text.endswith("\n") else "") + f"owners:{nl}  {tenant}: {new_id}{nl}"
     else:
         end, indent, mine = head + 1, "  ", None
         while end < len(lines) and (not lines[end].strip() or lines[end][:1] in (" ", "\t")):
@@ -295,7 +324,8 @@ def set_owner_entry_text(text: str, tenant: str, new_id: str) -> str | None:
                 if child.group(2).strip("'\"") == tenant:
                     mine = end
             end += 1
-        entry = f"{indent}{tenant}: {new_id}\n"
+        nl = "\r\n" if lines[head].endswith("\r\n") else "\n"
+        entry = f"{indent}{tenant}: {new_id}{nl}"
         if mine is not None:
             lines[mine] = entry
         else:
