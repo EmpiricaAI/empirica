@@ -759,6 +759,8 @@ def handle_provision_practice_command(args) -> int:
     """``empirica provision-practice <name> [options]``, or ``--from-protocol FILE`` for each practice a protocol lists."""
     if getattr(args, "from_protocol", None):
         return _provision_from_protocol(args)
+    if getattr(args, "from_org_map", False):
+        return _provision_from_org_map(args)
     if not getattr(args, "name", None):
         output = getattr(args, "output", "human")
         msg = "name the practice (NAME) or give --from-protocol FILE"
@@ -992,6 +994,7 @@ def _practice_args(args, practice: dict):
     values.update(
         name=practice["name"],
         from_protocol=None,
+        from_org_map=False,
         only=None,
         output="json",
         type=practice.get("type") or getattr(args, "type", None),
@@ -1100,6 +1103,21 @@ def _provision_from_protocol(args, provision=None) -> int:
         )
         return 0
 
+    return _provision_listed(
+        args,
+        chosen,
+        provision,
+        source={
+            "protocol": str(args.from_protocol),
+            "ignored_from_protocol": [f for f in _INFRASTRUCTURE_FIELDS if f in protocol],
+        },
+    )
+
+
+def _provision_listed(args, chosen: list[dict], provision, source: dict) -> int:
+    """Provision each practice in ``chosen`` (a protocol's or an org map's), cloning a named repository first, and report
+    each one; one failing never stops the rest."""
+    output = getattr(args, "output", "human")
     base_path = Path(getattr(args, "base_path", None) or "~/empirica").expanduser()
     dry_run = bool(getattr(args, "dry_run", False))
     results = []
@@ -1120,21 +1138,134 @@ def _provision_from_protocol(args, provision=None) -> int:
 
     ok = all(r.get("ok") for r in results)
     if output == "json":
-        print(
-            json.dumps(
-                {
-                    "ok": ok,
-                    "dry_run": dry_run,
-                    "protocol": str(args.from_protocol),
-                    "practices": results,
-                    "ignored_from_protocol": [f for f in _INFRASTRUCTURE_FIELDS if f in protocol],
-                },
-                indent=2,
-            )
-        )
+        print(json.dumps({"ok": ok, "dry_run": dry_run, **source, "practices": results}, indent=2))
     else:
         _print_protocol_results(results, dry_run)
+        for skipped in source.get("skipped") or []:
+            print(f"⏭  {skipped['name']}: {skipped['reason']}")
     return 0 if ok else 1
+
+
+ORG_MAP_SCHEMA = Path(__file__).resolve().parents[2] / "schemas" / "org_map.schema.json"
+
+
+def _fetch_org_map(args, http=None) -> tuple[dict | None, str | None, str | None]:
+    """(org map, this member's Cortex user id, error) from GET /v1/orgs/me/map under this machine's sign-in for the org.
+
+    Cortex gives a member their own functions and the org's shared practices (an admin, the whole map); an org without a
+    map answers schema_version null. The map is checked against the vendored schema before anything is provisioned."""
+    from empirica.cli.command_handlers.projects_commands import _resolve_cortex_config
+
+    if http is None:
+        from empirica.core.mesh_connect import _http_json as http
+    url, bearer = _resolve_cortex_config(args, org_id=getattr(args, "org", None))
+    if not (url and bearer):
+        return None, None, "no Cortex sign-in on this machine: `empirica auth login` first"
+    url = url.rstrip("/")
+    status, me = http("GET", f"{url}/v1/users/me", bearer)
+    if status >= 300 or not isinstance(me, dict):
+        return None, None, f"could not read your account on Cortex ({status})"
+    status, body = http("GET", f"{url}/v1/orgs/me/map", bearer)
+    if status >= 300 or not isinstance(body, dict):
+        return None, None, f"Cortex answered {status} for your org map"
+    if not body.get("schema_version"):
+        return None, None, "your org has no map on Cortex yet; nothing to provision"
+    problems = _org_map_problems(body)
+    if problems:
+        return (
+            None,
+            None,
+            "the org map does not match the schema this empirica knows (0.2.0): " + "; ".join(problems[:3]),
+        )
+    return body, str(me.get("user_id") or me.get("id") or "") or None, None
+
+
+def _org_map_problems(org_map: dict) -> list[str]:
+    import jsonschema
+
+    schema = json.loads(ORG_MAP_SCHEMA.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+    return [
+        f"{'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.message}" for e in validator.iter_errors(org_map)
+    ]
+
+
+def _org_map_practices(org_map: dict, user_id: str | None) -> tuple[list[dict], list[dict]]:
+    """(practices to provision, skipped with the reason) from an org map: each of the member's functions' practices, then
+    the org's shared practices, once each by name. A template gives type, domain and skills; the harness comes from the
+    practice, else its function, else the org. Predicted practices are not provisioned, and neither is a function whose
+    seat for this member is cloud (it runs on Cortex, not here)."""
+    from empirica.core.practice_templates import templates
+
+    catalog = templates()
+    org = org_map.get("org") or {}
+    chosen: list[dict] = []
+    skipped: list[dict] = []
+    seen: set[str] = set()
+
+    def add(practice: dict, harness: str | None, seat: str | None) -> None:
+        name = practice.get("name")
+        if not name or name in seen:
+            return
+        seen.add(name)
+        if practice.get("status") == "predicted":
+            skipped.append({"name": name, "reason": "still predicted: confirm it on Cortex first"})
+            return
+        if seat == "cloud":
+            skipped.append({"name": name, "reason": "your seat for it is in the cloud, not on this machine"})
+            return
+        template = catalog.get(practice.get("template") or "") or {}
+        chosen.append(
+            {
+                "name": name,
+                "type": template.get("type"),
+                "domain": template.get("domain"),
+                "description": practice.get("description") or template.get("for"),
+                "repository": practice.get("repository"),
+                "harness": practice.get("harness") or harness or org.get("default_harness"),
+                "model": practice.get("model"),
+                "skills": list(template.get("skills") or []),
+            }
+        )
+
+    for function in org_map.get("functions") or []:
+        mine = next((m for m in function.get("members") or [] if m.get("user_id") == user_id), {})
+        seat = mine.get("seat_mode") or function.get("seat_mode") or org.get("default_seat_mode")
+        for practice in function.get("practices") or []:
+            add(practice, function.get("harness"), seat)
+    for practice in org_map.get("shared_practices") or []:
+        add(practice, None, org.get("default_seat_mode"))
+    return chosen, skipped
+
+
+def _provision_from_org_map(args, provision=None, fetch=None) -> int:
+    """Provision the practices the member's org map gives them (cd6a742d), through the same loop as a protocol."""
+    output = getattr(args, "output", "human")
+
+    def fail(msg: str) -> int:
+        print(json.dumps({"ok": False, "error": msg}) if output == "json" else f"❌ {msg}")
+        return 1
+
+    if getattr(args, "name", None) or getattr(args, "from_protocol", None):
+        return fail("give one of NAME, --from-protocol or --from-org-map")
+    org_map, user_id, error = (fetch or _fetch_org_map)(args)
+    if error or org_map is None:
+        return fail(error or "no org map")
+    practices, skipped = _org_map_practices(org_map, user_id)
+    only = getattr(args, "only", None) or []
+    unknown = sorted(set(only) - {p["name"] for p in practices} - {s["name"] for s in skipped})
+    if unknown:
+        return fail(f"--only names practices your org map does not give you: {', '.join(unknown)}")
+    chosen = [p for p in practices if not only or p["name"] in only]
+    source = {"org_map": org_map.get("schema_version"), "skipped": skipped}
+    if not chosen:
+        print(
+            json.dumps({"ok": True, **source, "practices": []})
+            if output == "json"
+            else "✅ your org map gives you no practice to provision here"
+        )
+        return 0
+    return _provision_listed(args, chosen, provision or _provision_one, source)
 
 
 def _print_protocol_results(results: list[dict], dry_run: bool) -> None:

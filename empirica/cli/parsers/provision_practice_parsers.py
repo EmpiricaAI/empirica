@@ -48,10 +48,18 @@ Falls back to erroring with a clear message if neither is available.
         "practices, it grants nothing. Suggested skills are listed, never installed",
     )
     p.add_argument(
+        "--from-org-map",
+        action="store_true",
+        help="Provision the practices your org map on Cortex gives you (GET /v1/orgs/me/map, schema 0.2.0): the practices "
+        "of your own functions and the org's shared practices. Each template sets the type, domain and suggested skills; "
+        "the harness comes from the practice, its function or the org. Practices still predicted, and functions whose seat "
+        "for you is cloud, are skipped and listed. In a shared practice, `project-register` then records your own copy",
+    )
+    p.add_argument(
         "--only",
         metavar="NAME",
         action="append",
-        help="With --from-protocol: provision only this practice (repeat for several)",
+        help="With --from-protocol or --from-org-map: provision only this practice (repeat for several)",
     )
     p.add_argument(
         "--base-path",
