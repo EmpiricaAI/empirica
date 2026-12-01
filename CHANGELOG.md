@@ -22,6 +22,9 @@ Changes how a team practice works for every member: after upgrading, each member
 
 ### Added
 
+- **`empirica provision-practice --from-org-map`** sets up the practices your org map on Cortex gives you. That is your
+  own functions' practices and the org's shared practices. Template, harness and repository come from the map, and
+  predicted practices and cloud seats are skipped and listed.
 - **The statusline can count only your own work.** Sessions record their practitioner (the Claude conversation). `statusline: {counts: practitioner}` in `.empirica/project.yaml` counts open goals, unknowns and assumptions from this practitioner's sessions only; the default, `practice`, counts everyone's.
 - **Goals can be attached to a CRM engagement after creation**: `update-artifacts` sets `engagement_id` on a goal (an empty value detaches it, and a rebuild from notes keeps it), and `goals-list --engagement-id` lists one engagement's goals.
 
@@ -31,6 +34,13 @@ Changes how a team practice works for every member: after upgrading, each member
 - **`empirica serve-service install` refuses without the `[api]` extra** and prints the install command, instead of writing a service that could never start.
 - **`empirica project-bootstrap` outside a Claude Code session reads the practice's own `.empirica/project.yaml`**, from the working directory up to the git root, before trying the git remote.
 - **`empirica doctor` no longer crashes on a parent directory it cannot read** (another account's home on a shared server).
+- **The Sentinel's plan check reads further back in a long turn**, so a goal created early in a turn still makes the
+  turn plan-shaped, instead of falling back to the small-act budget once the transcript grows past its window.
+- **The Sentinel's plan-request matcher was measured on 240 real prompts**: requests that start real work (build,
+  refactor, ship, release, migrate, continue, go ahead) now count as plan-shaped. Before, it caught 3 of 66 planned prompts.
+- **The Sentinel's goal-work detector closes its remaining rare misses**: goal commands run through another tool
+  (`tmux send-keys`, `pwsh -c`, `nix-shell --run`, `git rebase --exec`), a quoted verb name, or a script written from
+  stdin and then run. Inert quoted mentions stay free.
 
 ## [1.17.20] - 2026-11-26
 

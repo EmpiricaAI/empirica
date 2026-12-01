@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.17.20
-**Generated:** 2026-12-01 16:34:31 UTC
+**Generated:** 2026-12-01 16:40:44 UTC
 **Total commands:** 240 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1747,8 +1747,10 @@ Create + register a new local practice/practitioner in one command
   ai_id / directory name for the new practice
 - `--from-protocol` — optional
   Provision the practices a workflow protocol lists (as /ewm-interview or the web onboarding writes it, schema workflow-protocol 0.3.0 or 0.4.0) instead of NAME. The file is validated first and nothing runs when it is invalid. Each practice gets its own type, description, domain, harness and model. Tenant, org, Forgejo and the cockpit profile come from this command's flags and the sign-in, never from the file: a profile requests practices, it grants nothing. Suggested skills are listed, never installed
+- `--from-org-map` — optional · flag
+  Provision the practices your org map on Cortex gives you (GET /v1/orgs/me/map, schema 0.2.0): the practices of your own functions and the org's shared practices. Each template sets the type, domain and suggested skills; the harness comes from the practice, its function or the org. Practices still predicted, and functions whose seat for you is cloud, are skipped and listed. In a shared practice, `project-register` then records your own copy
 - `--only` — optional
-  With --from-protocol: provision only this practice (repeat for several)
+  With --from-protocol or --from-org-map: provision only this practice (repeat for several)
 - `--base-path` — optional
   Parent directory the new practice is created under (default: where a practice registered under NAME already lives, else ~/empirica)
 - `--type` — optional · type=`_project_type_arg`

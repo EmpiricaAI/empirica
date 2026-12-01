@@ -72,7 +72,8 @@ empirica setup-claude-code  # Optional: wires the plugin into ~/.claude
 
 ## Testing & quality
 
-Before opening a PR:
+Before opening a PR (the pre-push hook, installed with `make install-hooks`, runs these and the full suite on every
+push; see "Pre-push hook" in `docs/human/developers/TEST_QUALITY_TOOLS.md`):
 
 ```bash
 ruff check empirica/ tests/   # Lint — must be clean

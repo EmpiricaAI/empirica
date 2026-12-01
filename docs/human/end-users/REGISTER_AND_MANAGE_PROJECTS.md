@@ -141,6 +141,19 @@ Cortex's id. Nothing depends on a brand-new store's id yet, so this is safe. A p
 not re-keyed automatically: the divergence is reported, and a person decides whether to run
 `empirica project-register --reconcile`. With `--no-cortex`, provisioning registers locally only.
 
+**Provisioning from your org map.** `empirica provision-practice --from-org-map` reads your org's map from Cortex
+(`GET /v1/orgs/me/map`, schema 0.2.0). It checks the map against that schema and sets up every practice the map gives
+you: the practices of your own functions, and the org's shared practices.
+- **Type, domain and skills:** each practice's template sets its type and domain, and lists suggested skills (listed,
+  never installed).
+- **Harness:** the practice's own harness, else its function's, else the org's default.
+- **Repository:** a named repository is cloned first.
+- **Skipped and listed:** practices still predicted, and functions where your seat is in the cloud.
+- **`--only NAME`:** narrows the run.
+
+In a team practice, `empirica project-register` then records your own copy (see the Team practices section of
+`MESH_SETUP.md`).
+
 ---
 
 ## Lifecycle gaps & edge cases
