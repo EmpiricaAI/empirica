@@ -74,10 +74,14 @@ def test_r_and_a_are_computed_by_tmux_and_the_others_read_options():
         assert f"@empirica_chip_{key}" in chip and f"@empirica_label_{key}" in chip and "pane_dead" not in chip
 
 
-def test_the_menu_has_every_command_handles_the_mouse_and_ends_with_close():
+@pytest.mark.parametrize("flag", [["-M"], []])
+def test_the_menu_has_every_command_handles_the_mouse_and_ends_with_close(monkeypatch, flag):
+    # The tmux answer is stubbed: asking the real tmux twice measured the box, and CI's tmux answered differently between
+    # the two calls (550d6613f, Python 3.13).
+    monkeypatch.setattr(bar, "menu_mouse_flag", lambda: flag)
     args = bar.menu_args("P")
     assert args[0] == "display-menu" and "-O" not in args
-    assert ("-M" in args) == bool(bar.menu_mouse_flag()), "the mouse flag only where this tmux takes it"
+    assert ("-M" in args) == bool(flag), "the mouse flag only where this tmux takes it"
     assert args[args.index("-x") + 1] == "P" and args[args.index("-y") + 1] == "P"
     for key in [k for k, _ in bar.CHIPS] + ["help"]:
         assert any(f" chip {key} " in a for a in args), key
