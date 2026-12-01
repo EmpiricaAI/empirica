@@ -559,6 +559,9 @@ def _build_and_save_goal(
         if cross_db is None:
             raise UnresolvableProjectError(target_project_id)
         resolved_pid = cross_db.resolve_project_id(target_project_id)
+        from .artifact_log_commands import _own_copy_in_target
+
+        resolved_pid = _own_copy_in_target(cross_db, resolved_pid)  # a shared clone's own copy (goal c4714d29)
         if not resolved_pid:
             cross_db.close()
             raise UnresolvableProjectError(target_project_id)

@@ -2413,7 +2413,7 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
     from empirica.utils.yaml_cache import (
         OWN_COPY_KEY,
         load_yaml_cached,
-        local_file,
+        local_data,
         with_person_overlay,
         with_seat_project_id,
     )
@@ -2428,7 +2428,7 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
         )
     _refuse_inside_a_transaction(args)
     _require_signed_in_tenant(args, project_yaml, tenant)
-    local = load_yaml_cached(local_file(yaml_path.parent))
+    local = local_data(yaml_path.parent)
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
     tracked_id = tracked.get("project_id")
     tracked_id = str(tracked_id) if isinstance(tracked_id, str) and tracked_id else None

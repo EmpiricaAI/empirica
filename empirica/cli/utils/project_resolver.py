@@ -139,6 +139,10 @@ def _own_copy_for_name(name: str, db=None) -> str | None:
         root = _practice_root(Path.cwd())
     if root is None:
         return None
+    from empirica.utils.yaml_cache import unreadable_shared
+
+    if unreadable_shared(root / ".empirica"):
+        raise ProjectNotFoundError(name)  # its yaml does not parse: no name can be checked against it (goal c4714d29)
     applies, own = shared_seat(root)
     if not applies:
         return None

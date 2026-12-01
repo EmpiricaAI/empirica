@@ -790,3 +790,49 @@ def test_a_non_string_owners_value_does_not_make_the_guard_raise(tmp_path):
     _store(root, DAVID)
     assert yaml_cache.shared_seat(root) == (True, None)
     assert _get_project_id_from_local_db(root) is None
+
+
+# --- eighth review (7934c4e56) --------------------------------------------------------------------------------------
+
+
+def test_a_worktree_with_its_own_old_file_still_reads_the_main_clones_copy(tmp_path):
+    main = _recorded(tmp_path / "main")
+    (main / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    (main / ".git" / "worktrees" / "wt" / "commondir").write_text("../..\n")
+    wt = tmp_path / "wt"
+    (wt / ".empirica").mkdir(parents=True)
+    (wt / ".empirica" / "project.yaml").write_text((main / ".empirica" / "project.yaml").read_text())
+    (wt / ".empirica" / "project.local.yaml").write_text("tenant_slug: francisco\n")  # an older setup's own file
+    (wt / ".git").write_text(f"gitdir: {main / '.git' / 'worktrees' / 'wt'}\n")
+    yaml_cache.clear_cache()
+    assert yaml_cache.seat_project_id(wt) == FRANCISCO and yaml_cache.shared_seat(wt) == (True, FRANCISCO)
+
+
+def test_no_name_resolves_while_the_shared_yaml_does_not_parse(tmp_path):
+    from empirica.cli.utils import project_resolver
+
+    root = _claimed(tmp_path / "acme-alice")
+    y = root / ".empirica" / "project.yaml"
+    y.write_text(y.read_text() + "<<<<<<< HEAD\n  x: 1\n=======\n  y: 2\n>>>>>>> b\n")
+    yaml_cache.clear_cache()
+
+    class DB:
+        db_path = root / ".empirica" / "sessions" / "sessions.db"
+
+        def resolve_project_id(self, name):
+            return DAVID
+
+        def close(self):
+            pass
+
+    with pytest.raises(project_resolver.ProjectNotFoundError):
+        project_resolver.resolve_project_id("empirica-consult", db=DB())
+
+
+def test_bootstrap_never_walks_past_a_shared_practice_to_the_enclosing_one(tmp_path, monkeypatch):
+    from empirica.cli.command_handlers import project_bootstrap
+
+    outer = _clone(tmp_path, {"name": "outer", "project_id": "e0000000-0000-4000-8000-00000000000e"}, tenant=None)
+    inner = _clone(outer / "team", SHARED)  # unclaimed
+    monkeypatch.chdir(inner)
+    assert project_bootstrap._resolve_project_via_cwd() is None

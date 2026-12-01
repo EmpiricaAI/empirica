@@ -107,27 +107,48 @@ def is_shared_repo(data: dict[str, Any]) -> bool:
     return isinstance(data, dict) and data.get(SHARED_MARKER[0]) == SHARED_MARKER[1]
 
 
+def _main_worktree_local(empirica_dir: str | Path) -> Path | None:
+    """The main worktree's project.local.yaml when ``empirica_dir`` is in a git worktree (``.git`` is a file pointing at
+    ``<main>/.git/worktrees/<name>``), else None."""
+    dot_git = Path(empirica_dir).parent / ".git"
+    try:
+        if not dot_git.is_file():
+            return None
+        gitdir = Path(dot_git.read_text(encoding="utf-8").split(":", 1)[1].strip())
+        if not gitdir.is_absolute():
+            gitdir = (dot_git.parent / gitdir).resolve()
+        common = gitdir / "commondir"
+        main_git = (gitdir / common.read_text(encoding="utf-8").strip()).resolve() if common.is_file() else None
+        if main_git is not None and main_git.name == ".git":
+            candidate = main_git.parent / ".empirica" / "project.local.yaml"
+            return candidate if candidate.is_file() else None
+    except (OSError, IndexError):
+        pass
+    return None
+
+
 def local_file(empirica_dir: str | Path) -> Path:
-    """This clone's untracked project.local.yaml. A git worktree has none of its own (the file is untracked), so it is
-    the main worktree's: the same person and the same copy (goal c4714d29)."""
+    """This clone's untracked project.local.yaml, for writing. A git worktree writes the main worktree's: the same person
+    and the same copy (goal c4714d29)."""
     own = Path(empirica_dir) / "project.local.yaml"
     if own.is_file():
         return own
-    dot_git = Path(empirica_dir).parent / ".git"
-    try:
-        if dot_git.is_file():  # `gitdir: <main>/.git/worktrees/<name>`
-            gitdir = Path(dot_git.read_text(encoding="utf-8").split(":", 1)[1].strip())
-            if not gitdir.is_absolute():
-                gitdir = (dot_git.parent / gitdir).resolve()
-            common = gitdir / "commondir"
-            main_git = (gitdir / common.read_text(encoding="utf-8").strip()).resolve() if common.is_file() else None
-            if main_git is not None and main_git.name == ".git":
-                candidate = main_git.parent / ".empirica" / "project.local.yaml"
-                if candidate.is_file():
-                    return candidate
-    except (OSError, IndexError):
-        pass
-    return own
+    return _main_worktree_local(empirica_dir) or own
+
+
+def local_data(empirica_dir: str | Path) -> dict[str, Any]:
+    """This clone's per-person keys, for reading. In a worktree that has a file of its own (older setups wrote one with
+    only tenant_slug), the main clone's file is read too, and its own_copy_id wins: the copy is the person's, not the
+    checkout's."""
+    own = load_yaml_cached(Path(empirica_dir) / "project.local.yaml")
+    main_path = _main_worktree_local(empirica_dir)
+    main = load_yaml_cached(main_path) if main_path else {}
+    own = own if isinstance(own, dict) else {}
+    main = main if isinstance(main, dict) else {}
+    merged = {**main, **own}
+    if main.get(OWN_COPY_KEY):
+        merged[OWN_COPY_KEY] = main[OWN_COPY_KEY]
+    return merged
 
 
 def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, Any]:
@@ -135,7 +156,7 @@ def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, A
     values only; anything else there is ignored). A copy: cached dicts are never mutated. Unmarked: ``data`` unchanged."""
     if not is_shared_repo(data):
         return data
-    local = load_yaml_cached(local_file(empirica_dir))
+    local = local_data(empirica_dir)
     mine = {k: local[k] for k in PERSON_KEYS if isinstance(local, dict) and isinstance(local.get(k), str) and local[k]}
     # `tenant` is the older spelling of tenant_slug: a tracked one is someone's too.
     seen = {k: v for k, v in data.items() if k not in (*PERSON_KEYS, "tenant")}
@@ -261,7 +282,7 @@ def shared_seat(project_path: str | Path | None) -> tuple[bool, str | None]:
         # every fallback would answer again for those minutes.
         return (True, None) if unreadable_shared(emp) else (False, None)
     owners = tracked.get(OWNERS_KEY)
-    local = load_yaml_cached(local_file(emp))
+    local = local_data(emp)
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
     if not ((isinstance(owners, dict) and owners) or (isinstance(recorded, str) and recorded)):
         return False, None
@@ -283,7 +304,7 @@ def unreadable_shared(empirica_dir: str | Path) -> bool:
         return False
     if re.search(r"(?m)^[\"']?seats[\"']?\s*:\s*[\"']?per-clone", raw):
         return True
-    local = load_yaml_cached(local_file(emp))
+    local = local_data(emp)
     return isinstance(local, dict) and bool(local.get(OWN_COPY_KEY))
 
 

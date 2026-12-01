@@ -191,13 +191,17 @@ def _resolve_project_via_cwd() -> str | None:
         candidate = d / ".empirica" / "project.yaml"
         try:
             if candidate.is_file():
-                from empirica.utils.yaml_cache import with_person_overlay
+                from empirica.utils.yaml_cache import is_shared_repo, unreadable_shared, with_person_overlay
 
+                if unreadable_shared(candidate.parent):
+                    return None  # a shared practice's yaml that does not parse: nothing, not the enclosing practice
                 data = yaml.safe_load(candidate.read_text(encoding="utf-8")) or {}
                 # this clone's own copy in a shared repo (goal c4714d29)
                 pid = with_person_overlay(data, candidate.parent).get("project_id") if isinstance(data, dict) else None
                 if pid:
                     return str(pid)
+                if is_shared_repo(data):
+                    return None  # a shared practice without this clone's copy: never the enclosing practice's id
         except (OSError, yaml.YAMLError):
             pass
         if stop is not None and d == stop:
