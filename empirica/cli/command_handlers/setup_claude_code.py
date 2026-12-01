@@ -2048,15 +2048,10 @@ def _persist_tenant_metadata(
 
     if is_shared_repo(existing):
         # A shared practice repo (goal cdc2e27c): this person's keys and seat go to the untracked project.local.yaml only,
-        # composed from this clone's own values; the tracked file keeps the shared identity (org_id set once).
-        changed = False
-        if org_id is not None and not existing.get("org_id"):
-            existing["org_id"] = org_id
-            project_yaml.write_text(
-                yaml.safe_dump(existing, sort_keys=False, default_flow_style=False), encoding="utf-8"
-            )
-            changed = True
-        return _write_local_person_keys(project_root, existing, tenant_slug, mesh_id_prefix) or changed
+        # composed from this clone's own values. The tracked file keeps the shared identity, and its org_id is never
+        # taken from one person's sign-in: a claim checks the sign-in against it, so inferring it from that same
+        # sign-in would let a wrong team pass (goal c4714d29). Its owner sets it and commits it.
+        return _write_local_person_keys(project_root, existing, tenant_slug, mesh_id_prefix)
     changed = False
     for key, value in (
         ("org_id", org_id),

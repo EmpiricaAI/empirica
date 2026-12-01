@@ -145,7 +145,11 @@ def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, A
     # or another member's. Without an owners map and without a record, the top-level id as before.
     own = owners.get(mine.get("tenant_slug")) if isinstance(owners, dict) and mine.get("tenant_slug") else None
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
-    others = {v for k, v in owners.items() if k != mine.get("tenant_slug")} if isinstance(owners, dict) else set()
+    others = (
+        {v for k, v in owners.items() if k != mine.get("tenant_slug") and isinstance(v, str)}
+        if isinstance(owners, dict)
+        else set()
+    )  # string values only: a hand-edited list or map must not make the guard raise (and callers fall back)
     if not (isinstance(own, str) and own) and isinstance(recorded, str) and recorded and recorded not in others:
         own = recorded  # never a record that names another member's entry (a copied local file, say)
     if isinstance(own, str) and own:

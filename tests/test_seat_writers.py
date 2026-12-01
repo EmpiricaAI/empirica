@@ -769,3 +769,24 @@ def test_project_init_refuses_a_shared_yaml_that_does_not_parse(tmp_path):
         project_id = None
 
     assert "does not parse" in (_shared_practice_init_refusal(A(), root, yaml_path) or "")
+
+
+# --- seventh review (add870ace) -------------------------------------------------------------------------------------
+
+
+def test_setup_never_writes_a_shared_practices_org_from_one_sign_in(tmp_path):
+    from empirica.cli.command_handlers.setup_claude_code import _persist_tenant_metadata
+
+    root = _clone(tmp_path, SHARED, tenant=None)
+    _persist_tenant_metadata(root, org_id="org-other", tenant_slug="bob", mesh_id_prefix="empirica.bob")
+    assert "org_id" not in _tracked(root)
+    assert _local(root)["tenant_slug"] == "bob"
+
+
+def test_a_non_string_owners_value_does_not_make_the_guard_raise(tmp_path):
+    from empirica.utils.session_resolver import _get_project_id_from_local_db
+
+    root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "carol": ["x"]}})
+    _store(root, DAVID)
+    assert yaml_cache.shared_seat(root) == (True, None)
+    assert _get_project_id_from_local_db(root) is None
