@@ -87,6 +87,16 @@ class GoalDataRepository(BaseRepository):
             row = self._execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
             if row:
                 project_id = row[0]
+            from empirica.utils.yaml_cache import own_copy_for_store
+
+            # A shared practice's store: its own copy, never the id an older session row names (goal c4714d29).
+            try:
+                db_file = self.conn.execute("PRAGMA database_list").fetchone()[2]
+            except Exception:
+                db_file = None
+            applies, own = own_copy_for_store(db_file, project_id)
+            if applies:
+                project_id = own
 
         self._execute(
             """

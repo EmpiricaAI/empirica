@@ -850,12 +850,9 @@ def _session_store(root, sid, pid):
     conn.execute("INSERT INTO sessions VALUES (?, ?)", (sid, pid))
     conn.commit()
 
-    class DB:
-        db_path = sessions / "sessions.db"
+    from types import SimpleNamespace
 
-    db = DB()
-    db.conn = conn  # type: ignore[attr-defined]
-    return db
+    return SimpleNamespace(db_path=sessions / "sessions.db", conn=conn)
 
 
 def test_a_session_bound_before_the_owners_map_no_longer_writes_under_the_tracked_id(tmp_path):
@@ -870,3 +867,23 @@ def test_a_session_bound_before_the_owners_map_no_longer_writes_under_the_tracke
     unmarked = _clone(tmp_path / "p", {"name": "p", "project_id": DAVID})
     db = _session_store(unmarked, "s1", DAVID)
     assert alc._resolve_project_id_for_artifact(None, "s1", db) == DAVID
+
+
+def test_a_goal_saved_under_an_older_session_row_takes_the_clones_own_copy(tmp_path):
+    from empirica.data.repositories.goals import GoalDataRepository as GoalRepository
+
+    claimed = _claimed(tmp_path)
+    db = _session_store(claimed, "s1", DAVID)
+    repo = GoalRepository(db.conn)
+    db.conn.execute(
+        "CREATE TABLE goals (id TEXT, session_id TEXT, objective TEXT, description TEXT, scope TEXT, status TEXT, "
+        "created_timestamp REAL, is_completed INTEGER, goal_data TEXT, beads_issue_id TEXT, project_id TEXT, "
+        "visibility TEXT)"
+    )
+    import inspect
+
+    create = next(getattr(repo, n) for n in ("create_goal", "save_goal", "add_goal") if hasattr(repo, n))
+    params = inspect.signature(create).parameters
+    kwargs = {k: v for k, v in {"session_id": "s1", "objective": "o", "description": "d"}.items() if k in params}
+    create(**kwargs)
+    assert [r[0] for r in db.conn.execute("SELECT project_id FROM goals")] == [FRANCISCO]

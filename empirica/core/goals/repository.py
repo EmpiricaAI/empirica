@@ -89,6 +89,12 @@ class GoalRepository:
                 ).fetchone()
                 if row:
                     project_id = row[0]
+                from empirica.utils.yaml_cache import own_copy_for_store
+
+                # A shared practice's store: its own copy, never the id an older session row names (goal c4714d29).
+                applies, own = own_copy_for_store(getattr(self.db, "db_path", None), project_id)
+                if applies:
+                    project_id = own
 
             # Insert main goal record
             self.db.conn.execute(
