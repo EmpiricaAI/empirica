@@ -262,8 +262,11 @@ class TestCortexResolveProjectId:
         # reintroduces either, this test fails.
         from unittest.mock import patch
 
-        import empirica.cli.utils.project_resolver
-        import empirica.utils.yaml_cache  # noqa: F401 — compiles its .pyc through open, which is not the code under test
+        import importlib
+
+        # Imported before open is patched: a first import compiles its .pyc through open, which is not the code under test.
+        for module in ("empirica.cli.utils.project_resolver", "empirica.utils.yaml_cache"):
+            importlib.import_module(module)
         from empirica.cli.command_handlers.workflow_commands import _cortex_resolve_project_id
 
         with (
