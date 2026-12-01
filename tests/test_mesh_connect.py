@@ -405,15 +405,17 @@ def test_a_local_source_stays_unless_local_is_included(store):
     assert "s-shared" in ids_default and "s-local" not in ids_default and "s-local" in ids_all
 
 
-def test_a_members_joined_practice_goes_on_to_import(store):
-    """A member's seat of a shared practice registers as joined (goal 0869f94f); it must still import (prop_letvner5)."""
+def test_a_conflict_with_another_members_copy_stops_before_import(store):
+    """Every member registers their own copy (goal c4714d29): an owner_conflict, or a stale `joined`, never imports
+    this clone's artifacts into another member's copy."""
     db, _ = store
-    cortex = FakeCortex()
+    for outcome in ("owner_conflict", "joined"):
+        cortex = FakeCortex()
 
-    def joined(project, url, bearer, timeout):
-        return {"name": project["name"], "outcome": "joined", "status": 200, "project_id": project["project_id"]}
+        def answer(project, url, bearer, timeout, outcome=outcome):
+            return {"name": project["name"], "outcome": outcome, "status": 400, "project_id": project["project_id"]}
 
-    report = mc.connect(
-        project=PROJECT, conn=db.conn, credential=_signed_in, http=cortex, register=joined, confirm_team=True
-    )
-    assert report["ok"] is True and cortex.imports()
+        report = mc.connect(
+            project=PROJECT, conn=db.conn, credential=_signed_in, http=cortex, register=answer, confirm_team=True
+        )
+        assert report.get("step") == "register" and not cortex.imports()

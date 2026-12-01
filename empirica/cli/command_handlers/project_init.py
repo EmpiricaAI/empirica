@@ -761,7 +761,18 @@ def run_project_init(args, emit_result=True):
             output_format,
         )
 
-        project_config["project_id"] = project_id
+        from empirica.utils.yaml_cache import with_seat_project_id
+
+        try:
+            # This clone's id: its own `owners` entry in a shared repo, never the top-level id (goal c4714d29).
+            project_config = with_seat_project_id(project_config, project_config_path.parent, project_id)
+        except ValueError as e:
+            db.close()
+            if output_format == "json":
+                print(json.dumps({"ok": False, "error": str(e)}))
+            else:
+                print(f"❌ {e}")
+            return None
         with open(project_config_path, "w") as f:
             yaml.dump(project_config, f, default_flow_style=False, sort_keys=False)
         db.close()

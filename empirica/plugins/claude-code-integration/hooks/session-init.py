@@ -584,6 +584,10 @@ def _heal_project_yaml_project_id_at_init(project_root: str | None) -> None:
         if not project_yaml.exists():
             return
         cfg = yaml.safe_load(project_yaml.read_text()) or {}
+        from empirica.utils.yaml_cache import is_shared_repo
+
+        if is_shared_repo(cfg):
+            return  # the top-level id may be another member's; each clone records its own copy (goal c4714d29)
         current = cfg.get("project_id", "") or ""
         if _PROJECT_ID_UUID_RE.match(current):
             return  # already UUID-shaped — nothing to do

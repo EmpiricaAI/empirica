@@ -275,8 +275,8 @@ def connect(
             register = _register_one_project
         reg = register(project, url, bearer, 30.0)
         report["register"] = reg
-        # joined: a member's seat of a shared practice another member registered (goal 0869f94f); it imports like the owner's.
-        if reg.get("outcome") not in ("registered", "skipped", "joined"):
+        # Every member registers their own copy of a team practice (goal c4714d29); `joined` is no longer answered.
+        if reg.get("outcome") not in ("registered", "skipped"):
             return {
                 **report,
                 "step": "register",

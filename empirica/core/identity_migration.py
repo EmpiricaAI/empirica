@@ -70,21 +70,38 @@ def _read_yaml_project_id(project_root: str | Path) -> str | None:
         return None
 
 
-def _write_yaml_project_id(project_root: str | Path, new_id: str) -> bool:
-    """Atomically rewrite project.yaml's project_id, preserving key order.
+def _check_yaml_project_id_writable(project_root: str | Path, new_id: str) -> None:
+    """Raise ValueError now if project.yaml cannot record ``new_id`` as this clone's id, so a caller that re-keys
+    stores first never leaves them on an id the yaml refused."""
+    import yaml
 
-    Returns True if a write happened, False if it was already the new value.
+    from empirica.utils.yaml_cache import with_seat_project_id
+
+    yaml_path = Path(project_root) / ".empirica" / "project.yaml"
+    if yaml_path.exists():
+        with_seat_project_id(yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}, yaml_path.parent, new_id)
+
+
+def _write_yaml_project_id(project_root: str | Path, new_id: str) -> bool:
+    """Rewrite THIS clone's project_id in project.yaml, preserving key order (goal c4714d29: in a shared repo that is
+    its ``owners`` entry, never the top-level id another member may own).
+
+    Returns True if a write happened, False if it was already the new value. Raises ValueError where
+    ``with_seat_project_id`` cannot tell whose entry to write.
     """
     import yaml
+
+    from empirica.utils.yaml_cache import clear_cache, with_seat_project_id
 
     yaml_path = Path(project_root) / ".empirica" / "project.yaml"
     if not yaml_path.exists():
         return False
     cfg = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
-    if cfg.get("project_id") == new_id:
+    updated = with_seat_project_id(cfg, yaml_path.parent, new_id)
+    if updated == cfg:
         return False
-    cfg["project_id"] = new_id
-    yaml_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    yaml_path.write_text(yaml.safe_dump(updated, sort_keys=False), encoding="utf-8")
+    clear_cache()
     return True
 
 
@@ -270,6 +287,7 @@ def reconcile_project_identity(
     """
     if old_id == new_id:
         return {"reconciled": False, "reason": "already_aligned", "old_id": old_id, "new_id": new_id}
+    _check_yaml_project_id_writable(project_root, new_id)  # refuse before any store is re-keyed (goal c4714d29)
     local_dbs = rekey_project_local_dbs(project_root, old_id, new_id)
     workspace = _rekey_workspace_db(old_id, new_id, workspace_db)
     registry = _rekey_registry_yaml(old_id, new_id)
@@ -342,6 +360,7 @@ def migrate_project_to_uuid(
             ),
         }
 
+    _check_yaml_project_id_writable(project_root, new_id)  # refuse before any store is re-keyed (goal c4714d29)
     rekeyed = rekey_project_local_dbs(project_root, slug, new_id)
     yaml_updated = _write_yaml_project_id(project_root, new_id)
     return {

@@ -2158,7 +2158,7 @@ def mark_shared_repo(project_root: Path) -> bool:
     already shared or there is no project.yaml."""
     import yaml
 
-    from empirica.utils.yaml_cache import PERSON_KEYS, SHARED_MARKER, is_shared_repo
+    from empirica.utils.yaml_cache import OWNERS_KEY, PERSON_KEYS, SHARED_MARKER, is_shared_repo
 
     project_yaml = project_root / ".empirica" / "project.yaml"
     try:
@@ -2167,6 +2167,11 @@ def mark_shared_repo(project_root: Path) -> bool:
         return False
     if not isinstance(tracked, dict) or is_shared_repo(tracked):
         return False
+    # The copy so far is the tracked tenant's: name it before that key leaves the tracked file, so its owner keeps their
+    # copy and every other member registers their own (goal c4714d29).
+    owner = tracked.get("tenant_slug") or tracked.get("tenant")
+    if isinstance(owner, str) and owner and tracked.get("project_id") and not tracked.get(OWNERS_KEY):
+        tracked[OWNERS_KEY] = {owner: tracked["project_id"]}
     for key in (*PERSON_KEYS, "tenant"):
         tracked.pop(key, None)
     tracked[SHARED_MARKER[0]] = SHARED_MARKER[1]

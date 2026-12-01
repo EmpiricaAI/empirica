@@ -141,6 +141,36 @@ def load_project_yaml(project_path: str | Path | None) -> dict[str, Any]:
     return with_person_overlay(data, emp) if data else data
 
 
+def with_seat_project_id(tracked: dict[str, Any], empirica_dir: str | Path, new_id: str) -> dict[str, Any]:
+    """``tracked`` (the raw project.yaml) with THIS clone's id set, as a copy: its ``owners`` entry in a shared repo, the
+    top-level ``project_id`` otherwise (goal c4714d29).
+
+    In a shared repo the top-level id is never rewritten: it may be another member's. Raises ValueError when the clone
+    does not know its tenant, or when a shared repo has a top-level id but no owners map and ``new_id`` is a different
+    id: whose that top-level id is cannot be told here, and dropping it would leave its owner without a copy."""
+    out = dict(tracked)
+    if not is_shared_repo(tracked):
+        out["project_id"] = new_id
+        return out
+    tenant = with_person_overlay(tracked, Path(empirica_dir)).get("tenant_slug")
+    if not tenant:
+        raise ValueError(
+            "this clone of a shared practice has no tenant_slug in .empirica/project.local.yaml, so it cannot record its "
+            "own copy: run `empirica setup-claude-code` here (it writes the seat from Cortex)"
+        )
+    owners = tracked.get(OWNERS_KEY)
+    if not isinstance(owners, dict) or not owners:
+        top = tracked.get("project_id")
+        if top and top != new_id:
+            raise ValueError(
+                f"this shared practice has a top-level project_id ({top}) and no `owners` map, so its owner is unknown: "
+                f"the owner adds `owners: {{<their tenant>: {top}}}` to .empirica/project.yaml and commits it first"
+            )
+        owners = {}
+    out[OWNERS_KEY] = {**owners, tenant: new_id}
+    return out
+
+
 def seat_project_id(project_path: str | Path | None) -> str | None:
     """The project_id THIS clone acts as: its own `owners` entry in a shared repo, else the top-level id.
 

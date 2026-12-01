@@ -1225,30 +1225,21 @@ def _link_user_to_project(
 def _join_on_owner_conflict(
     cortex_url: str, project_id: str, api_key: str, timeout: float, conflict: dict[str, Any]
 ) -> dict[str, Any]:
-    """After an owner_conflict: join the practice as a member, or say why not (goal 0869f94f).
+    """After an owner_conflict: explain it, and never join another member's copy (goal c4714d29, David 2026-12-01).
 
-    Cortex models one project per practice in the team org, owned by whoever registered it; a member's seat joins it with
-    POST /v1/users/me/projects, and Cortex refuses a project in another org (403) or one it does not know (404), so the
-    join cannot attach a foreign project. A stray copy of someone else's practice still gets the fork hint.
+    Until 1.17.20 a member's seat joined the owner's project (goal 0869f94f). The ruling replaced that: every member owns
+    their own copy of a team practice, so the clone carried another owner's id. In a repo marked shared, project-register
+    mints and registers this clone's own copy; an unmarked repo is told how to become one, or how to fork a stray copy.
+    The signature stays so both register paths keep one place to answer a conflict.
     """
-    join = _link_user_to_project(cortex_url, project_id, api_key, timeout)
-    if join.get("linked"):
-        return {
-            **{k: v for k, v in conflict.items() if k in ("name",)},
-            "ok": True,
-            "status": join.get("status"),
-            "outcome": "joined",
-            "project_id": project_id,
-            "note": "another member of your org registered this practice; this seat joined it",
-        }
+    del cortex_url, api_key, timeout  # no call to Cortex: joining is no longer an answer
     return {
         **conflict,
-        "join": join,
         "hint": (
-            f"This project_id belongs to another owner and this seat could not join it (Cortex: {join.get('reason')}). "
-            "If it is a shared practice in your org, sign in to that org (`empirica auth login --org <org>`) and "
-            "register again. If it is a copy of someone else's practice, `empirica project-init --force` mints your own "
-            "project_id (this forks it)."
+            f"project_id {project_id} belongs to another member. If this is a team practice, every member owns their "
+            "own copy: mark the repo shared from your clone (`empirica setup-claude-code --shared-repo`), commit the "
+            "change, then `empirica project-register` registers your copy. If it is a copy of someone else's practice, "
+            "`empirica project-init --force` mints your own project_id (this forks it)."
         ),
     }
 
@@ -2083,6 +2074,12 @@ def _cortex_canonical_project_id(project_path, cortex_outcome):
         pj = Path(project_path) / ".empirica" / "project.yaml"
         if pj.exists():
             cfg = yaml.safe_load(pj.read_text(encoding="utf-8")) or {}
+        from empirica.utils.yaml_cache import is_shared_repo
+
+        if is_shared_repo(cfg):
+            # A copy per member (goal c4714d29): the slug is shared by every member's copy, so by-slug cannot say which
+            # is this clone's. The register answer is: Cortex registers under the caller's own key.
+            return cortex_outcome.get("project_id")
         slug = cfg.get("slug") or cfg.get("name") or Path(project_path).name
         canonical = _make_cortex_slug_resolver()(slug, None)
         if canonical:
@@ -2133,7 +2130,14 @@ def _reconcile_identity_if_diverged(args, project_path, local_id, cortex_outcome
 
         from empirica.core.identity_migration import reconcile_project_identity
 
-        rep = reconcile_project_identity(project_path, local_id, cortex_id)
+        try:
+            rep = reconcile_project_identity(project_path, local_id, cortex_id)
+        except ValueError as e:  # project.yaml cannot record this clone's own id; nothing was re-keyed
+            info["blocked"] = "seat_unrecorded"
+            info["reason"] = str(e)
+            if output_format != "json":
+                print(f"   ⛔ --reconcile blocked: {e}")
+            return info
         info["reconciled"] = bool(rep.get("reconciled"))
         info["report"] = rep
         if output_format != "json":
@@ -2232,15 +2236,7 @@ def handle_project_register_command(args) -> None:
                 )
             )
 
-        project_id = project_yaml.get("project_id")
-        if not project_id:
-            sys.exit(
-                _project_register_error(
-                    f"{project_yaml_path} has no project_id",
-                    "Run 'empirica project-init --force' to mint and persist a project_id.",
-                    output_format,
-                )
-            )
+        project_id, own_copy = _register_project_id(project_yaml, project_yaml_path, project_path, output_format)
 
         name = project_yaml.get("display_name") or project_yaml.get("name") or project_path.name
         description = project_yaml.get("description") or ""
@@ -2335,6 +2331,10 @@ def handle_project_register_command(args) -> None:
         }
         if divergence:
             result["identity_divergence"] = divergence
+        if own_copy:
+            result["own_copy"] = {k: own_copy[k] for k in ("project_id", "rekeyed_from")}
+            if output_format != "json":
+                print(f"   🪪 Registered your own copy of this shared practice: {project_id}")
 
         cortex_failed = not no_cortex and not cortex_outcome.get("skipped") and not cortex_outcome.get("ok")
 
@@ -2352,6 +2352,55 @@ def handle_project_register_command(args) -> None:
     except Exception as e:
         handle_cli_error(e, "project-register")
         sys.exit(1)
+
+
+def _register_project_id(project_yaml: dict, project_yaml_path: Path, project_path: Path, output_format: str):
+    """(project_id, own_copy) for project-register: this clone's id, or, in a member's clone of a shared practice with no
+    copy of its own yet, a newly claimed one (goal c4714d29). Exits with the register error when there is neither."""
+    project_id = project_yaml.get("project_id")
+    own_copy = None
+    if not project_id:
+        try:
+            own_copy = _claim_own_copy(project_path)
+        except ValueError as e:
+            sys.exit(_project_register_error(str(e), "", output_format))
+        project_id = own_copy["project_id"] if own_copy else None
+    if not project_id:
+        sys.exit(
+            _project_register_error(
+                f"{project_yaml_path} has no project_id",
+                "Run 'empirica project-init --force' to mint and persist a project_id.",
+                output_format,
+            )
+        )
+    return project_id, own_copy
+
+
+def _claim_own_copy(project_path: Path) -> dict[str, Any] | None:
+    """In a shared repo listing owners, give this clone its own copy: mint an id, re-key what this clone's local stores
+    hold under the tracked top-level id (this person's work done before the change) to it, and record it as this
+    clone's `owners` entry (goal c4714d29). None outside that case. Raises ValueError, before anything is written, when
+    project.yaml cannot record the entry (the clone does not know its tenant)."""
+    import uuid
+
+    from empirica.core.identity_migration import (
+        _check_yaml_project_id_writable,
+        _write_yaml_project_id,
+        reconcile_project_identity,
+    )
+    from empirica.utils.yaml_cache import OWNERS_KEY, is_shared_repo, load_yaml_cached
+
+    tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
+    if not (is_shared_repo(tracked) and isinstance(tracked.get(OWNERS_KEY), dict) and tracked[OWNERS_KEY]):
+        return None
+    new_id = str(uuid.uuid4())
+    _check_yaml_project_id_writable(project_path, new_id)
+    previous = tracked.get("project_id")
+    if isinstance(previous, str) and previous:
+        report = reconcile_project_identity(project_path, previous, new_id)
+    else:
+        report = {"project_yaml": _write_yaml_project_id(project_path, new_id)}
+    return {"project_id": new_id, "rekeyed_from": previous or None, "report": report}
 
 
 def _project_register_cortex_step(

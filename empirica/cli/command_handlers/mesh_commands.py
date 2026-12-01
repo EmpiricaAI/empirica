@@ -1255,6 +1255,12 @@ def handle_mesh_connect_command(args) -> int:
     project = practice_of(str(root)) if root else None
     if project is None:
         msg = "not inside a practice (no .empirica/project.yaml with a project id at the git root)"
+        if root and (Path(root) / ".empirica" / "project.yaml").is_file():
+            from empirica.utils.yaml_cache import OWNERS_KEY, load_yaml_cached
+
+            if load_yaml_cached(Path(root) / ".empirica" / "project.yaml").get(OWNERS_KEY):
+                # A member's clone of a shared practice without its own copy yet (goal c4714d29).
+                msg = "this clone has no copy of this shared practice yet: `empirica project-register` registers yours"
         print(_json.dumps({"ok": False, "error": msg}) if args.output == "json" else f"❌ {msg}")
         return 1
     import sqlite3
