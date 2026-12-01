@@ -932,7 +932,7 @@ def _sync_phase3_cortex_post(args, output_format: str) -> dict[str, Any] | None:
     results = [
         _register_one_project(p, cortex_url, api_key, timeout, force_metadata_update=force_metadata) for p in projects
     ]
-    registered = sum(1 for r in results if r.get("status") in (0, 200, 201) or r.get("outcome") == "joined")
+    registered = sum(1 for r in results if r.get("status") in (0, 200, 201))
     failed = len(results) - registered
     return {
         "cortex_url": cortex_url,
@@ -1426,8 +1426,8 @@ def _register_one_project(
         if status in (404, 405) and path == CORTEX_REGISTER_PATH:
             continue  # try admin path
         if _is_owner_conflict(status, body):
-            # Another owner's project_id: a member's seat of a shared practice joins it; Cortex refuses a foreign one,
-            # so the join cannot attach it (goal 0869f94f). The defensive user-link below is not run either way.
+            # Another owner's project_id: never joined (goal c4714d29); the answer says how to register one's own copy.
+            # The defensive user-link below is not run.
             conflict = {
                 "name": project["name"],
                 "outcome": "owner_conflict",
@@ -2074,12 +2074,6 @@ def _cortex_canonical_project_id(project_path, cortex_outcome):
         pj = Path(project_path) / ".empirica" / "project.yaml"
         if pj.exists():
             cfg = yaml.safe_load(pj.read_text(encoding="utf-8")) or {}
-        from empirica.utils.yaml_cache import is_shared_repo
-
-        if is_shared_repo(cfg):
-            # A copy per member (goal c4714d29): the slug is shared by every member's copy, so by-slug cannot say which
-            # is this clone's. The register answer is: Cortex registers under the caller's own key.
-            return cortex_outcome.get("project_id")
         slug = cfg.get("slug") or cfg.get("name") or Path(project_path).name
         canonical = _make_cortex_slug_resolver()(slug, None)
         if canonical:
@@ -2236,7 +2230,7 @@ def handle_project_register_command(args) -> None:
                 )
             )
 
-        project_id, own_copy = _register_project_id(project_yaml, project_yaml_path, project_path, output_format)
+        project_id, own_copy = _register_project_id(args, project_yaml, project_yaml_path, project_path, output_format)
 
         name = project_yaml.get("display_name") or project_yaml.get("name") or project_path.name
         description = project_yaml.get("description") or ""
@@ -2354,17 +2348,22 @@ def handle_project_register_command(args) -> None:
         sys.exit(1)
 
 
-def _register_project_id(project_yaml: dict, project_yaml_path: Path, project_path: Path, output_format: str):
-    """(project_id, own_copy) for project-register: this clone's id, or, in a member's clone of a shared practice with no
-    copy of its own yet, a newly claimed one (goal c4714d29). Exits with the register error when there is neither."""
-    project_id = project_yaml.get("project_id")
+def _register_project_id(args, project_yaml: dict, project_yaml_path: Path, project_path: Path, output_format: str):
+    """(project_id, own_copy) for project-register: this clone's id; in a clone of a shared practice whose own copy is
+    not recorded yet, the one ``_claim_own_copy`` settles with Cortex (goal c4714d29). Exits with the register error when
+    there is none."""
+    from empirica.utils.yaml_cache import shared_seat_unrecorded
+
     own_copy = None
-    if not project_id:
+    if shared_seat_unrecorded(project_path):
         try:
-            own_copy = _claim_own_copy(project_path)
+            own_copy = _claim_own_copy(args, project_path, project_yaml)
         except ValueError as e:
             sys.exit(_project_register_error(str(e), "", output_format))
-        project_id = own_copy["project_id"] if own_copy else None
+        project_id = own_copy["project_id"]
+    else:
+        project_id = project_yaml.get("project_id")
+        _finish_pending_claim(project_path)  # a claim that stopped after recording its entry
     if not project_id:
         sys.exit(
             _project_register_error(
@@ -2376,31 +2375,107 @@ def _register_project_id(project_yaml: dict, project_yaml_path: Path, project_pa
     return project_id, own_copy
 
 
-def _claim_own_copy(project_path: Path) -> dict[str, Any] | None:
-    """In a shared repo listing owners, give this clone its own copy: mint an id, re-key what this clone's local stores
-    hold under the tracked top-level id (this person's work done before the change) to it, and record it as this
-    clone's `owners` entry (goal c4714d29). None outside that case. Raises ValueError, before anything is written, when
-    project.yaml cannot record the entry (the clone does not know its tenant)."""
+def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, Any]:
+    """Settle which copy of a shared practice is THIS clone's, by asking Cortex, and record it (goal c4714d29).
+
+    Ownership is never assumed. The tracked top-level id is posted under this clone's sign-in: Cortex registers it only for
+    its owner and refuses it for anyone else (cortex 65ebf36b), so an answer of that same id is proof it is ours and is
+    recorded as our `owners` entry. A refusal means it is another member's: a new id is minted, recorded first (so a later
+    failure cannot lose it), and this clone's local stores, which held its earlier work under the tracked id, are
+    re-keyed to it. workspace.db and registry.yaml are not re-keyed by id (another clone on this machine may hold that
+    id); the register steps that follow update this path's rows. Raises ValueError, with nothing written, when Cortex
+    cannot be asked, does not answer clearly, a transaction is open, or the clone does not know its tenant."""
     import uuid
 
-    from empirica.core.identity_migration import (
-        _check_yaml_project_id_writable,
-        _write_yaml_project_id,
-        reconcile_project_identity,
-    )
-    from empirica.utils.yaml_cache import OWNERS_KEY, is_shared_repo, load_yaml_cached
+    from empirica.core.identity_migration import _write_yaml_project_id
+    from empirica.utils.yaml_cache import load_yaml_cached, with_seat_project_id
 
-    tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
-    if not (is_shared_repo(tracked) and isinstance(tracked.get(OWNERS_KEY), dict) and tracked[OWNERS_KEY]):
-        return None
+    if getattr(args, "no_cortex", False):
+        raise ValueError("recording your copy of a shared practice needs Cortex to say whose its tracked id is; drop --no-cortex")
+    if not getattr(args, "force", False):
+        try:
+            from empirica.utils.session_resolver import InstanceResolver as _R
+
+            tx = _R.transaction_read()
+        except Exception:
+            tx = None
+        if tx and tx.get("status") == "open":
+            raise ValueError("an open transaction holds this practice's id in memory: POSTFLIGHT first, or pass --force")
+    yaml_path = Path(project_path) / ".empirica" / "project.yaml"
+    tracked = load_yaml_cached(yaml_path)
+    with_seat_project_id(tracked, yaml_path.parent, str(uuid.uuid4()))  # raises now if this clone has no tenant
+    candidate = tracked.get("project_id")
+    candidate = str(candidate) if isinstance(candidate, str) and candidate else None
+    if candidate:
+        answer = _project_register_cortex_step(
+            args,
+            project_id=candidate,
+            name=project_yaml.get("display_name") or project_yaml.get("name") or project_path.name,
+            repo_url=project_yaml.get("repository") or _git_remote_for_path(project_path),
+            no_cortex=False,
+            skip_link=True,
+            force_metadata_update=False,
+            timeout=float(getattr(args, "timeout", 10.0)),
+            org_id=project_yaml.get("org_id") or None,
+        )
+        if answer.get("ok") and answer.get("project_id") == candidate and not answer.get("diverged"):
+            yaml_path.write_text(_dump_tracked(with_seat_project_id(tracked, yaml_path.parent, candidate, verified_owner=True)))
+            return {"project_id": candidate, "verified_tracked_id": True, "rekeyed_from": None}
+        if answer.get("outcome") != "owner_conflict":
+            raise ValueError(
+                "could not confirm with Cortex whose this shared practice's tracked id is "
+                f"({answer.get('reason') or answer.get('outcome') or 'no answer'}); nothing was recorded, try again"
+            )
     new_id = str(uuid.uuid4())
-    _check_yaml_project_id_writable(project_path, new_id)
-    previous = tracked.get("project_id")
-    if isinstance(previous, str) and previous:
-        report = reconcile_project_identity(project_path, previous, new_id)
+    if candidate:
+        _set_pending_claim(project_path, {"from": candidate, "to": new_id})  # survives a failure below
+    _write_yaml_project_id(project_path, new_id)
+    report = _finish_pending_claim(project_path) if candidate else {}
+    return {"project_id": new_id, "verified_tracked_id": False, "rekeyed_from": candidate, "report": report}
+
+
+PENDING_CLAIM_KEY = "own_copy_claim"
+
+
+def _set_pending_claim(project_path: Path, claim: dict[str, str] | None) -> None:
+    """Record (or clear, with None) an unfinished re-key in this clone's untracked project.local.yaml."""
+    import yaml as _yaml
+
+    from empirica.utils.yaml_cache import clear_cache
+
+    local = Path(project_path) / ".empirica" / "project.local.yaml"
+    try:
+        data = _yaml.safe_load(local.read_text(encoding="utf-8")) or {} if local.exists() else {}
+    except (OSError, _yaml.YAMLError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    if claim:
+        data[PENDING_CLAIM_KEY] = claim
     else:
-        report = {"project_yaml": _write_yaml_project_id(project_path, new_id)}
-    return {"project_id": new_id, "rekeyed_from": previous or None, "report": report}
+        data.pop(PENDING_CLAIM_KEY, None)
+    local.write_text(_yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    clear_cache()
+
+
+def _finish_pending_claim(project_path: Path) -> dict:
+    """Re-key this clone's local stores for a recorded claim, then clear it. Once only: rows that reach the store later
+    under the tracked id (another member's, synced in) are not this clone's work and are left alone (goal c4714d29)."""
+    from empirica.core.identity_migration import rekey_project_local_dbs
+    from empirica.utils.yaml_cache import load_yaml_cached
+
+    claim = load_yaml_cached(Path(project_path) / ".empirica" / "project.local.yaml").get(PENDING_CLAIM_KEY)
+    if not (isinstance(claim, dict) and isinstance(claim.get("from"), str) and isinstance(claim.get("to"), str)):
+        return {}
+    report = rekey_project_local_dbs(project_path, claim["from"], claim["to"])
+    _set_pending_claim(project_path, None)
+    return report
+
+
+def _dump_tracked(data: dict) -> str:
+    import yaml as _yaml
+
+    return _yaml.safe_dump(data, sort_keys=False)
 
 
 def _project_register_cortex_step(
@@ -2625,7 +2700,6 @@ def _format_project_register_human(result: dict[str, Any]) -> None:
     elif cortex.get("ok"):
         verb = {
             "registered": "registered",
-            "joined": "joined as a member (another member of your org registered it)",
         }.get(cortex.get("outcome"), "already registered")
         where = f" in org {cortex['org']}" if cortex.get("org") else ""
         print(f"\n✅ Cortex: {verb}{where} (status={cortex.get('status')})")

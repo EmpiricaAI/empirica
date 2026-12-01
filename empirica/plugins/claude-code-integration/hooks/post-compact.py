@@ -422,6 +422,13 @@ def _lookup_project_id_from_trajectory(project_root: Path) -> str | None:
     Returns project_id or None if the project isn't registered.
     """
     try:
+        from empirica.utils.yaml_cache import unclaimed_shared_seat
+
+        if unclaimed_shared_seat(project_root):
+            return None  # a member's clone without its own copy: the path's row may be another member's (c4714d29)
+    except Exception:
+        pass
+    try:
         import sqlite3
 
         ws_db = Path.home() / ".empirica" / "workspace" / "workspace.db"

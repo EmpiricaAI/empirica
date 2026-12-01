@@ -2814,11 +2814,16 @@ def check_project_drift(cwd: Path | None = None) -> Check:
     if not project_yaml.exists():
         return Check("Project drift (Cortex membership)", SKIP, "no .empirica/project.yaml here")
     try:
-        from empirica.utils.yaml_cache import seat_project_id
+        import yaml
+
+        yaml.safe_load(project_yaml.read_text())  # an unreadable file is a WARN, not a missing id
+        from empirica.utils.yaml_cache import UNCLAIMED_HINT, seat_project_id, unclaimed_shared_seat
 
         local_pid = seat_project_id(cwd)  # this clone's own copy in a shared repo (goal c4714d29)
     except Exception as e:
         return Check("Project drift (Cortex membership)", WARN, f"project.yaml unreadable: {e}")
+    if not local_pid and unclaimed_shared_seat(cwd):
+        return Check("Project drift (Cortex membership)", WARN, UNCLAIMED_HINT)
     if not local_pid:
         return Check("Project drift (Cortex membership)", SKIP, "no project_id in project.yaml")
     url, api_key = _resolve_cortex_creds()

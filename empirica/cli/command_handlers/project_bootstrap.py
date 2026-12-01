@@ -164,6 +164,13 @@ def _auto_detect_project_id(project_id_arg, output_format):
     project_id = _resolve_project_via_cwd()
     if project_id:
         return project_id, None
+    from pathlib import Path
+
+    from empirica.utils.yaml_cache import UNCLAIMED_HINT, unclaimed_shared_seat
+
+    if unclaimed_shared_seat(Path.cwd()):
+        # The git remote is every member's: matching on it would name another member's copy (goal c4714d29).
+        return None, _bootstrap_error_output(output_format, UNCLAIMED_HINT)
 
     # Method 3: Git remote URL (fallback for repos without project-init)
     return _resolve_project_via_git(output_format)

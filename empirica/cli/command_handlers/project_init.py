@@ -667,6 +667,11 @@ def handle_project_init_command(args):
     return 0 if run_project_init(args) else 1
 
 
+def _init_refusal(message: str, output_format: str) -> None:
+    """Print why project-init wrote nothing, in the requested format."""
+    print(json.dumps({"ok": False, "error": message}) if output_format == "json" else f"❌ {message}")
+
+
 def run_project_init(args, emit_result=True):
     """Initialize Empirica in a repo. Returns the result dict, or None on failure.
 
@@ -719,6 +724,16 @@ def run_project_init(args, emit_result=True):
         # canonical_seat, mesh_id_prefix, remotes, rich description). Merge so existing
         # values WIN and the template only fills genuinely-missing keys. Fresh inits have
         # no existing project.yaml, so this is a no-op there.
+        from empirica.utils.yaml_cache import shared_seat_unrecorded
+
+        if shared_seat_unrecorded(git_root):
+            # Refused before anything is written: only project-register can tell, by asking Cortex, whether the tracked id
+            # is this clone's or another member's (goal c4714d29).
+            _init_refusal(
+                "this is a shared practice and your copy is not recorded yet: run `empirica project-register`",
+                output_format,
+            )
+            return None
         existing_config = {}
         if project_config_path.exists():
             try:
@@ -768,10 +783,7 @@ def run_project_init(args, emit_result=True):
             project_config = with_seat_project_id(project_config, project_config_path.parent, project_id)
         except ValueError as e:
             db.close()
-            if output_format == "json":
-                print(json.dumps({"ok": False, "error": str(e)}))
-            else:
-                print(f"❌ {e}")
+            _init_refusal(str(e), output_format)
             return None
         with open(project_config_path, "w") as f:
             yaml.dump(project_config, f, default_flow_style=False, sort_keys=False)

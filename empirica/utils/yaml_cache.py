@@ -141,13 +141,16 @@ def load_project_yaml(project_path: str | Path | None) -> dict[str, Any]:
     return with_person_overlay(data, emp) if data else data
 
 
-def with_seat_project_id(tracked: dict[str, Any], empirica_dir: str | Path, new_id: str) -> dict[str, Any]:
+def with_seat_project_id(
+    tracked: dict[str, Any], empirica_dir: str | Path, new_id: str, *, verified_owner: bool = False
+) -> dict[str, Any]:
     """``tracked`` (the raw project.yaml) with THIS clone's id set, as a copy: its ``owners`` entry in a shared repo, the
     top-level ``project_id`` otherwise (goal c4714d29).
 
-    In a shared repo the top-level id is never rewritten: it may be another member's. Raises ValueError when the clone
-    does not know its tenant, or when a shared repo has a top-level id but no owners map and ``new_id`` is a different
-    id: whose that top-level id is cannot be told here, and dropping it would leave its owner without a copy."""
+    In a shared repo the top-level id is never rewritten, and ownership is never assumed: an id another member's entry
+    holds is refused, and the tracked top-level id is recorded as this clone's only when Cortex confirmed it is
+    (``verified_owner``; project-register asks). Raises ValueError for those, and when the clone does not know its
+    tenant."""
     out = dict(tracked)
     if not is_shared_repo(tracked):
         out["project_id"] = new_id
@@ -159,14 +162,16 @@ def with_seat_project_id(tracked: dict[str, Any], empirica_dir: str | Path, new_
             "own copy: run `empirica setup-claude-code` here (it writes the seat from Cortex)"
         )
     owners = tracked.get(OWNERS_KEY)
-    if not isinstance(owners, dict) or not owners:
-        top = tracked.get("project_id")
-        if top and top != new_id:
-            raise ValueError(
-                f"this shared practice has a top-level project_id ({top}) and no `owners` map, so its owner is unknown: "
-                f"the owner adds `owners: {{<their tenant>: {top}}}` to .empirica/project.yaml and commits it first"
-            )
-        owners = {}
+    owners = dict(owners) if isinstance(owners, dict) else {}
+    if owners.get(tenant) == new_id:
+        return out
+    if any(v == new_id for k, v in owners.items() if k != tenant):
+        raise ValueError(f"{new_id} is another member's copy of this practice (project.yaml owners); not recording it as yours")
+    if new_id == tracked.get("project_id") and not verified_owner:
+        raise ValueError(
+            f"{new_id} is this shared practice's tracked id, and only Cortex can confirm it is yours: "
+            "`empirica project-register` asks, and registers your own copy when it is not"
+        )
     out[OWNERS_KEY] = {**owners, tenant: new_id}
     return out
 
@@ -175,9 +180,42 @@ def seat_project_id(project_path: str | Path | None) -> str | None:
     """The project_id THIS clone acts as: its own `owners` entry in a shared repo, else the top-level id.
 
     None when there is no project.yaml, or when a shared repo lists owners and this clone has no entry (it has not
-    registered its own copy yet): callers must not fall back to someone else's id."""
+    registered its own copy yet): callers must not fall back to someone else's id (see ``unclaimed_shared_seat``)."""
     pid = load_project_yaml(project_path).get("project_id")
-    return str(pid) if isinstance(pid, str) and pid else None
+    if pid is None or isinstance(pid, bool | dict | list) or pid == "":
+        return None
+    return str(pid)
+
+
+def unclaimed_shared_seat(project_path: str | Path | None) -> bool:
+    """True for a member's clone of a shared practice that lists owners but not this clone (goal c4714d29).
+
+    Its local stores may still carry another member's id from before, so every fallback that would otherwise look the
+    practice up by path, name or git remote (workspace.db, sessions.db, Qdrant) must answer nothing here and point at
+    `empirica project-register`, which registers this clone's own copy."""
+    if not project_path:
+        return False
+    tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
+    owners = tracked.get(OWNERS_KEY) if isinstance(tracked, dict) else None
+    return is_shared_repo(tracked) and isinstance(owners, dict) and bool(owners) and seat_project_id(project_path) is None
+
+
+def shared_seat_unrecorded(project_path: str | Path | None) -> bool:
+    """True for a clone of a shared practice whose own copy is not recorded in `owners` yet, with or without a map.
+    Writers that would record one refuse here and leave it to project-register, which asks Cortex whose the tracked id
+    is (goal c4714d29)."""
+    if not project_path:
+        return False
+    emp = Path(project_path) / ".empirica"
+    tracked = load_yaml_cached(emp / "project.yaml")
+    if not is_shared_repo(tracked):
+        return False
+    tenant = with_person_overlay(tracked, emp).get("tenant_slug")
+    owners = tracked.get(OWNERS_KEY)
+    return not (tenant and isinstance(owners, dict) and isinstance(owners.get(tenant), str) and owners[tenant])
+
+
+UNCLAIMED_HINT = "this clone has no copy of this shared practice yet: `empirica project-register` registers yours"
 
 
 def clear_cache() -> None:

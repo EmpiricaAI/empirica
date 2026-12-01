@@ -425,6 +425,10 @@ def _wsinit_create_projects(db, investigation_state, user_preferences, output_fo
                 continue
 
         repo_path = Path(repo_info["path"])
+        from empirica.utils.yaml_cache import unclaimed_shared_seat
+
+        if unclaimed_shared_seat(repo_path):
+            continue  # a member's clone without its own copy: its store may hold another member's id (goal c4714d29)
         existing_project_id = _get_existing_project_id_from_local_db(repo_path)
         project_name = _infer_project_name(repo_info, user_preferences.get("naming_strategy", "infer-from-readme"))
 

@@ -689,7 +689,9 @@ def _read_cwd_project_yaml():
     from empirica.utils.yaml_cache import with_person_overlay
 
     pid = with_person_overlay(data, cfg.parent).get("project_id")  # this clone's own copy (goal c4714d29)
-    if not pid and data.get("owners"):
+    from empirica.utils.yaml_cache import is_shared_repo
+
+    if not pid and is_shared_repo(data) and data.get("owners"):
         return (
             None,
             f"{cfg} lists this practice's owners and this clone has no copy yet: run `empirica project-register`",
@@ -751,6 +753,14 @@ def _resolve_early_project_id(project_id):
             early_project_id = _resolve_from_cwd_project_yaml()
         except Exception:
             pass
+        from pathlib import Path
+
+        from empirica.utils.yaml_cache import unclaimed_shared_seat
+
+        if not early_project_id and unclaimed_shared_seat(Path.cwd()):
+            # A member's clone of a shared practice without its own copy yet (goal c4714d29): every later method (context
+            # files, sessions.db, workspace.db, git remote) can answer another member's id. Nothing binds here.
+            return None
 
         # Method 0b: resolver context files
         if not early_project_id:
