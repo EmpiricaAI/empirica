@@ -2391,7 +2391,9 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
     from empirica.utils.yaml_cache import load_yaml_cached, with_seat_project_id
 
     if getattr(args, "no_cortex", False):
-        raise ValueError("recording your copy of a shared practice needs Cortex to say whose its tracked id is; drop --no-cortex")
+        raise ValueError(
+            "recording your copy of a shared practice needs Cortex to say whose its tracked id is; drop --no-cortex"
+        )
     if not getattr(args, "force", False):
         try:
             from empirica.utils.session_resolver import InstanceResolver as _R
@@ -2400,7 +2402,9 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
         except Exception:
             tx = None
         if tx and tx.get("status") == "open":
-            raise ValueError("an open transaction holds this practice's id in memory: POSTFLIGHT first, or pass --force")
+            raise ValueError(
+                "an open transaction holds this practice's id in memory: POSTFLIGHT first, or pass --force"
+            )
     yaml_path = Path(project_path) / ".empirica" / "project.yaml"
     tracked = load_yaml_cached(yaml_path)
     with_seat_project_id(tracked, yaml_path.parent, str(uuid.uuid4()))  # raises now if this clone has no tenant
@@ -2419,7 +2423,9 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
             org_id=project_yaml.get("org_id") or None,
         )
         if answer.get("ok") and answer.get("project_id") == candidate and not answer.get("diverged"):
-            yaml_path.write_text(_dump_tracked(with_seat_project_id(tracked, yaml_path.parent, candidate, verified_owner=True)))
+            yaml_path.write_text(
+                _dump_tracked(with_seat_project_id(tracked, yaml_path.parent, candidate, verified_owner=True))
+            )
             return {"project_id": candidate, "verified_tracked_id": True, "rekeyed_from": None}
         if answer.get("outcome") != "owner_conflict":
             raise ValueError(

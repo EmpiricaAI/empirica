@@ -166,7 +166,9 @@ def with_seat_project_id(
     if owners.get(tenant) == new_id:
         return out
     if any(v == new_id for k, v in owners.items() if k != tenant):
-        raise ValueError(f"{new_id} is another member's copy of this practice (project.yaml owners); not recording it as yours")
+        raise ValueError(
+            f"{new_id} is another member's copy of this practice (project.yaml owners); not recording it as yours"
+        )
     if new_id == tracked.get("project_id") and not verified_owner:
         raise ValueError(
             f"{new_id} is this shared practice's tracked id, and only Cortex can confirm it is yours: "
@@ -197,7 +199,9 @@ def unclaimed_shared_seat(project_path: str | Path | None) -> bool:
         return False
     tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
     owners = tracked.get(OWNERS_KEY) if isinstance(tracked, dict) else None
-    return is_shared_repo(tracked) and isinstance(owners, dict) and bool(owners) and seat_project_id(project_path) is None
+    return (
+        is_shared_repo(tracked) and isinstance(owners, dict) and bool(owners) and seat_project_id(project_path) is None
+    )
 
 
 def shared_seat_unrecorded(project_path: str | Path | None) -> bool:

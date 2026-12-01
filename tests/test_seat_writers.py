@@ -265,7 +265,8 @@ def _workspace_with(root, project_id, home):
 
 
 @pytest.mark.parametrize(
-    "hook, fn", [("session-init", "_lookup_project_id_by_trajectory"), ("post-compact", "_lookup_project_id_from_trajectory")]
+    "hook, fn",
+    [("session-init", "_lookup_project_id_by_trajectory"), ("post-compact", "_lookup_project_id_from_trajectory")],
 )
 def test_the_hooks_workspace_lookup_answers_nothing_for_an_unclaimed_clone(tmp_path, monkeypatch, hook, fn):
     home = tmp_path / "home"
