@@ -22,10 +22,11 @@ def _get_project_id_from_session(conn, session_id: str) -> str | None:
         project_id from the session, or None if not found
     """
     try:
-        cursor = conn.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,))
-        row = cursor.fetchone()
-        if row and row[0]:
-            return row[0]
+        from empirica.utils.yaml_cache import correct_session_row
+
+        bound = correct_session_row(conn, session_id)  # corrected first in a shared practice (goal c4714d29)
+        if bound:
+            return bound
     except Exception:
         pass
     return None

@@ -319,6 +319,34 @@ def own_copy_for_store(db_path: str | Path | None, project_id: str | None) -> tu
     return (True, own) if applies else (False, project_id)
 
 
+def correct_session_row(conn, session_id: str | None) -> str | None:
+    """Make a session row in a shared practice's store name this clone's own copy, or nothing (goal c4714d29).
+
+    A session bound while the clone still read the tracked id (before an owners map arrived, or before it claimed)
+    keeps naming it, and some twenty readers stamp or send whatever the row says. Correcting the row at the points
+    every session passes through (session start, compaction, each transaction, get_session) keeps them all on the
+    clone's own copy. Returns the row's project_id after correction; unmarked stores are never touched."""
+    if not session_id:
+        return None
+    try:
+        row = conn.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+        if row is None:
+            return None
+        current = row[0]
+        db_file = conn.execute("PRAGMA database_list").fetchone()[2]
+    except Exception:
+        return None
+    applies, own = own_copy_for_store(db_file, current)
+    if applies and own != current:
+        try:
+            conn.execute("UPDATE sessions SET project_id = ? WHERE session_id = ?", (own, session_id))
+            conn.commit()
+        except Exception:
+            return own
+        return own
+    return current
+
+
 def own_copy_row(row: dict[str, Any], id_key: str = "id", path_key: str = "trajectory_path") -> dict[str, Any] | None:
     """A registry row (workspace.db global_projects and the like) as this machine's clone sees it: in a shared practice
     its own copy's id, or None before it has one; the row's id may be another member's from before (goal c4714d29)."""

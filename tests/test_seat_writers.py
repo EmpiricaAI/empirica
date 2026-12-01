@@ -887,3 +887,48 @@ def test_a_goal_saved_under_an_older_session_row_takes_the_clones_own_copy(tmp_p
     kwargs = {k: v for k, v in {"session_id": "s1", "objective": "o", "description": "d"}.items() if k in params}
     create(**kwargs)
     assert [r[0] for r in db.conn.execute("SELECT project_id FROM goals")] == [FRANCISCO]
+
+
+# --- tenth review (7e5398f83): the session row itself is corrected at the source ------------------------------------
+
+
+def test_a_stale_session_row_is_corrected_to_the_own_copy_or_nothing(tmp_path):
+    unclaimed = _clone(tmp_path / "u", SHARED)
+    db = _session_store(unclaimed, "s1", DAVID)
+    assert yaml_cache.correct_session_row(db.conn, "s1") is None
+    assert [r[0] for r in db.conn.execute("SELECT project_id FROM sessions")] == [None]
+    claimed = _claimed(tmp_path / "c")
+    db = _session_store(claimed, "s1", DAVID)
+    assert yaml_cache.correct_session_row(db.conn, "s1") == FRANCISCO
+    unmarked = _clone(tmp_path / "p", {"name": "p", "project_id": DAVID})
+    db = _session_store(unmarked, "s1", DAVID)
+    assert yaml_cache.correct_session_row(db.conn, "s1") == DAVID
+
+
+def test_get_session_returns_the_corrected_binding(tmp_path):
+    from empirica.data.repositories.sessions import SessionRepository
+
+    claimed = _claimed(tmp_path)
+    db = _session_store(claimed, "s1", DAVID)
+    assert SessionRepository(db.conn).get_session("s1")["project_id"] == FRANCISCO
+
+
+def test_settling_adopts_the_unclaimed_windows_own_work(tmp_path):
+    root = _claimed(tmp_path)
+    sessions = root / ".empirica" / "sessions"
+    sessions.mkdir(parents=True)
+    conn = sqlite3.connect(sessions / "sessions.db")
+    conn.execute("CREATE TABLE sessions (session_id TEXT, ai_id TEXT, project_id TEXT)")
+    conn.execute("CREATE TABLE project_findings (id TEXT, project_id TEXT, session_id TEXT)")
+    conn.execute("INSERT INTO sessions VALUES ('w', 'empirica-consult', NULL)")  # bound to nothing while unclaimed
+    conn.execute("INSERT INTO sessions VALUES ('stub', 'rebuilt', NULL)")
+    conn.execute("INSERT INTO project_findings VALUES ('f', 'unresolved-project', 'w')")
+    conn.execute("INSERT INTO project_findings VALUES ('g', 'unresolved-project', 'elsewhere')")
+    conn.commit()
+    conn.close()
+    pc._settle_own_work(root)
+    assert dict(_rows(root, "SELECT session_id, project_id FROM sessions")) == {"w": FRANCISCO, "stub": None}
+    assert dict(_rows(root, "SELECT id, project_id FROM project_findings")) == {
+        "f": FRANCISCO,
+        "g": "unresolved-project",
+    }

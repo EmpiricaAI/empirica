@@ -1376,3 +1376,21 @@ def _soft_run(stage_name: str, warnings: list, fn, *args, **kwargs):
         )
         logger.warning(f"POSTFLIGHT {stage_name} soft-failed: {type(e).__name__}: {e}")
         return None
+
+
+def correct_session_binding(session_id: str | None) -> None:
+    """Correct a shared practice's stale session binding before a transaction reads it (goal c4714d29): every stage,
+    sync and store of PREFLIGHT, CHECK and POSTFLIGHT takes its project id from the session row."""
+    if not session_id:
+        return
+    try:
+        from empirica.data.session_database import SessionDatabase
+        from empirica.utils.yaml_cache import correct_session_row
+
+        db = SessionDatabase()
+        try:
+            correct_session_row(db.conn, session_id)
+        finally:
+            db.close()
+    except Exception:
+        pass

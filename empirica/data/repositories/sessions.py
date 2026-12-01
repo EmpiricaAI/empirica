@@ -199,6 +199,9 @@ class SessionRepository(BaseRepository):
 
     def get_session(self, session_id: str) -> dict | None:
         """Get session data by ID"""
+        from empirica.utils.yaml_cache import correct_session_row
+
+        correct_session_row(self.conn, session_id)  # a shared practice's stale binding (goal c4714d29)
         cursor = self._execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,))
         row = cursor.fetchone()
         return dict(row) if row else None

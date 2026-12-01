@@ -1601,6 +1601,9 @@ def _cortex_resolve_project_metadata(session_id: str) -> dict:
 
         db = SessionDatabase()
         try:
+            from empirica.utils.yaml_cache import correct_session_row
+
+            correct_session_row(db.conn, session_id)  # a shared practice's stale binding first (goal c4714d29)
             cursor = db.conn.cursor()
             cursor.execute(
                 "SELECT p.id, p.name, p.repos "
@@ -2314,6 +2317,9 @@ def handle_postflight_submit_command(args):
         # Stage 1: Parse and validate input
         parsed = _parse_postflight_input(args)
         session_id = parsed["session_id"]
+        from ._workflow_shared import correct_session_binding
+
+        correct_session_binding(session_id)  # a shared practice's stale binding names the clone's copy (c4714d29)
         vectors = parsed["vectors"]
         reasoning = parsed["reasoning"]
         output_format = parsed["output_format"]

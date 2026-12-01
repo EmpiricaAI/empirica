@@ -250,6 +250,32 @@ def rekey_own_work(project_root: str | Path, old_id: str, new_id: str) -> dict[s
     return out
 
 
+def adopt_unbound_own_sessions(project_root: str | Path, new_id: str) -> int:
+    """Bind this clone's own sessions that carry no project (created while it had no copy of a shared practice, goal
+    c4714d29) to its copy. Rebuild stubs are never adopted. Returns the number of sessions bound."""
+    empirica_dir = Path(project_root) / ".empirica"
+    total = 0
+    if not empirica_dir.exists():
+        return 0
+    for db_file in sorted(empirica_dir.rglob("*.db")):
+        conn = sqlite3.connect(str(db_file), timeout=30)
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if "sessions" not in tables:
+                continue
+            cols = {r[1] for r in conn.execute('PRAGMA table_info("sessions")')}
+            if "project_id" not in cols:
+                continue
+            stub = f" AND ai_id IS NOT '{REBUILT_SESSION_AI_ID}'" if "ai_id" in cols else ""
+            total += conn.execute(
+                f"UPDATE sessions SET project_id = ? WHERE (project_id IS NULL OR project_id = ''){stub}", (new_id,)
+            ).rowcount
+            conn.commit()
+        finally:
+            conn.close()
+    return total
+
+
 #: The ai_id `sync-pull --rebuild` gives the stub sessions it creates for every session id in the notes, other members'
 #: included: such a session is no proof a row is this clone's work.
 REBUILT_SESSION_AI_ID = "rebuilt"

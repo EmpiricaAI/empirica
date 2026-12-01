@@ -483,6 +483,16 @@ def _auto_heal_session(tx_session_id: str, ai_id: str, project_id: str, instance
         # Stage 2: validate session.project_id against workspace.db canonical
         # cwd is reliable at session boundaries — workspace.db lookup grounds
         # the heal in registered project trajectory_path, never folder_name.
+        try:
+            from empirica.utils.yaml_cache import shared_seat
+
+            if shared_seat(project_root)[0]:
+                # A shared practice: the row names this clone's own copy, or nothing (goal c4714d29).
+                from empirica.cli.command_handlers._workflow_shared import correct_session_binding
+
+                correct_session_binding(tx_session_id)
+        except Exception:
+            pass
         expected_project_id = _lookup_project_id_from_trajectory(project_root)
         if expected_project_id:
             db = SessionDatabase()

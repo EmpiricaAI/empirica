@@ -639,6 +639,17 @@ def _heal_session_project_id_at_init(session_id: str, project_root: str | None) 
     if not session_id or not project_root:
         return None
     try:
+        from empirica.utils.yaml_cache import shared_seat
+
+        if shared_seat(project_root)[0]:
+            # A shared practice: the row names this clone's own copy, or nothing before it has one (goal c4714d29).
+            from empirica.cli.command_handlers._workflow_shared import correct_session_binding
+
+            correct_session_binding(session_id)
+            return None
+    except Exception:
+        pass
+    try:
         expected_project_id = _lookup_project_id_by_trajectory(project_root)
         if not expected_project_id:
             return None  # path not registered — leave alone, never guess

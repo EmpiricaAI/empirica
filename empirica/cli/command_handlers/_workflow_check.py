@@ -1358,6 +1358,9 @@ def handle_check_submit_command(args):
         # Stage 1: Parse and resolve inputs
         inputs = _check_parse_inputs(args)
         session_id = inputs["session_id"]
+        from ._workflow_shared import correct_session_binding
+
+        correct_session_binding(session_id)  # a shared practice's stale binding names the clone's copy (c4714d29)
         vectors = inputs["vectors"]
         decision = inputs["decision"]
         reasoning = inputs["reasoning"]

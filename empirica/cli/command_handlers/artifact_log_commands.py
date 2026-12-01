@@ -1947,10 +1947,11 @@ def _resolve_project_id_from_context(cursor, session_id, project_id):
         return project_id
 
     if session_id:
-        cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,))
-        row = cursor.fetchone()
-        if row and row[0]:
-            return row[0]
+        from empirica.utils.yaml_cache import correct_session_row
+
+        bound = correct_session_row(cursor.connection, session_id)  # corrected first in a shared practice (c4714d29)
+        if bound:
+            return bound
 
     try:
         context = R.context()
@@ -2733,11 +2734,10 @@ def handle_source_add_command(args):
         db = SessionDatabase()
 
         if not project_id:
-            cursor = db.conn.cursor()
-            cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,))
-            row = cursor.fetchone()
-            if row:
-                project_id = row["project_id"] if isinstance(row, dict) else row[0]
+            from empirica.utils.yaml_cache import correct_session_row
+
+            # The session's binding, corrected first in a shared practice (goal c4714d29).
+            project_id = correct_session_row(db.conn, session_id)
 
         if not project_id:
             print(
@@ -4096,11 +4096,10 @@ def handle_mistake_log_command(args):
 
         db = SessionDatabase()
         if not project_id and session_id:
-            cursor = db.conn.cursor()
-            cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,))
-            row = cursor.fetchone()
-            if row and row["project_id"]:
-                project_id = row["project_id"]
+            from empirica.utils.yaml_cache import correct_session_row
+
+            # The session's binding, corrected first in a shared practice (goal c4714d29).
+            project_id = correct_session_row(db.conn, session_id)
 
         transaction_id = None
         try:

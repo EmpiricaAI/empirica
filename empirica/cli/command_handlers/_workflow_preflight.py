@@ -1542,6 +1542,9 @@ def handle_preflight_submit_command(args):
         # Stage 1: Parse input, validate, resolve session
         parsed = _preflight_parse_and_validate(args)
         session_id = parsed["session_id"]
+        from ._workflow_shared import correct_session_binding
+
+        correct_session_binding(session_id)  # a shared practice's stale binding names the clone's copy (c4714d29)
         vectors = parsed["vectors"]
         reasoning = parsed["reasoning"]
         task_context = parsed["task_context"]
