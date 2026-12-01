@@ -8,7 +8,8 @@ real CLI behavior; verified for the v1.12 registration model.
 it's minted once by `project-init`, committed in `.empirica/project.yaml`, and
 travels with the repo. `project-register` then **adopts** that id (it never
 mints a second one). Sharing a project across machines or with Cortex never
-changes its identity.
+changes its identity. The one exception is a team practice (block 4): there each
+member registers their own copy.
 
 ---
 
@@ -66,7 +67,28 @@ project later gains a local repo, write the returned id into
 one-id-per-project guarantee. (There's also a no-MCP path: the Desktop
 "+ Create a project" door, which registers via the same server endpoint.)
 
-> All three blocks are live today.
+### 4. A team practice (several people, one repo)
+
+In a repo whose tracked `.empirica/project.yaml` says `seats: per-clone`, each
+member owns their own copy. `project-register` in a clone that has no entry in
+the file's `owners` map settles the copy with Cortex: it posts the tracked id
+under your sign-in, and Cortex either confirms it is yours or refuses it, in
+which case a new id is minted and registered as your copy. Commit the one-line
+`owners` entry it writes.
+
+```bash
+git clone <url> <name> && cd <name>
+empirica auth login && empirica setup-claude-code
+empirica project-register .
+git add .empirica/project.yaml && git commit -m "Register my copy of the practice"
+```
+
+This needs a team Cortex sign-in, the team's `org_id` in the tracked file, and a
+sign-in tenant that matches your clone's `tenant_slug`. See
+[MESH_SETUP.md, Team practices](MESH_SETUP.md#team-practices-several-people-one-practice-repo)
+for the owner's steps and the full rules.
+
+> All four blocks are live today.
 
 ---
 
@@ -112,6 +134,12 @@ the project (and while a Qdrant lookup cannot be made), and running it again fin
 
 `empirica provision-practice <name> --no-cortex` records `substrate: local` in `project.yaml` (default `cortex`; an
 explicit `--substrate` wins).
+
+**How provisioning registers.** A practice that `provision-practice` has just created registers with `--reconcile`: if
+Cortex keeps a different id than the one posted (the register answer reports it as diverged), the new practice adopts
+Cortex's id. Nothing depends on a brand-new store's id yet, so this is safe. A practice already in this machine's registry is
+not re-keyed automatically: the divergence is reported, and a person decides whether to run
+`empirica project-register --reconcile`. With `--no-cortex`, provisioning registers locally only.
 
 ---
 

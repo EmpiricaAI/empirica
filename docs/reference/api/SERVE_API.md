@@ -347,6 +347,17 @@ the canonical UUID is what surfaces on `/health.project_id` and what filters
 artifact rows internally. If the yaml's `project_id` is already UUID-shaped, it
 passes through directly.
 
+**In a team practice** (`seats: per-clone` in the tracked `project.yaml`; see
+[Team practices](../CONFIGURATION_REFERENCE.md#team-practices-seats-owners-and-projectlocalyaml)),
+the daemon reads `project.yaml` as the clone it runs in sees it: `project_id` is
+that clone's own copy (its `owners` entry, else its `own_copy_id`), never the
+tracked top-level id or another member's. The folder-name lookup in sessions.db
+is skipped there, because the store may still hold another member's id. A clone
+with no copy yet binds the daemon to the project with `project_id` null, so the
+per-type lists return empty (200) until `empirica project-register` records the
+copy and the daemon is restarted. The same applies to `?path=Y` and to
+`?project_id=X`: both read the target's `project.yaml` through the same rule.
+
 ---
 
 ## Per-type Artifact Lists (v0.5+)

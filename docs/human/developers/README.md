@@ -55,6 +55,7 @@ source-of-truth paths.
 |---|---|
 | [CLI_COMMANDS_UNIFIED.md](CLI_COMMANDS_UNIFIED.md) | Full CLI reference (partial currency — see disclaimer) |
 | [EPISTEMIC_HEALTH_QUICK_REFERENCE.md](EPISTEMIC_HEALTH_QUICK_REFERENCE.md) | Bootstrap reading + work_type routing one-pager |
+| [TEST_QUALITY_TOOLS.md](TEST_QUALITY_TOOLS.md) | Test quality tools, and the pre-push hook that gates every push (`make install-hooks`) |
 
 ---
 

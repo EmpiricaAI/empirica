@@ -109,3 +109,34 @@ Run them at a release, after a refactor, or when a green suite feels too easy â€
 `/eat-the-broccoli` is the fuller version of that instinct.
 
 `--strict` exists for when you want one wired into a pipeline deliberately.
+
+---
+
+## The gate that does run: the pre-push hook
+
+The tools above report. The pre-push hook gates: it runs on every `git push` from a
+checkout where it is installed, and a failure stops the push. Install it once per
+clone with `make install-hooks` (an existing beads pre-push hook is kept and still
+runs after this one).
+
+In order, it:
+
+1. Runs ruff as CI does: `ruff format --check` and `ruff check` over `empirica/`
+   and `tests/` (`make format-check lint`). Fix with `make check-fix`.
+2. Runs pyright on the Python files the pushed commits change, when pyright is
+   installed. A new branch is compared with `origin/develop`.
+3. Refuses the push when the suite could not see what is being pushed:
+   - an untracked `.py` file under `empirica/` or `tests/`;
+   - uncommitted changes to tracked files;
+   - a pushed branch that is not the checked-out commit (`HEAD`).
+4. Runs the full non-integration test suite and gates on pytest's own exit status.
+
+Steps 3 and 4 run only when the push includes a branch; pushing only tags skips
+them. `EMPIRICA_PREPUSH_SUITE=0` skips them as well. The release's publish step sets
+it, because `release.py --prepare` has just run the suite on that commit. `git push
+--no-verify` skips the whole hook; use it only on purpose.
+
+A stale installed hook is easy to miss, since nothing reinstalls hooks after an
+update. `scripts/release.py --prepare` therefore refuses to continue when the
+installed hook is missing or differs from the tracked `scripts/git-hooks/pre-push`;
+run `make install-hooks` and prepare again.

@@ -129,7 +129,15 @@ missing, provisioning says so and installs nothing (when it can read which
 Python the service will run; otherwise the error names the extra once the
 server fails to start); if a serve service is already
 installed but does not answer (an older version still running, or another
-program on the port), it reports that rather than rewriting it.
+program on the port), it reports that rather than rewriting it. Running
+`empirica serve-service install` yourself makes the same check: without the
+`[api]` extra it refuses and prints the install command, instead of writing a
+service that could never start.
+
+A practice that provisioning has just created registers with `--reconcile`, so
+if the server keeps a different id than the one posted, the new practice adopts
+the server's id. A practice that was already registered is never re-keyed
+automatically; the divergence is reported for you to decide on.
 
 The server listens on port 8000, or on `EMPIRICA_SERVE_PORT` if it was set
 when the service was installed; the port is fixed then, so to change it,

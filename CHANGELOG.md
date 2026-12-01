@@ -5,6 +5,33 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry it writes.
+
+### Changed
+
+- **Every member of a team practice owns their own copy of it**, replacing 1.17.19's join. A repo whose tracked `.empirica/project.yaml` says `seats: per-clone` records each member's copy in `owners: {<tenant_slug>: <project_id>}`, and each clone's untracked `project.local.yaml` keeps its `tenant_slug` and `own_copy_id` (a git worktree reads the main clone's). A clone acts only as its own copy: its `owners` entry, else its `own_copy_id`, else nothing. A team practice without either reads its top-level id, as before.
+- **`empirica project-register` settles a member's copy with Cortex.** In a clone with no `owners` entry it posts the tracked id under your sign-in: if Cortex registers it, it is yours; if Cortex refuses it, a new id is minted and registered (or your existing copy, if you already have one). It needs a team Cortex sign-in, the team's `org_id` in the tracked file, and a sign-in tenant equal to your `tenant_slug`, and it refuses inside an open transaction unless `--force` is passed. A refusal records nothing. The `owners` entry is a one-line edit: commit it.
+- **Your earlier work in the clone moves to your copy**, by provenance: only rows from this clone's own sessions, including sessions left unbound and artifacts filed as unresolved while it had no copy. Rows synced in from other members never move.
+- **An owner conflict no longer joins another member's project.** The hint points to `empirica setup-claude-code --shared-repo` for a team practice, or to forking with `empirica project-init --force --project-id <new uuid>`. `empirica mesh connect` stops at the conflict instead of importing into another member's copy.
+- **In a team practice**, `--reconcile` is not used; `project-init` refuses `--project-id`, refuses while your copy is not recorded, and refuses a `project.yaml` that does not parse; a `project.yaml` that does not parse (merge conflict markers, say) makes the clone act as no project until it is fixed; `--project-id <practice name>` and `projects-unregister` without an id name your own copy. `setup-claude-code --shared-repo` records no owner, and setup never writes `org_id` into a team practice: the owner sets it and commits it. A session bound before the `owners` map arrived is corrected to your own copy, or to nothing.
+- **Visibility notes are on by default.** Each artifact's sharing state is written as git notes, so a withdrawal travels between machines; `EMPIRICA_VISIBILITY_NOTES=0` turns them off.
+- **A newly provisioned practice adopts Cortex's id when registration diverges**: `provision-practice` registers a practice it has just created with `--reconcile`. An already registered practice is not re-keyed automatically.
+- **The pre-push hook runs the full test suite.** After ruff and pyright on the changed files, it refuses untracked `.py` files under `empirica/` or `tests/`, uncommitted changes, and pushing anything other than the checked-out commit, then runs the non-integration suite. `EMPIRICA_PREPUSH_SUITE=0` skips the suite (the release's publish step sets it). `release.py --prepare` refuses when the installed hook is missing or differs from the tracked one: run `make install-hooks`.
+
+### Added
+
+- **The statusline can count only your own work.** Sessions record their practitioner (the Claude conversation). `statusline: {counts: practitioner}` in `.empirica/project.yaml` counts open goals, unknowns and assumptions from this practitioner's sessions only; the default, `practice`, counts everyone's.
+- **Goals can be attached to a CRM engagement after creation**: `update-artifacts` sets `engagement_id` on a goal (an empty value detaches it, and a rebuild from notes keeps it), and `goals-list --engagement-id` lists one engagement's goals.
+
+### Fixed
+
+- **`goals-create --status` applies when the goal comes from a config file or stdin**, and wins over the JSON's `status`; `blocked` is now saved instead of dropped, and an unknown status in the JSON is refused before anything is saved.
+- **`empirica serve-service install` refuses without the `[api]` extra** and prints the install command, instead of writing a service that could never start.
+- **`empirica project-bootstrap` outside a Claude Code session reads the practice's own `.empirica/project.yaml`**, from the working directory up to the git root, before trying the git remote.
+- **`empirica doctor` no longer crashes on a parent directory it cannot read** (another account's home on a shared server).
+
 ## [1.17.20] - 2026-11-26
 
 ### Added

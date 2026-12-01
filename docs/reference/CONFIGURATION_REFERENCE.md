@@ -12,7 +12,7 @@ Empirica has no single configuration file. Each setting lives with the thing it 
 
 | Place | What goes there |
 |---|---|
-| **Per project**, `<project>/.empirica/` | `project.yaml` (identity, subjects, per-practice policy), `config.yaml` (store location, database, sync), `calibration.yaml` (thresholds and weights for this practice), `domains.yaml` (completion checklists), `compliance.yaml` (tuning for `empirica compliance-report`) |
+| **Per project**, `<project>/.empirica/` | `project.yaml` (identity, subjects, per-practice policy), `project.local.yaml` (a team practice's per-person keys, untracked), `config.yaml` (store location, database, sync), `calibration.yaml` (thresholds and weights for this practice), `domains.yaml` (completion checklists), `compliance.yaml` (tuning for `empirica compliance-report`) |
 | **Per user**, `~/.empirica/` | `credentials.yaml`, `config.yaml` (embeddings), `calibration.yaml` (global thresholds), `domains/*.yaml`, `notify.yaml`, `workflow-protocol.yaml`, and small flag files (`sentinel_enabled`, `statusline_mode`, `sentinel_paused*`, `trusted_hosts`) |
 | **Inside the package**, `empirica/config/` | Shipped defaults: `mco/*.yaml`, `investigation_profiles.yaml`, `domains/*.yaml`, `ai_registry.json`. These are not a user override surface; the layers above override them where an override exists |
 
@@ -126,8 +126,42 @@ The loader ignores these; the modules named read them from the same file.
 | `artifact_graph` | CHECK gate | `strictness` (default 0.75), `connectivity_floor` (0.34), `patience` (0.80), each clamped to 0-1. Environment overrides: `EMPIRICA_ARTIFACT_GRAPH_STRICTNESS`, `EMPIRICA_ARTIFACT_GRAPH_FLOOR`, `EMPIRICA_ARTIFACT_GRAPH_PATIENCE`. Strictness below 0.05 is silent, below 0.40 reports, below 0.70 warns, at 0.70 and above enforces (CHECK flips `proceed` to `investigate` below the connectivity floor) |
 | `calibration_weights` | POSTFLIGHT | Per-phase, per-vector weights (`noetic`, `praxic`, each `vector: weight`), seeded by `project-init` from the project type and backfilled by `project-bootstrap` for older projects |
 | `calibration_exclusions` | grounded calibration | Known-bad measurement windows; see [Calibration](#calibration) |
-| `org_id`, `tenant_slug`, `mesh_id_prefix`, `canonical_seat` | `setup`, mesh tooling | Tenant and mesh identity written during setup |
+| `org_id`, `tenant_slug`, `mesh_id_prefix`, `canonical_seat` | `setup`, mesh tooling | Tenant and mesh identity written during setup. In a team practice (`seats: per-clone`) the last three come only from `project.local.yaml`, and `org_id` is set by the owner and committed: setup never writes it there |
+| `seats` | every `project.yaml` reader | `per-clone` marks a team practice: each member owns their own copy. See [Team practices](#team-practices-seats-owners-and-projectlocalyaml) |
+| `owners` | every `project.yaml` reader, `project-register` | In a team practice, each member's own copy: `{<tenant_slug>: <project_id>}`. Written by `project-register` as a one-line edit; commit it |
+| `statusline` | the statusline | `counts: practice` (default) counts open goals, unknowns and assumptions for the whole practice; `counts: practitioner` counts only those logged in this practitioner's sessions (this Claude conversation). Any other value counts the practice |
 | `publish_channels`, `substrate`, `cockpit` | release checks, cockpit, listeners | Practice-specific |
+
+### Team practices: `seats`, `owners` and `project.local.yaml`
+
+A practice repo whose tracked `project.yaml` has `seats: per-clone` is shared by several people, and each of them owns
+their own copy. The tracked file then carries:
+
+```yaml
+seats: per-clone
+project_id: 3f6c...        # the practice's original id (the owner's copy)
+org_id: <team org id>      # set by the owner and committed, never inferred
+owners:
+  alice: 3f6c...
+  bob: 9b21...
+```
+
+Each clone also has an untracked `.empirica/project.local.yaml` (setup adds it to `.gitignore`):
+
+| Key | Written by | What it holds |
+|---|---|---|
+| `tenant_slug`, `mesh_id_prefix`, `canonical_seat` | `setup-claude-code`, session start | This person's seat. In a team practice these keys are read only from here, never from the tracked file |
+| `own_copy_id` | `project-register` | The copy this clone registered. Kept here so a lost or unmerged `owners` entry cannot lose it |
+
+A git worktree reads the main clone's `project.local.yaml`; if the worktree has an older file of its own, both are read and
+the main clone's `own_copy_id` wins. Setup and provisioning write a worktree's keys into the main clone's file.
+
+**Which `project_id` a clone reads.** Its own `owners` entry, otherwise its `own_copy_id` (unless another member's entry
+names that id), otherwise nothing. Values in `owners` that are not strings are ignored. A team practice with no `owners`
+map and no `own_copy_id` reads its top-level `project_id`, as before. A clone that reads nothing has no copy yet:
+`empirica project-register` registers one. A team practice whose `project.yaml` does not parse (merge conflict markers, for
+example) reads as nothing until it is fixed. The setup steps are in
+[MESH_SETUP.md](../human/end-users/MESH_SETUP.md#team-practices-several-people-one-practice-repo).
 
 ---
 

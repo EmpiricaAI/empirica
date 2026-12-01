@@ -386,17 +386,101 @@ A reminder, because users sometimes assume the mesh is required:
 - **Cortex serving layer (proprietary):** [getempirica.com](https://getempirica.com)
 - **Browser extension (proprietary):** [getempirica.com](https://getempirica.com)
 
-## Shared practice repos (several people, one practice)
+## Team practices (several people, one practice repo)
 
-When two or more people work in one practice repo (for example a consulting practice two partners co-own), Cortex joins
-them to the same project, so `project_id` and `ai_id` are shared and stay in the tracked `.empirica/project.yaml`. Each
-person's own seat (`tenant_slug`, `mesh_id_prefix`, `canonical_seat`) must not be in git, or whoever pulls it would act as
-that person.
+When two or more people work in one practice repo (for example a consulting practice two partners co-own), **each member
+owns their own copy of the practice**. The repo, its `ai_id` and its code are shared; each member's artifacts,
+calibration and Cortex project are their own. A repo is a team practice when its tracked `.empirica/project.yaml` says
+`seats: per-clone`.
 
-1. One person marks the repo shared once, from the practice root: `empirica setup-claude-code --shared-repo`, then commits
-   `.empirica/project.yaml` (it now says `seats: per-clone`, and no longer holds anyone's seat) and `.gitignore` (which now
-   ignores `.empirica/project.local.yaml`). The same setup run fetches their own seat into their `project.local.yaml`.
-2. Everyone else just clones and works. In a repo marked shared, the per-person keys are read only from the clone's own
-   `project.local.yaml`; a fresh clone has none, so its first session asks Cortex for that person's seat and writes it there.
+Three files hold the identity:
 
-A practice that is not marked shared behaves exactly as before: its seat lives in the tracked `project.yaml`.
+| File | Tracked? | Holds |
+|---|---|---|
+| `.empirica/project.yaml` | yes | `seats: per-clone`, the practice's `ai_id` and top-level `project_id`, the team's `org_id`, and `owners`: one entry per member, `{<tenant_slug>: <project_id>}` |
+| `.empirica/project.local.yaml` | no (git-ignored) | this clone's `tenant_slug` (and the rest of its seat), and `own_copy_id`, the copy this clone registered |
+| `~/.empirica/credentials.yaml` | no | your Cortex sign-in |
+
+A git worktree reads the main clone's `project.local.yaml`, so every checkout of one clone acts as the same copy.
+
+### Which copy a clone acts as
+
+A clone acts only as its own copy:
+
+1. its entry in `owners`, if there is one;
+2. otherwise the `own_copy_id` in its `project.local.yaml`;
+3. otherwise **nothing**: it has no copy yet.
+
+A team practice with no `owners` map and no `own_copy_id` reads its top-level `project_id`, as before. Once anyone has an
+entry, a member without one reads nothing until they register. While a clone has no copy, its sessions are bound to no
+project and its artifacts are filed as unresolved; registering adopts them (below). `empirica doctor` warns about a clone
+in this state.
+
+### Setting it up: the owner
+
+The owner is whoever registered the practice on Cortex. Once, from the practice root:
+
+1. Mark the repo shared: `empirica setup-claude-code --shared-repo`. This adds `seats: per-clone`, removes the per-person
+   keys from the tracked file, and adds `.empirica/project.local.yaml` to `.gitignore`. It records no owner, and setup
+   never writes `org_id` into a shared repo.
+2. Make sure the tracked `project.yaml` names the team's `org_id`. If it does not, add it by hand. Registering checks
+   every sign-in against it, so it is never inferred from one person's sign-in.
+3. Commit `.empirica/project.yaml` and `.gitignore`.
+4. Run `empirica project-register`. Cortex confirms the tracked `project_id` is yours, and your entry is written to
+   `owners`.
+5. Commit `.empirica/project.yaml` again, so the team sees your entry.
+
+### Setting it up: each member
+
+1. Clone the repo and sign in to the team's Cortex: `empirica auth login`.
+2. Run `empirica setup-claude-code` (or start a session). It writes your seat, including `tenant_slug`, into your
+   `project.local.yaml`.
+3. Run `empirica project-register`, outside an open transaction. Cortex refuses the tracked id, because it is the
+   owner's, so a new id is minted and registered as your copy. If you already have a copy (from another clone), Cortex
+   returns that one instead and it is recorded.
+4. Commit and push `.empirica/project.yaml`; register reminds you to. The new `owners` entry is a one-line edit, so
+   entries from several members usually merge line by line.
+
+`projects-sync` does not claim a copy; use `project-register` in the clone.
+
+### What registering checks
+
+`project-register` in a clone without an `owners` entry settles the copy with Cortex. It posts the tracked id under your
+sign-in: if Cortex registers it, you own it; if Cortex refuses it, a new copy is minted as above. It needs:
+
+- a team Cortex sign-in (the local edition registers any id to its one user, so it cannot prove ownership);
+- the tracked `org_id`, and a sign-in in that org;
+- a sign-in tenant equal to the `tenant_slug` in `project.local.yaml`;
+- no open transaction, unless you pass `--force`; and Cortex, so `--no-cortex` is refused.
+
+When any of these fails, or Cortex gives an unclear answer, register says why and records nothing.
+
+### Your earlier work comes with you
+
+After the claim, the clone's own earlier work moves to its copy. Rows move by provenance: only rows whose session is one
+of this clone's own sessions. Its sessions left unbound, and its artifacts filed as unresolved while it had no copy, are
+adopted too. Rows synced in from other members (through git notes) never move. The move is safe to repeat: every later
+register finishes one that stopped midway.
+
+A session bound before the `owners` map arrived (by a pull, say) is corrected to the clone's own copy, or to nothing.
+
+### Rules that change in a team practice
+
+- `--reconcile` is not used. Register settles your copy instead, since every copy shares the slug.
+- `project-init` refuses `--project-id`, refuses while your copy is not recorded yet, and refuses when `project.yaml` does
+  not parse.
+- A `project.yaml` that does not parse (for example, merge conflict markers) makes the clone act as no project until it is
+  fixed.
+- `--project-id <practice name>` names your own copy, and is refused while you have none.
+- `projects-unregister` without `--project-id` or `--slug` targets your own copy, and reports the project as not
+  identified while you have none. It never looks past a nested repo's root for a `project.yaml`.
+
+### An owner conflict in an unmarked repo
+
+If register reports that the `project_id` belongs to another owner, it no longer joins their project. If this is a team
+practice, mark it shared (`empirica setup-claude-code --shared-repo`), commit, then `empirica project-register` registers
+your own copy. If it is a copy of someone else's practice, fork it with
+`empirica project-init --force --project-id <a new uuid>`.
+
+A practice that is not marked shared behaves exactly as before: one `project_id` and one seat in the tracked
+`project.yaml`.

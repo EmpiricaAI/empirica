@@ -85,6 +85,7 @@ Goals move through these states:
 |---|---|---|
 | `planned` | Logged, not started | Use for backlog / collaborative planning |
 | `in_progress` | Active | Default on `goals-create` |
+| `blocked` | Waiting on something outside the work | `goals-create --status blocked` |
 | `completed` | Done | After `goals-complete` (reversible — see `goals-reopen`) |
 | `archived` | Retired completed | After `goals-archive` — hidden from `goals-list` unless `--include-archived` |
 
@@ -106,6 +107,30 @@ empirica goals-activate --goal-id <ID>
 Planned goals are excluded from active metrics — they don't pollute
 in-progress counts. Use this when decomposing a large piece of work
 before starting any transaction.
+
+`--status` also applies when the goal comes from a config file or stdin JSON
+(`empirica goals-create - --status planned`), and it wins over a `status` in that
+JSON. Without the flag, the JSON's `status` is used; one that is not `planned`,
+`in_progress` or `blocked` is refused before anything is saved.
+
+### Goals for client work — CRM engagements
+
+Remote client work is a CRM engagement plus the goals done under it. Create a goal
+with `--engagement-id <id>` to attach it at the start. A goal started before its
+engagement existed can be attached later with `update-artifacts`, and an empty
+value detaches it:
+
+```bash
+echo '{"updates": [{"type": "goal", "id": "<goal-id>", "engagement_id": "<engagement-id>"}]}' \
+  | empirica update-artifacts -
+
+# The goals of one engagement
+empirica goals-list --engagement-id <engagement-id>
+```
+
+The engagement id is opaque to core: it is stored as given and never looked up.
+The CRM owns what it means. The change is written to the goal's git note too, so
+a rebuild from notes keeps it.
 
 ### Reversible close + archive — goal hygiene
 

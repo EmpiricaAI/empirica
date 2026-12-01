@@ -43,7 +43,7 @@ from empirica.utils.session_resolver import InstanceResolver as R
 | `R.tty_key()` | `str \| None` | TTY device key |
 | `R.tty_session(warn)` | `dict \| None` | TTY session data |
 | `R.tty_write(csid, esid, path)` | `bool` | Write TTY + instance_projects files |
-| `R.project_id_from_db(path)` | `str \| None` | Get project_id from sessions.db |
+| `R.project_id_from_db(path)` | `str \| None` | The project's id: `project.yaml` as this clone reads it, else the latest session in sessions.db. In a team practice there is no sessions.db fallback (see [Team practices](#team-practices-per-member-copies)) |
 | `R.resolve_workspace_project(id)` | `dict \| None` | Resolve via workspace.db |
 | `R.cleanup_stale_instances()` | `int` | Remove orphaned instance_projects |
 | `R.cleanup_stale_files(csid)` | `int` | Remove stale active_work files |
@@ -541,6 +541,39 @@ def resolve_project_identifier(identifier: str) -> Optional[dict]
 {'project_id': '748a81a2-...', 'folder_name': 'empirica',
  'project_path': '/home/user/empirica', 'source': 'workspace'}
 ```
+
+In a team practice the workspace row's id is replaced by this clone's own copy. When the clone has none yet, no answer
+carries an id: the workspace lookup is skipped, and the path and local lookups return `project_id: None` (see below).
+
+### Team practices (per-member copies)
+
+A practice repo whose tracked `.empirica/project.yaml` has `seats: per-clone` is shared, and each member owns their own
+copy (configuration: [Team practices](CONFIGURATION_REFERENCE.md#team-practices-seats-owners-and-projectlocalyaml)). In
+such a practice the stores on this machine (sessions.db, workspace.db, `~/.empirica/registry.yaml`, context files) may still
+carry another member's id, or the practice's tracked id, from before this clone registered its own copy. So every lookup
+answers with this clone's own copy or nothing. These helpers live in `empirica/utils/yaml_cache.py`:
+
+| Function | Returns | Purpose |
+|---|---|---|
+| `load_project_yaml(path)` | `dict` | `project.yaml` as this clone sees it: in a team practice the per-person keys come from `project.local.yaml`, and `project_id` is the clone's own copy, or absent |
+| `seat_project_id(path)` | `str \| None` | The `project_id` this clone acts as: its `owners` entry, else its `own_copy_id`, else `None` once the practice lists owners. Without an `owners` map and an `own_copy_id`, the top-level id |
+| `shared_seat(path)` | `(applies, id)` | For the practice at or above `path`. `applies` is true for a team practice that lists owners or where this clone recorded its own copy, and for a team practice whose `project.yaml` does not parse. When it applies, the caller must answer `id` (which may be `None`) and nothing else |
+| `own_copy_for_store(db_path, project_id)` | `(applies, id)` | For an id read from a store's session row: in a team practice's store, the clone's own copy replaces whatever the row says |
+| `correct_session_row(conn, session_id)` | `str \| None` | Rewrites a session row in a team practice's store to name the clone's own copy, or nothing, and returns the corrected id. Unmarked stores are never touched; a `sync-pull --rebuild` stub of another member's session is never re-bound |
+
+The search for the practice stops at a repo root or at another practice's store, so a nested repo or practice is never
+answered with the enclosing clone's copy.
+
+**No fallback.** When `shared_seat` applies, callers do not fall back to sessions.db, workspace.db, the folder name, the git
+remote or a context file: each of these may name another member's copy, and the git remote is the same for every member.
+`project_id_from_db` returns `None` instead of the latest session's id, session creation binds the session to no project,
+`project-bootstrap` reports that the clone has no copy yet, and a `--project-id <practice name>` lookup is refused rather
+than resolved by name. Artifacts logged in that state are filed under the unresolved project; `project-register` adopts
+them, and the clone's unbound sessions, when it records the copy.
+
+**Stale bindings.** A session bound while the clone still read the tracked id (before an `owners` map arrived by a pull,
+or before it registered) is corrected by `correct_session_row` at the points every session passes: session start and
+compaction, the start of PREFLIGHT, CHECK and POSTFLIGHT, `get_session`, and the direct readers outside a transaction.
 
 ---
 

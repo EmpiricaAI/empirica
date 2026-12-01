@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.17.20
-**Generated:** 2026-11-26 19:44:02 UTC
+**Generated:** 2026-12-01 16:34:31 UTC
 **Total commands:** 240 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -356,8 +356,8 @@ Create a new goal — the unit of tracked work. One per coherent deliverable: a 
   Create BEADS issue and link to goal
 - `--due` — optional
   When this should come back up: a date YYYY-MM-DD, an offset +7d / +2w, or after:<release tag>. Listed under Due at bootstrap and session start once the date has come or the tag exists, until it is done, snoozed (update-artifacts due_at) or dropped
-- `--status` — optional · type=`choice` · choices={planned, in_progress, blocked} · default=`in_progress`
-  Initial status: 'planned' (logged, not started), 'in_progress' (active, default), or 'blocked' (waiting on external dependency)
+- `--status` — optional · type=`choice` · choices={planned, in_progress, blocked}
+  Initial status: 'planned' (logged, not started), 'in_progress' (active, default), or 'blocked' (waiting on external dependency). Wins over a status in a config file or stdin JSON.
 - `--engagement-id` — optional
   Optional engagement id to scope this goal to (stamps goals.engagement_id — the goal↔engagement glue)
 - `--force` — optional · flag
@@ -375,6 +375,8 @@ List goals in the current project. Default: active (in_progress). Use --status {
 
 - `--ai-id` — optional
   Filter by AI identifier
+- `--engagement-id` — optional
+  Filter by CRM engagement (goals created or attached with it)
 - `--session-id` — optional
   Derive project_id from session (convenience)
 - `--transaction-id` — optional
