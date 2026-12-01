@@ -323,13 +323,9 @@ def _resolve_active_project_id() -> str | None:
             return None
         db = SessionDatabase()
         try:
-            cursor = db.conn.cursor()
-            cursor.execute(
-                "SELECT project_id FROM sessions WHERE session_id = ?",
-                (session_id,),
-            )
-            row = cursor.fetchone()
-            return (row["project_id"] if isinstance(row, sqlite3.Row) else row[0]) if row else None
+            from empirica.utils.yaml_cache import correct_session_row
+
+            return correct_session_row(db.conn, session_id)  # a shared practice's stale binding first (c4714d29)
         finally:
             db.close()
     except Exception:

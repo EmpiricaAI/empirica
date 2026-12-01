@@ -192,6 +192,9 @@ def _merge_tag_losing_branches(db, session_id, merge_result):
 
     project_id = None
     try:
+        from empirica.utils.yaml_cache import correct_session_row
+
+        correct_session_row(db.conn, session_id)  # a shared practice's stale binding first (goal c4714d29)
         cursor = db.conn.cursor()
         cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,))
         row = cursor.fetchone()

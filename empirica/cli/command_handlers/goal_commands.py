@@ -677,6 +677,9 @@ def _goal_post_create_integrations(
         from empirica.data.session_database import SessionDatabase as GoalDB
 
         goal_db = GoalDB()
+        from empirica.utils.yaml_cache import correct_session_row
+
+        correct_session_row(goal_db.conn, session_id)  # a shared practice's stale binding first (goal c4714d29)
         cursor = goal_db.conn.cursor()
         cursor.execute("SELECT project_id, ai_id FROM sessions WHERE session_id = ?", (session_id,))
         row = cursor.fetchone()
@@ -919,6 +922,18 @@ def handle_goals_create_command(args):
         return 1
 
 
+def _correct_goal_session(conn, goal_id: str) -> None:
+    """Correct the binding of the session a goal was created in, before reading its project for a Qdrant write: an old,
+    ended session in a shared practice can still name the tracked id (goal c4714d29)."""
+    try:
+        from empirica.utils.yaml_cache import correct_session_row
+
+        row = conn.execute("SELECT session_id FROM goals WHERE id = ?", (goal_id,)).fetchone()
+        correct_session_row(conn, row[0] if row else None)
+    except Exception:
+        pass
+
+
 def handle_goals_add_task_command(args):
     """Handle goals-add-task command"""
     try:
@@ -1032,6 +1047,7 @@ def handle_goals_add_task_command(args):
 
                 # Get goal's session and project info
                 st_db = SubtaskDB()
+                _correct_goal_session(st_db.conn, goal_id)
                 cursor = st_db.conn.execute(
                     """
                     SELECT g.objective, g.session_id, s.project_id, s.ai_id
@@ -3142,6 +3158,7 @@ def _gc_mark_completed(goal_id, close_reason=None):
     # Resolve the project for the Qdrant collection before closing the handle.
     project_id = None
     try:
+        _correct_goal_session(db2.conn, goal_id)
         row = db2.conn.execute(
             "SELECT s.project_id FROM goals g JOIN sessions s ON g.session_id = s.session_id WHERE g.id = ?",
             (goal_id,),

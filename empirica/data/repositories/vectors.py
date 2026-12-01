@@ -8,6 +8,21 @@ import time
 from .base import BaseRepository
 
 
+def _unclaimed_bucket(conn) -> str | None:
+    """In a shared practice's store whose clone has no copy yet, the unresolved bucket its claim later adopts, never
+    the git-remote hash every member's clone would share (goal c4714d29)."""
+    try:
+        from empirica.utils.yaml_cache import own_copy_for_store
+
+        db_file = conn.execute("PRAGMA database_list").fetchone()[2]
+        applies, own = own_copy_for_store(db_file, None)
+        if applies:
+            return own or "unresolved-project"
+    except Exception:
+        pass
+    return None
+
+
 def _get_project_id_from_session(conn, session_id: str) -> str | None:
     """Get project_id from the session's already-resolved project_id.
 
@@ -97,7 +112,7 @@ class VectorRepository(BaseRepository):
         if project_id is None:
             project_id = _get_project_id_from_session(self.conn, session_id)
             if project_id is None:
-                project_id = _get_project_id_fallback()
+                project_id = _unclaimed_bucket(self.conn) or _get_project_id_fallback()
 
         # Extract the 13 vectors, providing default values if not present
         vector_names = [

@@ -932,3 +932,29 @@ def test_settling_adopts_the_unclaimed_windows_own_work(tmp_path):
         "f": FRANCISCO,
         "g": "unresolved-project",
     }
+
+
+# --- eleventh review (4e394a94b) ------------------------------------------------------------------------------------
+
+
+def test_a_rebuild_stub_session_is_never_rebound(tmp_path):
+    root = _claimed(tmp_path)
+    sessions = root / ".empirica" / "sessions"
+    sessions.mkdir(parents=True)
+    conn = sqlite3.connect(sessions / "sessions.db")
+    conn.execute("CREATE TABLE sessions (session_id TEXT, ai_id TEXT, project_id TEXT)")
+    conn.execute("INSERT INTO sessions VALUES ('stub-david', 'rebuilt', ?)", (DAVID,))
+    conn.commit()
+    assert yaml_cache.correct_session_row(conn, "stub-david") == DAVID
+    assert [r[0] for r in conn.execute("SELECT project_id FROM sessions")] == [DAVID]
+
+
+def test_unclaimed_reflexes_go_to_the_bucket_the_claim_adopts(tmp_path):
+    from empirica.data.repositories.vectors import _unclaimed_bucket
+
+    unclaimed = _clone(tmp_path / "u", SHARED)
+    db = _session_store(unclaimed, "s1", None)
+    assert _unclaimed_bucket(db.conn) == "unresolved-project"
+    unmarked = _clone(tmp_path / "p", {"name": "p", "project_id": DAVID})
+    db = _session_store(unmarked, "s1", DAVID)
+    assert _unclaimed_bucket(db.conn) is None

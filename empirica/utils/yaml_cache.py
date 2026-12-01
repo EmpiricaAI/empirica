@@ -333,6 +333,15 @@ def correct_session_row(conn, session_id: str | None) -> str | None:
         if row is None:
             return None
         current = row[0]
+        cols = {r[1] for r in conn.execute('PRAGMA table_info("sessions")')}
+        stub = (
+            "ai_id" in cols
+            and conn.execute(
+                "SELECT 1 FROM sessions WHERE session_id = ? AND ai_id = 'rebuilt'", (session_id,)
+            ).fetchone()
+        )
+        if stub:
+            return current  # a rebuild's stub of another member's session: theirs, never re-bound
         db_file = conn.execute("PRAGMA database_list").fetchone()[2]
     except Exception:
         return None
