@@ -1933,10 +1933,18 @@ def _find_session_for_project(project_path: str) -> str | None:
             cursor = conn.cursor()
 
         # Look up project_id from projects table (columns: id, name)
-        cursor.execute("SELECT id FROM projects WHERE name = ?", (folder_name,))
-        row = cursor.fetchone()
+        from empirica.utils.yaml_cache import shared_seat
 
-        if not row:
+        applies, own = shared_seat(project_path)
+        if applies:
+            # A shared practice (goal c4714d29): the store's folder-name row and the workspace.db row may be another
+            # member's id; only this clone's own copy is looked up.
+            row = (own,) if own else None
+        else:
+            cursor.execute("SELECT id FROM projects WHERE name = ?", (folder_name,))
+            row = cursor.fetchone()
+
+        if not row and not applies:
             # Fallback: check workspace.db for trajectory_path mapping
             import sqlite3
 
@@ -2821,8 +2829,17 @@ def _resolve_via_workspace_db(identifier: str) -> dict | None:
             if trajectory_path and trajectory_path.endswith("/.empirica"):
                 trajectory_path = trajectory_path[:-10]  # Remove /.empirica
             folder_name = P(trajectory_path).name if trajectory_path else None
+            project_id = row["id"]
+            if trajectory_path:
+                from empirica.utils.yaml_cache import shared_seat
+
+                applies, own = shared_seat(trajectory_path)
+                if applies:  # a shared practice: this clone's own copy, never the row's (goal c4714d29)
+                    if not own:
+                        return None
+                    project_id = own
             return {
-                "project_id": row["id"],
+                "project_id": project_id,
                 "folder_name": folder_name,
                 "project_path": trajectory_path,
                 "source": "workspace",

@@ -117,13 +117,22 @@ def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, A
     # `tenant` is the older spelling of tenant_slug: a tracked one is someone's too.
     seen = {k: v for k, v in data.items() if k not in (*PERSON_KEYS, "tenant")}
     owners = data.get(OWNERS_KEY)
-    if isinstance(owners, dict) and owners:
-        # A copy per member (goal c4714d29): this seat's id is its own entry, never the top-level id or another member's.
+    # A copy per member (goal c4714d29): this seat's id is its own owners entry, else this clone's own record of the copy
+    # it claimed (kept in its untracked local file, so a lost or unmerged entry cannot lose it), never the top-level id
+    # or another member's. Without an owners map and without a record, the top-level id as before.
+    own = owners.get(mine.get("tenant_slug")) if isinstance(owners, dict) and mine.get("tenant_slug") else None
+    recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
+    if not (isinstance(own, str) and own) and isinstance(recorded, str) and recorded:
+        own = recorded
+    if isinstance(own, str) and own:
+        seen["project_id"] = own
+    elif isinstance(owners, dict) and owners:
         seen.pop("project_id", None)
-        own = owners.get(mine.get("tenant_slug")) if mine.get("tenant_slug") else None
-        if isinstance(own, str) and own:
-            seen["project_id"] = own
     return {**seen, **mine}
+
+
+#: This clone's own copy, as it claimed it: written to the untracked project.local.yaml by project-register (goal c4714d29).
+OWN_COPY_KEY = "own_copy_id"
 
 
 #: In a shared repo, each member's own copy of the practice: `owners: {<tenant_slug>: <project_id>}` (goal c4714d29,
@@ -189,34 +198,133 @@ def seat_project_id(project_path: str | Path | None) -> str | None:
     return str(pid)
 
 
-def unclaimed_shared_seat(project_path: str | Path | None) -> bool:
-    """True for a member's clone of a shared practice that lists owners but not this clone (goal c4714d29).
+def _practice_root(project_path: str | Path) -> Path | None:
+    """The nearest directory at or above ``project_path`` holding .empirica/project.yaml."""
+    start = Path(project_path)
+    for d in (start, *start.parents):
+        if (d / ".empirica" / "project.yaml").is_file():
+            return d
+    return None
 
-    Its local stores may still carry another member's id from before, so every fallback that would otherwise look the
-    practice up by path, name or git remote (workspace.db, sessions.db, Qdrant) must answer nothing here and point at
-    `empirica project-register`, which registers this clone's own copy."""
-    if not project_path:
-        return False
-    tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
-    owners = tracked.get(OWNERS_KEY) if isinstance(tracked, dict) else None
-    return (
-        is_shared_repo(tracked) and isinstance(owners, dict) and bool(owners) and seat_project_id(project_path) is None
-    )
+
+def shared_seat(project_path: str | Path | None) -> tuple[bool, str | None]:
+    """(applies, id) for the practice at or above ``project_path`` (goal c4714d29).
+
+    ``applies`` for a shared repo that lists owners or where this clone recorded its own copy: there every lookup that
+    would find the practice by path, folder name, git remote, context file, sessions.db or workspace.db must answer
+    ``id`` and nothing else, because this clone's stores and this machine's registry may still carry another member's id
+    from before. ``id`` is this clone's own copy, or None before it has one (then: `empirica project-register`)."""
+    root = _practice_root(project_path) if project_path else None
+    if root is None:
+        return False, None
+    emp = root / ".empirica"
+    tracked = load_yaml_cached(emp / "project.yaml")
+    if not is_shared_repo(tracked):
+        return False, None
+    owners = tracked.get(OWNERS_KEY)
+    local = load_yaml_cached(emp / "project.local.yaml")
+    recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
+    if not ((isinstance(owners, dict) and owners) or (isinstance(recorded, str) and recorded)):
+        return False, None
+    return True, seat_project_id(root)
+
+
+def own_copy_row(row: dict[str, Any], id_key: str = "id", path_key: str = "trajectory_path") -> dict[str, Any] | None:
+    """A registry row (workspace.db global_projects and the like) as this machine's clone sees it: in a shared practice
+    its own copy's id, or None before it has one; the row's id may be another member's from before (goal c4714d29)."""
+    path = str(row.get(path_key) or "")
+    root = path[: -len("/.empirica")] if path.endswith("/.empirica") else path
+    if not root:
+        return row
+    try:
+        applies, own = shared_seat(root)
+    except Exception:
+        return row
+    if not applies:
+        return row
+    return {**row, id_key: own} if own else None
+
+
+def unclaimed_shared_seat(project_path: str | Path | None) -> bool:
+    """True for a member's clone of a shared practice without its own copy yet (see ``shared_seat``)."""
+    applies, own = shared_seat(project_path)
+    return applies and own is None
 
 
 def shared_seat_unrecorded(project_path: str | Path | None) -> bool:
-    """True for a clone of a shared practice whose own copy is not recorded in `owners` yet, with or without a map.
-    Writers that would record one refuse here and leave it to project-register, which asks Cortex whose the tracked id
-    is (goal c4714d29)."""
-    if not project_path:
+    """True for a clone of a shared practice whose own copy is not in `owners` yet, with or without a map. Writers that
+    would record one refuse here and leave it to project-register, which settles it with Cortex (goal c4714d29)."""
+    root = _practice_root(project_path) if project_path else None
+    if root is None:
         return False
-    emp = Path(project_path) / ".empirica"
+    emp = root / ".empirica"
     tracked = load_yaml_cached(emp / "project.yaml")
     if not is_shared_repo(tracked):
         return False
     tenant = with_person_overlay(tracked, emp).get("tenant_slug")
     owners = tracked.get(OWNERS_KEY)
     return not (tenant and isinstance(owners, dict) and isinstance(owners.get(tenant), str) and owners[tenant])
+
+
+def set_owner_entry_text(text: str, tenant: str, new_id: str) -> str | None:
+    """``text`` (a project.yaml) with ``owners[tenant] = new_id``, edited as text so comments, quoting, unicode and key
+    order survive and members' entries merge line by line. None when the file's shape is not one this can edit safely (a
+    flow-style map, say); the result is checked by parsing it back."""
+    import re
+
+    import yaml
+
+    try:
+        before = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        return None
+    if not isinstance(before, dict) or not re.fullmatch(r"[A-Za-z0-9_.-]+", tenant):
+        return None
+    lines = text.splitlines(keepends=True)
+    head = next((i for i, line in enumerate(lines) if re.match(r"^owners\s*:\s*(#.*)?$", line.rstrip("\n"))), None)
+    if head is None:
+        if re.search(r"(?m)^[\"']?owners[\"']?\s*:", text):
+            return None
+        out = text + ("\n" if text and not text.endswith("\n") else "") + f"owners:\n  {tenant}: {new_id}\n"
+    else:
+        end, indent, mine = head + 1, "  ", None
+        while end < len(lines) and (not lines[end].strip() or lines[end][:1] in (" ", "\t")):
+            child = re.match(r"^(\s+)([^\s:#][^:]*?)\s*:", lines[end])
+            if child:
+                indent = child.group(1)
+                if child.group(2).strip("'\"") == tenant:
+                    mine = end
+            end += 1
+        entry = f"{indent}{tenant}: {new_id}\n"
+        if mine is not None:
+            lines[mine] = entry
+        else:
+            lines.insert(head + 1, entry)
+        out = "".join(lines)
+    expected = dict(before)
+    owners = before.get(OWNERS_KEY)
+    expected[OWNERS_KEY] = {**(owners if isinstance(owners, dict) else {}), tenant: new_id}
+    try:
+        return out if yaml.safe_load(out) == expected else None
+    except yaml.YAMLError:
+        return None
+
+
+def write_text_atomic(path: str | Path, text: str) -> None:
+    """Replace ``path`` with ``text`` through a temp file and a rename, so a reader never sees half a file."""
+    import os
+    import tempfile
+
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    clear_cache()
 
 
 UNCLAIMED_HINT = "this clone has no copy of this shared practice yet: `empirica project-register` registers yours"

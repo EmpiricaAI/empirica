@@ -859,6 +859,12 @@ def _get_existing_project_id_from_local_db(repo_path: Path) -> str | None:
     """
     import sqlite3
 
+    from empirica.utils.yaml_cache import shared_seat
+
+    applies, own = shared_seat(repo_path)
+    if applies:
+        return own  # a shared practice: the store's folder-name row may be another member's id (goal c4714d29)
+
     local_db_path = repo_path / ".empirica" / "sessions" / "sessions.db"
     if not local_db_path.exists():
         return None

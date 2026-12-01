@@ -422,10 +422,13 @@ def _lookup_project_id_from_trajectory(project_root: Path) -> str | None:
     Returns project_id or None if the project isn't registered.
     """
     try:
-        from empirica.utils.yaml_cache import unclaimed_shared_seat
+        from empirica.utils.yaml_cache import shared_seat
 
-        if unclaimed_shared_seat(project_root):
-            return None  # a member's clone without its own copy: the path's row may be another member's (c4714d29)
+        applies, own = shared_seat(project_root)
+        if applies:
+            # A shared practice (goal c4714d29): this path's workspace.db row may still be another member's id, so the
+            # answer is this clone's own copy, or nothing before it has one.
+            return own
     except Exception:
         pass
     try:

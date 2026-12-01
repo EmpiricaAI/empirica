@@ -755,12 +755,13 @@ def _resolve_early_project_id(project_id):
             pass
         from pathlib import Path
 
-        from empirica.utils.yaml_cache import unclaimed_shared_seat
+        from empirica.utils.yaml_cache import shared_seat
 
-        if not early_project_id and unclaimed_shared_seat(Path.cwd()):
-            # A member's clone of a shared practice without its own copy yet (goal c4714d29): every later method (context
-            # files, sessions.db, workspace.db, git remote) can answer another member's id. Nothing binds here.
-            return None
+        applies, own = shared_seat(Path.cwd())
+        if not early_project_id and applies:
+            # A shared practice, from its root or below (goal c4714d29): every later method (context files, sessions.db,
+            # workspace.db, git remote) can answer another member's id. This clone's own copy or nothing.
+            return own
 
         # Method 0b: resolver context files
         if not early_project_id:

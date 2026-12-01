@@ -86,7 +86,11 @@ def get_workspace_projects() -> list[dict[str, Any]]:
                 project["folder_name"] = folder_name
             else:
                 project["folder_name"] = project.get("name", "")
-            projects.append(project)
+            from empirica.utils.yaml_cache import own_copy_row
+
+            own = own_copy_row(project)  # a shared practice: this clone's own copy or nothing (goal c4714d29)
+            if own:
+                projects.append(own)
 
         conn.close()
         return projects

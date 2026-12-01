@@ -236,12 +236,13 @@ def _resolve_project_uuid(project_path: Path, yaml_id: str | None) -> str | None
             if row:
                 conn.close()
                 return row[0]
-        # Try by folder name as a last resort; never in a member's clone without its own copy (goal c4714d29)
-        from empirica.utils.yaml_cache import unclaimed_shared_seat
+        # Try by folder name as a last resort; in a shared practice only this clone's own copy (goal c4714d29)
+        from empirica.utils.yaml_cache import shared_seat
 
-        if unclaimed_shared_seat(project_path):
+        applies, own = shared_seat(project_path)
+        if applies:
             conn.close()
-            return None
+            return own
         folder_name = project_path.name
         cursor.execute("SELECT id FROM projects WHERE name = ? LIMIT 1", (folder_name,))
         row = cursor.fetchone()

@@ -145,6 +145,7 @@ def no_tx(monkeypatch):
     from empirica.utils.session_resolver import InstanceResolver
 
     monkeypatch.setattr(InstanceResolver, "transaction_read", staticmethod(lambda *a, **k: None))
+    monkeypatch.setattr(pc, "_require_signed_in_tenant", lambda args, project_yaml, tenant: None)
 
 
 def _cortex_answers(monkeypatch, answer):
@@ -178,7 +179,10 @@ def test_cortex_confirming_the_tracked_id_records_it_without_rekeying(tmp_path, 
     """The owner's own clone after an owners map appeared without them: Cortex says the id is theirs; nothing forks."""
     root = _clone(tmp_path, SHARED | {"owners": {"francisco": FRANCISCO}}, tenant="david")
     _store(root, DAVID)
-    _cortex_answers(monkeypatch, lambda pid: {"ok": True, "outcome": "already_registered", "project_id": pid})
+    _cortex_answers(
+        monkeypatch,
+        lambda pid: {"ok": True, "status": 200, "outcome": "registered", "project_id": pid, "named_id": pid},
+    )
 
     claim = pc._claim_own_copy(_Args(), root, SHARED)
 
@@ -192,7 +196,17 @@ def test_cortex_confirming_the_tracked_id_records_it_without_rekeying(tmp_path, 
     [
         {"ok": False, "reason": "network: URLError"},
         {"skipped": True, "reason": "no Cortex url or sign-in resolved"},
-        {"ok": True, "outcome": "registered", "project_id": FRANCISCO, "diverged": True},
+        {
+            "ok": True,
+            "status": 200,
+            "outcome": "registered",
+            "project_id": FRANCISCO,
+            "named_id": FRANCISCO,
+            "diverged": True,
+        },
+        # Answers that name no id are no proof (review 2): a 409 from a local server, a 200 whose body was not JSON.
+        {"ok": True, "status": 409, "outcome": "already_registered", "project_id": DAVID, "named_id": None},
+        {"ok": True, "status": 200, "outcome": "registered", "project_id": DAVID, "named_id": None},
     ],
 )
 def test_no_clear_answer_from_cortex_records_nothing(tmp_path, monkeypatch, no_tx, answer):
@@ -297,4 +311,132 @@ def test_session_create_binds_nothing_in_an_unclaimed_clone(tmp_path, monkeypatc
     monkeypatch.chdir(root)
     monkeypatch.setattr(session_create, "_resolve_from_context_files", lambda: DAVID)
     monkeypatch.setattr(session_create, "_resolve_from_git_remote", lambda: DAVID)
+    assert session_create._resolve_early_project_id(None) is None
+
+
+# --- second review (5a5604504) ---------------------------------------------------------------------------------------
+
+
+def test_a_lost_entry_is_re_recorded_from_this_clones_own_record_without_minting(tmp_path, monkeypatch, no_tx):
+    root = _clone(tmp_path, SHARED)
+    (root / ".empirica" / "project.local.yaml").write_text(
+        yaml.safe_dump({"tenant_slug": "francisco", "own_copy_id": FRANCISCO})
+    )
+    yaml_cache.clear_cache()
+    posted = _cortex_answers(monkeypatch, lambda pid: {"ok": False, "outcome": "owner_conflict"})
+    assert yaml_cache.seat_project_id(root) == FRANCISCO  # readers already act as the recorded copy
+    claim = pc._claim_own_copy(_Args(), root, SHARED)
+    assert claim["project_id"] == FRANCISCO and posted == []
+    assert _tracked(root)["owners"] == {"david": DAVID, "francisco": FRANCISCO}
+
+
+def test_a_lost_owners_map_still_reads_this_clones_own_copy(tmp_path):
+    root = _clone(tmp_path, LEGACY)
+    (root / ".empirica" / "project.local.yaml").write_text(
+        yaml.safe_dump({"tenant_slug": "francisco", "own_copy_id": FRANCISCO})
+    )
+    yaml_cache.clear_cache()
+    assert yaml_cache.seat_project_id(root) == FRANCISCO
+
+
+def test_a_stale_pending_claim_never_rekeys_an_unmarked_repo_or_toward_another_copy(tmp_path):
+    unmarked = _clone(tmp_path / "a", {"name": "p", "project_id": DAVID})
+    _store(unmarked, DAVID)
+    pc._set_pending_claim(unmarked, {"from": DAVID, "to": FRANCISCO})
+    assert "dropped" in pc._finish_pending_claim(unmarked) and _store_ids(unmarked) == {DAVID}
+    other = _clone(
+        tmp_path / "b", SHARED | {"owners": {"david": DAVID, "francisco": "e0000000-0000-4000-8000-00000000000e"}}
+    )
+    _store(other, DAVID)
+    pc._set_pending_claim(other, {"from": DAVID, "to": FRANCISCO})
+    assert "dropped" in pc._finish_pending_claim(other) and _store_ids(other) == {DAVID}
+
+
+def test_the_sign_in_must_be_the_tenant_the_entry_is_filed_under(tmp_path, monkeypatch):
+    from empirica.cli.command_handlers import setup_claude_code
+
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args, org_id=None: ("https://c", "k"))
+    monkeypatch.setattr(
+        setup_claude_code, "_fetch_tenant_metadata", lambda url, key, timeout=10.0: {"tenant_slug": "david"}
+    )
+    with pytest.raises(ValueError, match="sign-in is 'david'"):
+        pc._require_signed_in_tenant(_Args(), {}, "francisco")
+    pc._require_signed_in_tenant(_Args(), {}, "david")
+
+
+def test_recording_an_entry_keeps_comments_unicode_and_other_entries(tmp_path):
+    text = (
+        "# the consult practice — für das Team\nname: consult  # display\nseats: per-clone\nproject_id: "
+        + DAVID
+        + "\nowners:\n  david: "
+        + DAVID
+        + "\n"
+    )
+    root = _clone(tmp_path, {})
+    (root / ".empirica" / "project.yaml").write_text(text)
+    yaml_cache.clear_cache()
+    pc._record_owner_entry(root, "francisco", FRANCISCO)
+    out = (root / ".empirica" / "project.yaml").read_text()
+    assert out == text.replace("owners:\n", "owners:\n  francisco: " + FRANCISCO + "\n")
+
+
+def test_reconcile_is_not_used_in_a_shared_practice(tmp_path, monkeypatch):
+    root = _clone(tmp_path, SHARED, tenant="david")
+    monkeypatch.setattr(pc, "_cortex_canonical_project_id", lambda path, outcome: FRANCISCO)
+
+    class A:
+        reconcile = True
+        force = True
+
+    info = pc._reconcile_identity_if_diverged(A(), root, DAVID, {"outcome": "registered"}, "json")
+    assert info["blocked"] == "shared_practice" and _tracked(root) == SHARED
+
+
+def test_a_rekey_moves_the_projects_row_too(tmp_path):
+    from empirica.core.identity_migration import rekey_project_id_in_db
+
+    db = tmp_path / "s.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE projects (id TEXT, name TEXT)")
+    conn.execute("INSERT INTO projects VALUES (?, 'consult')", (DAVID,))
+    conn.commit()
+    conn.close()
+    assert rekey_project_id_in_db(db, DAVID, FRANCISCO) == {"projects.id": 1}
+    conn = sqlite3.connect(db)
+    assert [r[0] for r in conn.execute("SELECT id FROM projects")] == [FRANCISCO]
+    conn.close()
+
+
+def _claimed(tmp_path):
+    root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "francisco": FRANCISCO}})
+    return root
+
+
+def test_after_a_claim_every_path_lookup_answers_this_clones_copy(tmp_path, monkeypatch):
+    """Review 2: workspace.db and the store's folder-name row still said the owner's id; every lookup must say ours."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    root = _claimed(tmp_path / "clone")
+    _workspace_with(root, DAVID, home)
+    assert _hook("session-init")._lookup_project_id_by_trajectory(root) == FRANCISCO
+    assert _hook("post-compact")._lookup_project_id_from_trajectory(root) == FRANCISCO
+    assert yaml_cache.own_copy_row({"id": DAVID, "trajectory_path": str(root / ".empirica")})["id"] == FRANCISCO
+    from empirica.utils.session_resolver import _resolve_via_workspace_db
+
+    assert (_resolve_via_workspace_db(str(root)) or {}).get("project_id") in (FRANCISCO, None)
+
+
+def test_session_create_from_a_subdirectory_binds_this_clones_copy(tmp_path, monkeypatch):
+    from empirica.cli.command_handlers import session_create
+
+    root = _claimed(tmp_path)
+    sub = root / "src"
+    sub.mkdir()
+    monkeypatch.chdir(sub)
+    monkeypatch.setattr(session_create, "_resolve_from_context_files", lambda: DAVID)
+    monkeypatch.setattr(session_create, "_resolve_from_git_remote", lambda: DAVID)
+    assert session_create._resolve_early_project_id(None) == FRANCISCO
+    unclaimed = _clone(tmp_path / "u", SHARED)
+    (unclaimed / "src").mkdir()
+    monkeypatch.chdir(unclaimed / "src")
     assert session_create._resolve_early_project_id(None) is None

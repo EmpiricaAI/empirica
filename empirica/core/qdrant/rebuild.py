@@ -41,7 +41,9 @@ def _get_all_projects() -> list[dict]:
         """)
         projects = [dict(row) for row in cursor.fetchall()]
         conn.close()
-        return projects
+        from empirica.utils.yaml_cache import own_copy_row
+
+        return [p for p in (own_copy_row(row) for row in projects) if p]
     except Exception as e:
         logger.warning(f"Failed to read workspace.db: {e}")
         return []

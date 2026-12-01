@@ -91,17 +91,26 @@ def _write_yaml_project_id(project_root: str | Path, new_id: str) -> bool:
     """
     import yaml
 
-    from empirica.utils.yaml_cache import clear_cache, with_seat_project_id
+    from empirica.utils.yaml_cache import (
+        is_shared_repo,
+        set_owner_entry_text,
+        with_person_overlay,
+        with_seat_project_id,
+        write_text_atomic,
+    )
 
     yaml_path = Path(project_root) / ".empirica" / "project.yaml"
     if not yaml_path.exists():
         return False
-    cfg = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+    text = yaml_path.read_text(encoding="utf-8")
+    cfg = yaml.safe_load(text) or {}
     updated = with_seat_project_id(cfg, yaml_path.parent, new_id)
     if updated == cfg:
         return False
-    yaml_path.write_text(yaml.safe_dump(updated, sort_keys=False), encoding="utf-8")
-    clear_cache()
+    edited = None
+    if is_shared_repo(cfg):  # one owners line, as text: comments and formatting survive, entries merge line by line
+        edited = set_owner_entry_text(text, str(with_person_overlay(cfg, yaml_path.parent).get("tenant_slug")), new_id)
+    write_text_atomic(yaml_path, edited or yaml.safe_dump(updated, sort_keys=False, allow_unicode=True))
     return True
 
 
@@ -190,6 +199,13 @@ def rekey_project_id_in_db(db_path: str | Path, old_id: str, new_id: str) -> dic
             )
             if cur.rowcount:
                 result[table] = cur.rowcount
+        # The practice's own row is keyed by `id`, not `project_id`: left behind, its folder-name lookups kept answering
+        # the old id after a re-key (review of the per-member copies, goal c4714d29). Moved unless the new id has a row.
+        if "projects" in {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}:
+            if not conn.execute("SELECT 1 FROM projects WHERE id = ?", (new_id,)).fetchone():
+                cur = conn.execute("UPDATE projects SET id = ? WHERE id = ?", (new_id, old_id))
+                if cur.rowcount:
+                    result["projects.id"] = cur.rowcount
         conn.commit()
     finally:
         conn.close()
