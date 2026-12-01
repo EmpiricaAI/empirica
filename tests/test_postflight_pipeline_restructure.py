@@ -260,9 +260,8 @@ class TestCortexResolveProjectId:
         # Architectural test: the function must NOT touch the YAML file
         # or the resolve_project_id helper. If a future refactor accidentally
         # reintroduces either, this test fails.
-        from unittest.mock import patch
-
         import importlib
+        from unittest.mock import patch
 
         # Imported before open is patched: a first import compiles its .pyc through open, which is not the code under test.
         for module in ("empirica.cli.utils.project_resolver", "empirica.utils.yaml_cache"):
