@@ -735,3 +735,37 @@ def test_an_atomic_write_keeps_the_files_mode_and_its_symlink(tmp_path):
     yaml_cache.write_text_atomic(link, "a: 2\n")
     assert link.is_symlink() and target.read_text() == "a: 2\n"
     assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+
+def test_a_name_resolves_by_the_store_being_asked_not_the_cwd(tmp_path, monkeypatch):
+    from empirica.cli.utils import project_resolver
+
+    root = _claimed(tmp_path / "clone")
+    outside = tmp_path / "scratch"
+    outside.mkdir()
+    monkeypatch.chdir(outside)
+
+    class DB:
+        db_path = root / ".empirica" / "sessions" / "sessions.db"
+
+        def resolve_project_id(self, name):
+            return DAVID
+
+        def close(self):
+            pass
+
+    assert project_resolver.resolve_project_id("empirica-consult", db=DB()) == FRANCISCO
+
+
+def test_project_init_refuses_a_shared_yaml_that_does_not_parse(tmp_path):
+    from empirica.cli.command_handlers.project_init import _shared_practice_init_refusal
+
+    root = _clone(tmp_path, SHARED)
+    yaml_path = root / ".empirica" / "project.yaml"
+    yaml_path.write_text(yaml_path.read_text() + "<<<<<<< HEAD\n  x: 1\n=======\n  y: 2\n>>>>>>> b\n")
+    yaml_cache.clear_cache()
+
+    class A:
+        project_id = None
+
+    assert "does not parse" in (_shared_practice_init_refusal(A(), root, yaml_path) or "")

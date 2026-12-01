@@ -671,8 +671,16 @@ def _shared_practice_init_refusal(args, git_root, project_config_path) -> str | 
     """Why project-init must write nothing in a shared practice, or None (goal c4714d29). Only project-register, by
     asking Cortex, can say whose an id is: an id named on the command line is nobody's proof, and a clone whose copy is
     not recorded yet has none to keep."""
-    from empirica.utils.yaml_cache import is_shared_repo, load_yaml_cached, seat_project_id, shared_seat_unrecorded
+    from empirica.utils.yaml_cache import (
+        is_shared_repo,
+        load_yaml_cached,
+        seat_project_id,
+        shared_seat_unrecorded,
+        unreadable_shared,
+    )
 
+    if unreadable_shared(project_config_path.parent):
+        return "this shared practice's project.yaml does not parse (a merge left conflict markers?): fix it, then retry"
     explicit = getattr(args, "project_id", None)
     if explicit and is_shared_repo(load_yaml_cached(project_config_path)) and explicit != seat_project_id(git_root):
         return "in a shared practice your copy is settled by `empirica project-register`, not --project-id"

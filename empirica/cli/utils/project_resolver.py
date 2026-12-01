@@ -121,7 +121,7 @@ def resolve_project_by_git_repo(git_repo: str, db) -> str | None:
     return None
 
 
-def _own_copy_for_name(name: str) -> str | None:
+def _own_copy_for_name(name: str, db=None) -> str | None:
     """When ``name`` names the shared practice this command runs in, this clone's own copy (goal c4714d29): its store
     and the machine's registry may still map the name to another member's id. Raises ProjectNotFoundError when this
     clone has no copy yet; None when the name is not this shared practice."""
@@ -129,7 +129,14 @@ def _own_copy_for_name(name: str) -> str | None:
 
     from empirica.utils.yaml_cache import _practice_root, load_project_yaml, shared_seat
 
-    root = _practice_root(Path.cwd())
+    # The practice whose store is being asked: the store is chosen by the instance's context, not the cwd, so the
+    # guard follows the store (`<root>/.empirica/sessions/sessions.db`), and the cwd only when the store says nothing.
+    root = None
+    db_path = Path(str(getattr(db, "db_path", "") or ""))
+    if db_path.name == "sessions.db" and db_path.parent.name == "sessions":
+        root = _practice_root(db_path.parent.parent.parent)
+    if root is None:
+        root = _practice_root(Path.cwd())
     if root is None:
         return None
     applies, own = shared_seat(root)
@@ -178,7 +185,7 @@ def resolve_project_id(project_id_or_name: str, db=None) -> str:
         close_db = False
 
     try:
-        own = _own_copy_for_name(project_id_or_name)
+        own = _own_copy_for_name(project_id_or_name, db)
         if own is not None:
             return own
         # Use SessionDatabase's resolve_project_id method (local DB)
