@@ -92,6 +92,7 @@ def _write_yaml_project_id(project_root: str | Path, new_id: str) -> bool:
     import yaml
 
     from empirica.utils.yaml_cache import (
+        clear_cache,
         is_shared_repo,
         set_owner_entry_text,
         with_person_overlay,
@@ -110,6 +111,10 @@ def _write_yaml_project_id(project_root: str | Path, new_id: str) -> bool:
     edited = None
     if is_shared_repo(cfg):  # one owners line, as text: comments and formatting survive, entries merge line by line
         edited = set_owner_entry_text(text, str(with_person_overlay(cfg, yaml_path.parent).get("tenant_slug")), new_id)
+    if edited is None and not is_shared_repo(cfg):
+        yaml_path.write_text(yaml.safe_dump(updated, sort_keys=False), encoding="utf-8")  # unmarked: as before
+        clear_cache()
+        return True
     write_text_atomic(yaml_path, edited or yaml.safe_dump(updated, sort_keys=False, allow_unicode=True))
     return True
 

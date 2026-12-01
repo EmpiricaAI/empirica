@@ -695,3 +695,43 @@ def test_unregister_never_reaches_past_a_nested_repo(tmp_path, monkeypatch):
     assert pc._resolve_project_id_from_yaml() is None
     monkeypatch.chdir(root)
     assert pc._resolve_project_id_from_yaml() == FRANCISCO
+
+
+# --- sixth review (6be38f771) ---------------------------------------------------------------------------------------
+
+
+def test_a_claim_needs_the_practice_to_name_its_org(monkeypatch):
+    from empirica.cli.command_handlers import setup_claude_code
+
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args, org_id=None: ("https://c", "k"))
+    me = {"org_id": "org-b", "tenant_slug": "francisco"}
+    monkeypatch.setattr(setup_claude_code, "_fetch_tenant_metadata", lambda url, key, timeout=10.0: me)
+    with pytest.raises(ValueError, match="names no org_id"):
+        pc._require_signed_in_tenant(_Args(), {}, "francisco")
+
+
+def test_settling_refuses_a_copy_two_entries_name(tmp_path):
+    root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "francisco": FRANCISCO, "xavier": FRANCISCO}})
+    _store_with_synced(root)
+    assert pc._settle_own_work(root) == {}
+    assert _rows(root, "SELECT project_id FROM sessions") == [(DAVID,)]
+
+
+def test_register_moves_own_work_only_after_cortex_names_the_copy():
+    src = __import__("inspect").getsource(pc.handle_project_register_command)
+    assert "_settle_own_work(project_path)" in src and 'cortex_outcome.get("named_id") == project_id' in src
+    assert "_settle_own_work" not in __import__("inspect").getsource(pc._register_project_id)
+
+
+def test_an_atomic_write_keeps_the_files_mode_and_its_symlink(tmp_path):
+    import os
+    import stat
+
+    target = tmp_path / "real.yaml"
+    target.write_text("a: 1\n")
+    os.chmod(target, 0o644)
+    link = tmp_path / "project.yaml"
+    link.symlink_to(target)
+    yaml_cache.write_text_atomic(link, "a: 2\n")
+    assert link.is_symlink() and target.read_text() == "a: 2\n"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644

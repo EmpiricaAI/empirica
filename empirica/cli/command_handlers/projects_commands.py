@@ -2328,6 +2328,11 @@ def handle_project_register_command(args) -> None:
             provides_domains=_declared_provides_domains(project_path),
         )
 
+        # 5a. In a shared clone, move its own earlier work to its copy, only once Cortex has just named that copy under
+        # this sign-in (finishes a claim that stopped midway; a no-op otherwise) (goal c4714d29).
+        if cortex_outcome.get("status") in (200, 201) and cortex_outcome.get("named_id") == project_id:
+            _settle_own_work(project_path)
+
         # 5b. Identity reconcile — converge local stores to the cortex-canonical
         # UUID when they've diverged (airtight local↔cortex identity).
         divergence = _reconcile_identity_if_diverged(args, project_path, project_id, cortex_outcome, output_format)
@@ -2381,7 +2386,6 @@ def _register_project_id(args, project_yaml: dict, project_yaml_path: Path, proj
         project_id = own_copy["project_id"]
     else:
         project_id = project_yaml.get("project_id")
-        _settle_own_work(project_path)  # finishes a claim that stopped midway; a no-op otherwise
     if not project_id:
         sys.exit(
             _project_register_error(
@@ -2498,6 +2502,11 @@ def _require_signed_in_tenant(args, project_yaml: dict, tenant: str) -> None:
     from .setup_claude_code import _fetch_tenant_metadata
 
     org_id = project_yaml.get("org_id") or None
+    if not org_id:
+        raise ValueError(
+            "this shared practice names no org_id in .empirica/project.yaml, so no sign-in can be checked against its team; "
+            "nothing was recorded. Add the team's org_id (commit it) and register again"
+        )
     cortex_url, api_key = _resolve_cortex_config(args, org_id=org_id)
     if not (cortex_url and api_key):
         raise ValueError("no Cortex sign-in for this practice: `empirica auth login`, then register again")
@@ -2512,7 +2521,7 @@ def _require_signed_in_tenant(args, project_yaml: dict, tenant: str) -> None:
             "recording your copy of a shared practice needs your team's Cortex (this sign-in is "
             f"{'the local edition' if signed_org == 'local' else 'not answering'}); nothing was recorded"
         )
-    if org_id and signed_org != org_id:
+    if signed_org != org_id:
         raise ValueError(
             f"the Cortex sign-in is for {signed_org}, the practice belongs to {org_id}; nothing was recorded"
         )
@@ -2578,6 +2587,10 @@ def _settle_own_work(project_path: Path) -> dict:
     seat = seat_project_id(project_path)
     if not (is_shared_repo(tracked) and isinstance(top, str) and top and seat and seat != top):
         return {}
+    owners = tracked.get("owners")
+    holders = [k for k, v in owners.items() if v == seat] if isinstance(owners, dict) else []
+    if len(holders) > 1:
+        return {}  # two members' entries name one copy: whose it is cannot be told here, so nothing moves
     return rekey_own_work(project_path, top, seat)
 
 

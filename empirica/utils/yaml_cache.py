@@ -378,10 +378,14 @@ def write_text_atomic(path: str | Path, text: str) -> None:
     import tempfile
 
     path = Path(path)
+    if path.is_symlink():
+        path = path.resolve()  # write the file the link points at; the link stays
+    mode = path.stat().st_mode & 0o7777 if path.exists() else 0o644
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+        os.chmod(tmp, mode)  # mkstemp makes 0600; keep the file's own mode
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
