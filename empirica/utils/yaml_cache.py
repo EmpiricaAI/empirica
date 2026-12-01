@@ -308,6 +308,17 @@ def unreadable_shared(empirica_dir: str | Path) -> bool:
     return isinstance(local, dict) and bool(local.get(OWN_COPY_KEY))
 
 
+def own_copy_for_store(db_path: str | Path | None, project_id: str | None) -> tuple[bool, str | None]:
+    """(applies, id) for an id read from a store's session row (goal c4714d29). A session bound before this clone had an
+    owners map, or before it claimed, still names the tracked id; in a shared practice the store's own clone acts only
+    as its own copy, so that copy (or nothing) replaces whatever the row says."""
+    path = Path(str(db_path or ""))
+    if path.name != "sessions.db" or path.parent.name != "sessions":
+        return False, project_id
+    applies, own = shared_seat(path.parent.parent.parent)
+    return (True, own) if applies else (False, project_id)
+
+
 def own_copy_row(row: dict[str, Any], id_key: str = "id", path_key: str = "trajectory_path") -> dict[str, Any] | None:
     """A registry row (workspace.db global_projects and the like) as this machine's clone sees it: in a shared practice
     its own copy's id, or None before it has one; the row's id may be another member's from before (goal c4714d29)."""

@@ -558,6 +558,12 @@ def _resolve_project_id_for_artifact(project_id, session_id, db):
                 project_id = row["project_id"]
         except Exception:
             pass
+        from empirica.utils.yaml_cache import own_copy_for_store
+
+        applies, own = own_copy_for_store(getattr(db, "db_path", None), project_id)
+        if applies:
+            # A shared practice's store: its own copy, never the id an older session row still names (goal c4714d29).
+            return own or UNRESOLVED_PROJECT_ID
 
     if not project_id:
         try:

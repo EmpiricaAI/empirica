@@ -1570,7 +1570,11 @@ def _cortex_resolve_project_id(session_id: str) -> str:
                 (session_id,),
             )
             row = cursor.fetchone()
-            return row[0] if row and row[0] else ""
+            pid = row[0] if row and row[0] else ""
+            from empirica.utils.yaml_cache import own_copy_for_store
+
+            applies, own = own_copy_for_store(getattr(db, "db_path", None), pid)
+            return (own or "") if applies else pid  # a shared practice: its own copy, or no sync (goal c4714d29)
         finally:
             db.close()
     except Exception:

@@ -836,3 +836,37 @@ def test_bootstrap_never_walks_past_a_shared_practice_to_the_enclosing_one(tmp_p
     inner = _clone(outer / "team", SHARED)  # unclaimed
     monkeypatch.chdir(inner)
     assert project_bootstrap._resolve_project_via_cwd() is None
+
+
+# --- ninth review (37d77473b) ---------------------------------------------------------------------------------------
+
+
+def _session_store(root, sid, pid):
+    sessions = root / ".empirica" / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(sessions / "sessions.db")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE IF NOT EXISTS sessions (session_id TEXT, project_id TEXT)")
+    conn.execute("INSERT INTO sessions VALUES (?, ?)", (sid, pid))
+    conn.commit()
+
+    class DB:
+        db_path = sessions / "sessions.db"
+
+    db = DB()
+    db.conn = conn  # type: ignore[attr-defined]
+    return db
+
+
+def test_a_session_bound_before_the_owners_map_no_longer_writes_under_the_tracked_id(tmp_path):
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    unclaimed = _clone(tmp_path / "u", SHARED)
+    db = _session_store(unclaimed, "s1", DAVID)
+    assert alc._resolve_project_id_for_artifact(None, "s1", db) == alc.UNRESOLVED_PROJECT_ID
+    claimed = _claimed(tmp_path / "c")
+    db = _session_store(claimed, "s1", DAVID)
+    assert alc._resolve_project_id_for_artifact(None, "s1", db) == FRANCISCO
+    unmarked = _clone(tmp_path / "p", {"name": "p", "project_id": DAVID})
+    db = _session_store(unmarked, "s1", DAVID)
+    assert alc._resolve_project_id_for_artifact(None, "s1", db) == DAVID
