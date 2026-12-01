@@ -159,15 +159,51 @@ def _cortex_answers(monkeypatch, answer):
     return posted
 
 
+def _refuses_tracked(pid):
+    if pid == DAVID:
+        return {"ok": False, "outcome": "owner_conflict"}
+    return {"ok": True, "status": 201, "outcome": "registered", "project_id": pid, "named_id": pid}
+
+
+def test_a_second_clone_of_the_same_member_records_the_copy_cortex_already_holds(tmp_path, monkeypatch, no_tx):
+    """Cortex keeps one copy per org, name and owner: a second clone's new id is answered with the first copy's."""
+    root = _clone(tmp_path, SHARED)
+
+    def answer(pid):
+        if pid == DAVID:
+            return {"ok": False, "outcome": "owner_conflict"}
+        return {
+            "ok": True,
+            "status": 200,
+            "outcome": "registered",
+            "project_id": FRANCISCO,
+            "named_id": FRANCISCO,
+            "diverged": True,
+        }
+
+    _cortex_answers(monkeypatch, answer)
+    claim = pc._claim_own_copy(_Args(), root, SHARED)
+    assert claim["project_id"] == FRANCISCO and _tracked(root)["owners"]["francisco"] == FRANCISCO
+
+
+def test_a_minted_copy_cortex_does_not_register_is_not_recorded(tmp_path, monkeypatch, no_tx):
+    root = _clone(tmp_path, SHARED)
+    _cortex_answers(monkeypatch, lambda pid: {"ok": False, "outcome": "owner_conflict"})
+    with pytest.raises(ValueError, match="did not register a copy"):
+        pc._claim_own_copy(_Args(), root, SHARED)
+    assert _tracked(root) == SHARED
+
+
 def test_cortex_refusing_the_tracked_id_mints_this_clones_own_copy(tmp_path, monkeypatch, no_tx):
     root = _clone(tmp_path, SHARED)
     _store(root, DAVID)  # this clone's own earlier work, under the tracked id
-    posted = _cortex_answers(monkeypatch, lambda pid: {"ok": False, "outcome": "owner_conflict"})
+    posted = _cortex_answers(monkeypatch, _refuses_tracked)
 
     claim = pc._claim_own_copy(_Args(), root, SHARED)
 
     mine = claim["project_id"]
-    assert posted == [DAVID] and mine not in (DAVID, FRANCISCO) and claim["rekeyed_from"] == DAVID
+    assert posted[0] == DAVID and posted[1:] == [mine] and mine not in (DAVID, FRANCISCO)
+    assert claim["rekeyed_from"] == DAVID
     assert _tracked(root)["owners"] == {"david": DAVID, "francisco": mine} and _tracked(root)["project_id"] == DAVID
     assert _store_ids(root) == {mine}
     yaml_cache.clear_cache()
@@ -195,14 +231,6 @@ def test_cortex_confirming_the_tracked_id_records_it_without_rekeying(tmp_path, 
     [
         {"ok": False, "reason": "network: URLError"},
         {"skipped": True, "reason": "no Cortex url or sign-in resolved"},
-        {
-            "ok": True,
-            "status": 200,
-            "outcome": "registered",
-            "project_id": FRANCISCO,
-            "named_id": FRANCISCO,
-            "diverged": True,
-        },
         # Answers that name no id are no proof (review 2): a 409 from a local server, a 200 whose body was not JSON.
         {"ok": True, "status": 409, "outcome": "already_registered", "project_id": DAVID, "named_id": None},
         {"ok": True, "status": 200, "outcome": "registered", "project_id": DAVID, "named_id": None},
@@ -613,3 +641,32 @@ def test_a_worktree_setup_writes_the_main_clones_per_person_file(tmp_path):
     yaml_cache.clear_cache()
     assert not (wt / ".empirica" / "project.local.yaml").exists()
     assert yaml_cache.seat_project_id(wt) == FRANCISCO
+
+
+# --- fifth review (b63a59394): a rebuild's stubs are no proof of authorship ------------------------------------------
+
+
+def test_rows_under_rebuild_stub_sessions_and_tables_without_a_session_stay_put(tmp_path):
+    from empirica.core.identity_migration import rekey_own_work
+
+    root = _claimed(tmp_path)
+    sessions = root / ".empirica" / "sessions"
+    sessions.mkdir(parents=True)
+    conn = sqlite3.connect(sessions / "sessions.db")
+    conn.execute("CREATE TABLE sessions (session_id TEXT, ai_id TEXT, project_id TEXT)")
+    conn.execute("CREATE TABLE project_findings (id TEXT, project_id TEXT, session_id TEXT)")
+    conn.execute("CREATE TABLE lessons (id TEXT, project_id TEXT)")
+    conn.execute("CREATE TABLE projects (id TEXT, name TEXT, project_data TEXT)")
+    conn.execute("INSERT INTO sessions VALUES ('mine', 'empirica-consult', ?)", (DAVID,))
+    conn.execute("INSERT INTO sessions VALUES ('alices', 'rebuilt', ?)", (DAVID,))  # stub from sync-pull --rebuild
+    conn.execute("INSERT INTO project_findings VALUES ('f-mine', ?, 'mine')", (DAVID,))
+    conn.execute("INSERT INTO project_findings VALUES ('f-alice', ?, 'alices')", (DAVID,))
+    conn.execute("INSERT INTO lessons VALUES ('les-alice', ?)", (DAVID,))
+    conn.execute("INSERT INTO projects VALUES (?, 'project-d0', '{\"rebuilt\": true}')", (DAVID,))
+    conn.commit()
+    conn.close()
+    rekey_own_work(root, DAVID, FRANCISCO)
+    assert dict(_rows(root, "SELECT id, project_id FROM project_findings")) == {"f-mine": FRANCISCO, "f-alice": DAVID}
+    assert _rows(root, "SELECT project_id FROM lessons") == [(DAVID,)]
+    assert dict(_rows(root, "SELECT session_id, project_id FROM sessions")) == {"mine": FRANCISCO, "alices": DAVID}
+    assert _rows(root, "SELECT id FROM projects") == [(DAVID,)]  # a rebuild's stub row is not this clone's

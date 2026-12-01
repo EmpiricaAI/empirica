@@ -245,28 +245,48 @@ def rekey_own_work(project_root: str | Path, old_id: str, new_id: str) -> dict[s
     return out
 
 
+#: The ai_id `sync-pull --rebuild` gives the stub sessions it creates for every session id in the notes, other members'
+#: included: such a session is no proof a row is this clone's work.
+REBUILT_SESSION_AI_ID = "rebuilt"
+
+
 def _rekey_own_rows(conn: sqlite3.Connection, old_id: str, new_id: str) -> dict[str, int]:
+    """Move the rows this clone wrote: those whose session is one of this store's own (not a rebuild stub). A table with
+    no session_id cannot say whose its rows are (a rebuild imports other members' lessons that way), so it is left
+    alone; so is a row whose session is NULL or written from another practice. Missing one's own row is recoverable;
+    taking another member's is not."""
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    has_sessions = "sessions" in tables
+    if "sessions" not in tables:
+        return {}
+    session_cols = {r[1] for r in conn.execute('PRAGMA table_info("sessions")')}
+    own_sessions = (
+        f"SELECT session_id FROM sessions WHERE ai_id IS NOT '{REBUILT_SESSION_AI_ID}'"
+        if "ai_id" in session_cols
+        else "SELECT session_id FROM sessions"
+    )
     touched: dict[str, int] = {}
     for table in _tables_with_project_id(conn):
         cols = {r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')}
-        if table != "sessions" and "session_id" in cols:
-            if not has_sessions:
-                continue  # provenance cannot be told: left alone
-            sql = (
-                f'UPDATE "{table}" SET project_id = ? WHERE project_id = ? '
-                "AND session_id IN (SELECT session_id FROM sessions)"
-            )
-        else:
-            sql = f'UPDATE "{table}" SET project_id = ? WHERE project_id = ?'
-        n = conn.execute(sql, (new_id, old_id)).rowcount
+        if "session_id" not in cols:
+            continue
+        n = conn.execute(
+            f'UPDATE "{table}" SET project_id = ? WHERE project_id = ? AND session_id IN ({own_sessions})',
+            (new_id, old_id),
+        ).rowcount
         if n:
             touched[table] = n
-    if "projects" in tables and not conn.execute("SELECT 1 FROM projects WHERE id = ?", (new_id,)).fetchone():
-        n = conn.execute("UPDATE projects SET id = ? WHERE id = ?", (new_id, old_id)).rowcount
-        if n:
-            touched["projects.id"] = n
+    if (
+        touched
+        and "projects" in tables
+        and not conn.execute("SELECT 1 FROM projects WHERE id = ?", (new_id,)).fetchone()
+    ):
+        # Only a row this clone made: a rebuild's stub says so in project_data.
+        pcols = {r[1] for r in conn.execute('PRAGMA table_info("projects")')}
+        data = "project_data" if "project_data" in pcols else "NULL"
+        row = conn.execute(f"SELECT {data} FROM projects WHERE id = ?", (old_id,)).fetchone()
+        if row is not None and '"rebuilt": true' not in str(row[0] or "").lower():
+            conn.execute("UPDATE projects SET id = ? WHERE id = ?", (new_id, old_id))
+            touched["projects.id"] = 1
             for table in sorted(tables):
                 cols = {r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')}
                 for col in ("source_project_id", "target_project_id"):

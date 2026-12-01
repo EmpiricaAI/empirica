@@ -2430,22 +2430,15 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
     tracked_id = tracked.get("project_id")
     tracked_id = str(tracked_id) if isinstance(tracked_id, str) and tracked_id else None
     for candidate in dict.fromkeys(c for c in (recorded, tracked_id) if isinstance(c, str) and c):
-        answer = _project_register_cortex_step(
-            args,
-            project_id=candidate,
-            name=project_yaml.get("display_name") or project_yaml.get("name") or project_path.name,
-            repo_url=project_yaml.get("repository") or _git_remote_for_path(project_path),
-            no_cortex=False,
-            skip_link=True,
-            force_metadata_update=False,
-            timeout=float(getattr(args, "timeout", 10.0)),
-            org_id=project_yaml.get("org_id") or None,
-        )
-        if answer.get("status") in (200, 201) and answer.get("named_id") == candidate and not answer.get("diverged"):
-            _set_local_keys(project_path, {OWN_COPY_KEY: candidate})
-            _record_owner_entry(project_path, tenant, candidate, verified_owner=True)
+        answer = _post_candidate(args, project_path, project_yaml, candidate)
+        own = answer.get("named_id")
+        if answer.get("status") in (200, 201) and isinstance(own, str) and own:
+            # Registered under this sign-in: the id Cortex names is this member's copy, the candidate itself or, when
+            # this member already holds a copy of this name, that one (one per org, name and owner).
+            _set_local_keys(project_path, {OWN_COPY_KEY: own})
+            _record_owner_entry(project_path, tenant, own, verified_owner=True)
             report = _settle_own_work(project_path)
-            return {"project_id": candidate, "verified": True, "rekeyed_from": None, "report": report}
+            return {"project_id": own, "verified": True, "rekeyed_from": None, "report": report}
         if answer.get("outcome") != "owner_conflict":
             raise ValueError(
                 f"could not confirm with Cortex whose {candidate} is "
@@ -2453,11 +2446,36 @@ def _claim_own_copy(args, project_path: Path, project_yaml: dict) -> dict[str, A
             )
         if candidate == recorded:
             _set_local_keys(project_path, {OWN_COPY_KEY: None})  # the record named someone else's copy: dropped
-    new_id = str(uuid.uuid4())
-    _set_local_keys(project_path, {OWN_COPY_KEY: new_id})  # durable before anything else changes
-    _record_owner_entry(project_path, tenant, new_id)
+    # A new copy. Registered before it is recorded: Cortex keeps one copy per (org, name, owner), so if this member
+    # already has one (a second clone that registered before pulling the first's owners entry), Cortex answers with
+    # that copy's id under this sign-in, and that copy is recorded instead of a second one.
+    minted = str(uuid.uuid4())
+    answer = _post_candidate(args, project_path, project_yaml, minted)
+    own = answer.get("named_id")
+    if answer.get("status") not in (200, 201) or not isinstance(own, str) or not own:
+        raise ValueError(
+            f"Cortex did not register a copy for you ({answer.get('reason') or answer.get('outcome') or 'no answer'}); "
+            "nothing was recorded, try again"
+        )
+    _set_local_keys(project_path, {OWN_COPY_KEY: own})
+    _record_owner_entry(project_path, tenant, own, verified_owner=own == tracked_id)
     report = _settle_own_work(project_path)
-    return {"project_id": new_id, "verified": False, "rekeyed_from": tracked_id, "report": report}
+    return {"project_id": own, "verified": own != minted, "rekeyed_from": tracked_id, "report": report}
+
+
+def _post_candidate(args, project_path: Path, project_yaml: dict, candidate: str) -> dict[str, Any]:
+    """Post ``candidate`` to Cortex under this clone's sign-in, as the register step does."""
+    return _project_register_cortex_step(
+        args,
+        project_id=candidate,
+        name=project_yaml.get("display_name") or project_yaml.get("name") or project_path.name,
+        repo_url=project_yaml.get("repository") or _git_remote_for_path(project_path),
+        no_cortex=False,
+        skip_link=True,
+        force_metadata_update=False,
+        timeout=float(getattr(args, "timeout", 10.0)),
+        org_id=project_yaml.get("org_id") or None,
+    )
 
 
 def _refuse_inside_a_transaction(args) -> None:
