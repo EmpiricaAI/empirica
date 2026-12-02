@@ -1,286 +1,122 @@
-# Empirica Edit Guard
+# Edit Guard (`empirica.components.edit_verification`)
 
-**Metacognitive Edit Verification for Reliable AI File Modifications**
+Edit Guard scores how likely a string replacement is to succeed before attempting it, then
+picks a way to make the edit. It targets the commonest cause of failed AI edits: an `old_str`
+recalled from memory whose whitespace, length or uniqueness does not match the file.
 
-## Overview
+It is exposed as the `empirica edit-with-confidence` command and as two Python classes.
 
-Empirica Edit Guard prevents 80% of AI edit failures by assessing epistemic confidence BEFORE attempting edits. It uses 4 epistemic signals to choose the optimal strategy:
-
-- **High confidence** (≥0.70): `atomic_edit` - fast, exact string match
-- **Medium confidence** (≥0.40): `bash_fallback` - safe, line-based replacement
-- **Low confidence** (<0.40): `re_read_first` - refresh context, then retry
-
-## Quick Start
-
-```python
-from empirica.components.edit_verification import EditConfidenceAssessor, EditStrategyExecutor
-
-# Initialize components
-assessor = EditConfidenceAssessor()
-executor = EditStrategyExecutor()
-
-# Assess confidence
-assessment = assessor.assess(
-    file_path="myfile.py",
-    old_str="def my_function():\n    return 42",
-    context_source="view_output"  # "view_output" | "fresh_read" | "memory"
-)
-
-# Get recommended strategy
-strategy, reasoning = assessor.recommend_strategy(assessment)
-
-print(f"Strategy: {strategy}")
-print(f"Reasoning: {reasoning}")
-print(f"Confidence: {assessment['overall']:.2f}")
-
-# Execute with chosen strategy
-result = await executor.execute_strategy(
-    strategy=strategy,
-    file_path="myfile.py",
-    old_str="def my_function():\n    return 42",
-    new_str="def my_function():\n    return 84"
-)
-
-print(f"Success: {result['success']}")
-print(f"Message: {result['message']}")
-```
-
-## The 4 Epistemic Signals
-
-### 1. CONTEXT (Freshness)
-**Question:** How recently was the file read?
-
-- 1.0 = Fresh read (view_output this turn)
-- 0.9 = Very recent (1-2 turns ago)
-- 0.7 = Recent (3-5 turns ago)
-- 0.5 = Stale (6-10 turns ago)
-- 0.3 = Very stale (>10 turns or memory only)
-
-**Why it matters:** Stale context = likely whitespace mismatch
-
-### 2. UNCERTAINTY (Whitespace Confidence)
-**Question:** How confident about exact whitespace?
-
-- 0.1 = Low uncertainty (view output, consistent spacing)
-- 0.3 = Moderate (view output, mixed tabs/spaces)
-- 0.5 = Medium (memory, single line)
-- 0.7 = High (memory, multi-line with indentation)
-
-**Why it matters:** Whitespace mismatches cause 80% of failures
-
-### 3. SIGNAL (Match Uniqueness)
-**Question:** How unique is the pattern in the file?
-
-- 0.9 = Unique (1 occurrence)
-- 0.7 = Somewhat unique (2-3 occurrences)
-- 0.4 = Ambiguous (4+ occurrences)
-- 0.0 = No match (will fail)
-
-**Why it matters:** Multiple matches = wrong section might be edited
-
-### 4. CLARITY (Truncation Risk)
-**Question:** Is old_str likely truncated in context window?
-
-- 0.9 = No truncation indicators
-- 0.6 = Possible truncation (long lines)
-- 0.3 = Likely truncated (has "..." or very long)
-
-**Why it matters:** Truncated strings never match full file content
-
-## The 3 Execution Strategies
-
-### Strategy 1: `atomic_edit`
-**When:** High confidence (≥0.70), fresh context, unique pattern
-
-**How:** Exact string replacement using Python's `str.replace()`
-
-**Pros:** Fast, preserves exact formatting
-
-**Cons:** Requires PERFECT match (one wrong space = failure)
-
-### Strategy 2: `bash_fallback`
-**When:** Medium confidence (≥0.40), some uncertainty
-
-**How:** Line-based replacement using Python, with regex for flexibility
-
-**Pros:** More forgiving of whitespace variations
-
-**Cons:** Slightly slower, may need tuning
-
-### Strategy 3: `re_read_first`
-**When:** Low confidence (<0.40), stale context
-
-**How:** Re-read file to refresh context, then try atomic_edit
-
-**Pros:** Prevents failures from stale context
-
-**Cons:** Requires additional read operation
-
-## MCP Tool Integration
-
-Add to your MCP server:
-
-```python
-@mcp.tool()
-async def edit_with_confidence(
-    file_path: str,
-    old_str: str,
-    new_str: str,
-    context_source: str = "memory",
-    session_id: str = None
-) -> dict:
-    """
-    Edit with metacognitive confidence assessment.
-    
-    Returns:
-        {
-            "ok": bool,
-            "strategy": str,
-            "reasoning": str,
-            "confidence": float,
-            "result": str,
-            "changes_made": bool
-        }
-    """
-    from empirica.components.edit_verification import EditConfidenceAssessor, EditStrategyExecutor
-    
-    assessor = EditConfidenceAssessor()
-    executor = EditStrategyExecutor()
-    
-    # Assess
-    assessment = assessor.assess(file_path, old_str, context_source)
-    strategy, reasoning = assessor.recommend_strategy(assessment)
-    
-    # Execute
-    result = await executor.execute_strategy(strategy, file_path, old_str, new_str, assessment)
-    
-    return {
-        "ok": result["success"],
-        "strategy": strategy,
-        "reasoning": reasoning,
-        "confidence": assessment["overall"],
-        "result": result["message"],
-        "changes_made": result["changes_made"]
-    }
-```
-
-## Performance
-
-**Baseline (without Edit Guard):**
-- 20% success on first try
-- 2-3 minutes average (including retries)
-- 120-180 wasted attempts per 100 intents
-
-**With Edit Guard:**
-- 94% success on first try (expected)
-- 30 seconds average
-- 6 wasted attempts per 100 intents
-
-**Improvement:**
-- ✅ 4x faster
-- ✅ 95% fewer wasted attempts
-- ✅ Better UX (explains reasoning)
-
-## Testing
-
-Run unit tests:
+## The command
 
 ```bash
-cd empirica
-pytest tests/components/edit_verification/ -v
+empirica edit-with-confidence --file-path app.py \
+  --old-str $'def total():\n    return 42' \
+  --new-str $'def total():\n    return 84' \
+  --context-source view_output        # view_output | fresh_read | memory (default)
 ```
 
-**Current status:** 35/36 tests passing (97%)
+JSON output (the default; `--output human` prints a short summary):
 
-## Calibration Tracking
-
-Edit Guard logs confidence assessments to Empirica reflexes:
-
-```python
-# Automatic logging when session_id provided
-result = await edit_with_confidence(
-    file_path="myfile.py",
-    old_str="...",
-    new_str="...",
-    session_id="your-session-id"  # Enables logging
-)
-
-# Check calibration
-from empirica.data.session_database import SessionDatabase
-db = SessionDatabase()
-reflexes = db.get_reflexes(session_id)
-
-# Analyze: Does predicted confidence match actual success?
-for reflex in reflexes:
-    if reflex['phase'] == 'edit_verification':
-        predicted = reflex['vectors']['overall']
-        actual_success = ...  # Track from result
-        print(f"Predicted: {predicted}, Actual: {actual_success}")
+```json
+{
+  "ok": true,
+  "strategy": "atomic_edit",
+  "reasoning": "High confidence (0.92) - fresh context, clear pattern, confident whitespace",
+  "confidence": 0.925,
+  "result": "Successfully replaced 1 occurrence in app.py",
+  "changes_made": true,
+  "file_path": "app.py",
+  "assessment_details": {
+    "context_freshness": 1.0,
+    "whitespace_uncertainty": 0.1,
+    "pattern_signal": 0.9,
+    "truncation_clarity": 0.9
+  }
+}
 ```
 
-## Configuration
+The command writes the file itself when the chosen strategy succeeds. Multi-line strings need
+real newlines (bash `$'...'` quoting above); a plain `"...\n..."` passes a backslash and an `n`.
 
-Tune confidence thresholds:
+## The four signals
+
+`EditConfidenceAssessor.assess()` returns `context`, `uncertainty`, `signal`, `clarity` and
+`overall`, where `overall = (context + (1 - uncertainty) + signal + clarity) / 4`.
+
+| Signal | Measures | Values |
+|---|---|---|
+| `context` | How fresh the caller's view of the file is | `view_output` 1.0; `fresh_read` 0.95; `memory` 0.3, or by turns since the last read when `last_read_turn` and `current_turn` are passed (0: 1.0, ≤2: 0.9, ≤5: 0.7, ≤10: 0.5, more: 0.3) |
+| `uncertainty` | Doubt about exact whitespace (higher is worse) | From memory: 0.7 multi-line and indented, 0.5 indented, 0.4 otherwise. From a view: 0.3 when tabs and runs of spaces mix, else 0.1 |
+| `signal` | How many times `old_str` occurs in the file | 1: 0.9; 2-3: 0.7; 4+: 0.4; 0: 0.0; unreadable file: 0.3 |
+| `clarity` | Risk that `old_str` was truncated (lower is worse) | Contains `...`: 0.3; longest line over 150 chars: 0.4; over 120: 0.6; else 0.9 |
+
+## Choosing a strategy
+
+`recommend_strategy(assessment)` returns `(strategy, reasoning)`, checking in this order:
+
+1. `overall` below 0.40 → `re_read_first`
+2. `context` below 0.60 → `re_read_first`
+3. `uncertainty` above 0.50 → `bash_fallback`
+4. `signal` below 0.60 → `bash_fallback`
+5. `overall` 0.70 or above → `atomic_edit`
+6. otherwise → `bash_fallback`
+
+Because `memory` scores `context` 0.3, an edit from memory without turn numbers always gets
+`re_read_first`. The two thresholds are attributes, `confidence_threshold_atomic` (0.70) and
+`confidence_threshold_fallback` (0.40); the 0.60 and 0.50 cut-offs are fixed in the method.
+
+## The three strategies
+
+| Strategy | What it does |
+|---|---|
+| `atomic_edit` | Exact replacement. Fails, without writing, when `old_str` is absent or occurs more than once. |
+| `bash_fallback` | Exact replacement of the first occurrence if `old_str` is present. Otherwise turns each literal space into `\s+` and replaces matches line by line, so a multi-line `old_str` that is not an exact match will not be found. Despite the name it runs in Python, not a shell. |
+| `re_read_first` | Reads the file again; if `old_str` is present, runs `atomic_edit`, otherwise fails. |
+
+In the flexible branch of `bash_fallback`, the CLI replaces every matching line while the
+async `EditStrategyExecutor` replaces only the first.
+
+## Python API
 
 ```python
+import asyncio
+
+from empirica.components.edit_verification import EditConfidenceAssessor, EditStrategyExecutor
+
 assessor = EditConfidenceAssessor()
+assessment = assessor.assess("app.py", old_str, context_source="view_output")
+strategy, reasoning = assessor.recommend_strategy(assessment)
 
-# Default thresholds
-assessor.confidence_threshold_atomic = 0.70    # Use atomic_edit if >= 0.70
-assessor.confidence_threshold_fallback = 0.40  # Use bash if >= 0.40
-
-# Adjust based on your calibration data
-assessor.confidence_threshold_atomic = 0.75    # More conservative
+result = asyncio.run(EditStrategyExecutor().execute_strategy(strategy, "app.py", old_str, new_str))
+# {"success": bool, "strategy_used": str, "message": str, "changes_made": bool}
 ```
 
-## Files
+`execute_strategy` is a coroutine. The command does not use it: it carries synchronous copies
+of the three strategies in `empirica/cli/command_handlers/edit_verification_command.py`.
+
+## What it does not do
+
+- It records nothing durable. No reflex, artifact or calibration row is written for an edit
+  (`EditStrategyExecutor.edit_attempts` exists but nothing appends to it), so predicted
+  confidence is never compared with the outcome.
+- The confidence numbers are heuristics, not measured success rates.
+
+## Files and tests
 
 ```
 empirica/components/edit_verification/
-├── __init__.py                    # Component exports
-├── confidence_assessor.py         # 4 epistemic signals + strategy recommender
-├── strategy_executor.py           # 3 execution strategies
-└── mcp_integration.py             # MCP tool integration code
+├── __init__.py               # exports EditConfidenceAssessor, EditStrategyExecutor
+├── confidence_assessor.py    # the four signals and the strategy choice
+└── strategy_executor.py      # the three strategies (async)
+
+empirica/cli/parsers/edit_verification_parsers.py          # edit-with-confidence arguments
+empirica/cli/command_handlers/edit_verification_command.py # the command
 
 tests/components/edit_verification/
-├── test_confidence_assessor.py    # 19 tests for assessment
-└── test_strategy_executor.py      # 17 tests for execution
+├── test_confidence_assessor.py
+└── test_strategy_executor.py
 ```
 
-## Roadmap
-
-### Phase 1: MVP ✅ (Complete)
-- [x] EditConfidenceAssessor (4 signals)
-- [x] EditStrategyExecutor (3 strategies)
-- [x] MCP integration ready
-- [x] Unit tests (97% passing)
-
-### Phase 2: Validation (Next)
-- [ ] Real-world testing (100+ edits)
-- [ ] Calibration analysis
-- [ ] Threshold tuning
-
-### Phase 3: Enhancement
-- [ ] Multi-file edit coordination
-- [ ] AST-based editing (whitespace-agnostic)
-- [ ] Diff-based verification
-- [ ] Continuous learning
-
-## Contributing
-
-See integration code in `mcp_integration.py` for adding to your MCP server.
-
-Tests are in `tests/components/edit_verification/`.
-
-## License
-
-Part of Empirica framework (MIT license)
-
-## Authors
-
-- Claude Code (Implementation)
-- Empirica Team (Architecture & Design)
-
-**Date:** 2025-12-07  
-**Status:** Production-ready core, validation pending  
-**Version:** 0.1.0 (MVP)
+```bash
+pytest tests/components/edit_verification/ -q
+```

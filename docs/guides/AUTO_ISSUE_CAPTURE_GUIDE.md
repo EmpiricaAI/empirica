@@ -1,425 +1,170 @@
-# Auto Issue Capture System - User Guide
+# Auto Issue Capture
 
-## Overview
+Empirica records errors it runs into as **issues**, in the session database, so they can be
+triaged, handed to another AI, and resolved later instead of being lost in scrollback. Most
+issues arrive without anyone asking: when an `empirica` command fails, the failure becomes a
+row. The `issue-*` verbs list, hand off and resolve them.
 
-The Auto Issue Capture System enables AIs to capture bugs, errors, warnings, and other issues **automatically during work** without interrupting flow state. Issues can be handed off to other AIs with full context.
-
-### Key Benefits
-
-1. **Maintain Flow State** - Continue working while issues are captured in background
-2. **Seamless Handoff** - Pass issues to other AIs with complete context
-3. **Pattern Discovery** - Identify common issues across sessions
-4. **Audit Trail** - Track what issues occurred, when, and how they were resolved
+Code: `empirica/core/issue_capture.py` (the service), `empirica/cli/command_handlers/issue_capture_commands.py`
+(the verbs).
 
 ---
 
-## Quick Start
+## Where issues come from
 
-### 1. Capturing Issues in Code
+| Source | When | Severity |
+|---|---|---|
+| A failing `empirica` command | The CLI error handler captures the failure, against the command's session or else the most recent open session. | `high`; `low` when the command only rejected bad input (an unknown id, an invalid argument) |
+| A logged `ERROR` or `CRITICAL` | Only in a process where the capture hooks are installed (below). | `high` / `blocker` |
+| A logged `WARNING` that looks like an error | Same hooks; only warnings whose text contains an error word ("failed", "not found", "timeout", ...) are kept. | `medium` |
+| An uncaught exception | Same hooks; they wrap `sys.excepthook`. | `blocker` |
+| An explicit call from code | `capture_error`, `capture_warning`, `capture_todo`, ... (below). | as given |
 
-```python
-from empirica.core.issue_capture import get_auto_capture
+The logging and exception hooks are installed by `session-create` and `project-bootstrap`, and
+each `empirica` command is its own short process, so in the CLI they cover only what those two
+commands log while they run. Errors in any other command reach the table through the CLI error
+handler, the first row. A long-running process that wants the hooks installs them itself
+(`install_auto_capture_hooks`, below).
 
-# Initialize once per session
-auto_capture = get_auto_capture()
+Each issue stores the message, its category and severity, the code location (`file:line`), a
+stack trace, and a JSON `context`. When no context is passed, the caller's local variables are
+captured (strings, numbers, lists and dicts, truncated to a few hundred characters; names
+starting with `_` are skipped), so **an issue can contain values from the code that raised
+it**. Read one before exporting it to anyone.
 
-# Capture an error without raising
-issue_id = auto_capture.capture_error(
-    message="Database query timeout",
-    severity=IssueSeverity.HIGH,
-    category=IssueCategory.ERROR
-)
+## Where they surface
 
-# Capture a warning
-auto_capture.capture_warning(
-    message="Slow API response (2.3s)",
-    category=IssueCategory.PERFORMANCE
-)
-
-# Capture incomplete work
-auto_capture.capture_todo(
-    description="Optimize query performance",
-    priority="high"
-)
-```
-
-### 2. List Captured Issues
-
-```bash
-# List all new issues
-empirica issue-list \
-  --session-id <SESSION_ID> \
-  --status new
-
-# List high-severity issues
-empirica issue-list \
-  --session-id <SESSION_ID> \
-  --severity high
-
-# Show in human-readable format
-empirica issue-list \
-  --session-id <SESSION_ID> \
-  --output human
-```
-
-### 3. Show Issue Details
-
-```bash
-empirica issue-show \
-  --session-id <SESSION_ID> \
-  --issue-id <ISSUE_ID>
-```
-
-### 4. Hand Off to Another AI
-
-```bash
-# Mark issue for another AI to work on
-empirica issue-handoff \
-  --session-id <SESSION_ID> \
-  --issue-id <ISSUE_ID> \
-  --assigned-to other-ai-name
-
-# Export all handoff issues
-empirica issue-export \
-  --session-id <SESSION_ID> \
-  --assigned-to other-ai-name > /tmp/issues_for_other_ai.json
-```
-
-### 5. Resolve Issues
-
-```bash
-empirica issue-resolve \
-  --session-id <SESSION_ID> \
-  --issue-id <ISSUE_ID> \
-  --resolution "Fixed by applying patch X"
-```
+- `empirica project-bootstrap` includes up to 10 open issues for the project (anything not
+  `resolved` or `wontfix`).
+- `scripts/release.py --prepare` stops while any issue is `new` with severity `high` (it runs
+  `empirica issue-list --status new --severity high`). Fix or resolve them, then continue with
+  `--publish`.
 
 ---
 
-## Integration Patterns
+## The verbs
 
-### Pattern 1: Try-Except without Raising
+All of them print JSON by default; pass `--output human` for a readable form.
 
-When you want to log an error but continue working:
+### issue-list
+
+```bash
+empirica issue-list                                  # every issue in this project's database
+empirica issue-list --project-id <project>           # one project, all its sessions
+empirica issue-list --session-id <SESSION_ID>        # one session
+empirica issue-list --status new --severity high     # what the release gate checks
+```
+
+Filters: `--status {new,investigating,handoff,resolved,wontfix}`,
+`--category {bug,error,warning,deprecation,todo,performance,compatibility,design,other}`,
+`--severity {blocker,high,medium,low}`, `--limit N` (default 100).
+
+### issue-show
+
+```bash
+empirica issue-show --session-id <SESSION_ID> --issue-id <ISSUE_ID>
+```
+
+### issue-handoff and issue-export
+
+```bash
+# Mark an issue for another AI (sets status to handoff)
+empirica issue-handoff --session-id <SESSION_ID> --issue-id <ISSUE_ID> --assigned-to <AI_ID>
+
+# That session's issues handed to that AI, as one JSON document
+empirica issue-export --session-id <SESSION_ID> --assigned-to <AI_ID> > handoff.json
+```
+
+The export is a file you pass on yourself; nothing sends it. The receiving AI can also find
+the issues with `issue-list --status handoff` if it shares the database.
+
+### issue-resolve
+
+```bash
+empirica issue-resolve --session-id <SESSION_ID> --issue-id <ISSUE_ID> --resolution "What fixed it"
+```
+
+`--issue-id` accepts the short id that `issue-list` and the release gate print, not only the
+full UUID. A resolve that matches no issue reports failure rather than success.
+
+### issue-stats
+
+```bash
+empirica issue-stats --session-id <SESSION_ID>
+```
+
+Counts of the session's issues by status.
+
+`issue-show`, `issue-handoff`, `issue-export`, `issue-resolve` and `issue-stats` all require
+`--session-id`. `issue-show`, `issue-export` and `issue-stats` only see issues captured in that
+session; handoff and resolve update the issue by id whichever session captured it.
+
+---
+
+## Capturing from code
+
+The service is a process-wide singleton. `get_auto_capture()` returns it only after
+`initialize_auto_capture(session_id)` has run in the same process (the CLI does this inside
+`session-create` and `project-bootstrap`); otherwise it returns `None`.
 
 ```python
-from empirica.core.issue_capture import get_auto_capture, IssueSeverity, IssueCategory
+from empirica.core.issue_capture import (
+    IssueCategory,
+    IssueSeverity,
+    get_auto_capture,
+    initialize_auto_capture,
+)
 
-auto_capture = get_auto_capture()
+capture = get_auto_capture() or initialize_auto_capture(session_id)
 
 try:
     result = risky_operation()
 except Exception as e:
-    # Capture but don't raise
-    auto_capture.capture_error(
-        message=f"Risky operation failed: {str(e)}",
+    capture.capture_error(
+        message=f"risky_operation failed: {e}",
         severity=IssueSeverity.MEDIUM,
         category=IssueCategory.ERROR,
-        exc_info=e
+        exc_info=e,
     )
-    # Continue with fallback
-    result = fallback_operation()
+    result = fallback()
+
+capture.capture_warning("Slow response (2.3s)", category=IssueCategory.PERFORMANCE)
+capture.capture_todo("Add an index on created_at", priority="high")
+capture.capture_assertion_failure("cache_warm", "continuing with a cold cache")
+capture.capture_performance_issue("load_index", actual_ms=1840.0, expected_ms=500.0)
 ```
 
-### Pattern 2: Assertion Monitoring
+Every `capture_*` call returns the new issue's id. `capture_warning` always records severity
+`low`; `capture_todo` maps `priority` (`high`/`medium`/`low`) to severity and uses category
+`todo`; `capture_assertion_failure` uses category `bug`; `capture_performance_issue` uses
+category `performance`.
 
-Instead of failing fast, capture assertions and continue:
-
-```python
-auto_capture = get_auto_capture()
-
-# Your assertion
-if not precondition_met:
-    auto_capture.capture_assertion_failure(
-        condition="precondition_met",
-        message="Unexpected state detected but continuing",
-        severity=IssueSeverity.MEDIUM
-    )
-```
-
-### Pattern 3: Performance Monitoring
-
-Capture performance issues automatically:
-
-```python
-import time
-
-auto_capture = get_auto_capture()
-
-start = time.time()
-result = slow_operation()
-elapsed = (time.time() - start) * 1000  # Convert to ms
-
-if elapsed > 1000:  # If > 1 second
-    auto_capture.capture_performance_issue(
-        operation="slow_operation",
-        actual_ms=elapsed,
-        expected_ms=500
-    )
-```
-
-### Pattern 4: TODO Tracking
-
-Mark incomplete work for later without creating context switches:
-
-```python
-auto_capture = get_auto_capture()
-
-# You notice something that needs work
-auto_capture.capture_todo(
-    description="Optimize database schema - add indexes on user_id, created_at",
-    priority="high"
-)
-
-# Continue current work
-```
+To get the automatic capture described above in your own process, pass the service to
+`install_auto_capture_hooks(capture)`: it adds the logging handler to the root logger and wraps
+`sys.excepthook`.
 
 ---
 
-## Issue Categories
+## Vocabulary
 
-| Category | Use Case |
-|----------|----------|
-| **BUG** | Code defect or logic error |
-| **ERROR** | Runtime exception or failure |
-| **WARNING** | Potential problem detected |
-| **DEPRECATION** | Deprecated API or pattern used |
-| **TODO** | Incomplete work to do later |
-| **PERFORMANCE** | Performance degradation detected |
-| **COMPATIBILITY** | Platform or version incompatibility |
-| **DESIGN** | Architectural or design issue |
-| **OTHER** | Doesn't fit other categories |
+**Severity:** `blocker` (prevents work), `high`, `medium`, `low`.
 
----
+**Category:** `bug`, `error`, `warning`, `deprecation`, `todo`, `performance`,
+`compatibility`, `design`, `other`.
 
-## Issue Severity Levels
+**Status:** `new` (captured), `investigating`, `handoff` (assigned to another AI),
+`resolved`, `wontfix`. The verbs set `handoff` and `resolved`; nothing in the CLI sets
+`investigating` or `wontfix`.
 
-| Severity | Meaning |
-|----------|---------|
-| **BLOCKER** | Prevents work from continuing |
-| **HIGH** | Significantly impacts work |
-| **MEDIUM** | Notable but workaround exists |
-| **LOW** | Minor or cosmetic |
+## Storage
 
----
-
-## Issue Lifecycle
-
-```
-NEW → INVESTIGATING → (RESOLVED or HANDOFF)
-                   ↓
-              WONTFIX (if intentional)
-```
-
-### Statuses
-
-- **NEW**: Just captured, needs triage
-- **INVESTIGATING**: AI is working on it
-- **HANDOFF**: Ready for another AI
-- **RESOLVED**: Fixed and verified
-- **WONTFIX**: Intentional, won't fix (documented reason)
-
----
-
-## Multi-AI Workflow Example
-
-### AI-1 Session: Implementing Feature X
+Issues live in the `auto_captured_issues` table of the project's session database
+(`.empirica/sessions/sessions.db`, or the database `EMPIRICA_SESSION_DB` names). Columns:
+`id`, `session_id`, `severity`, `category`, `code_location`, `message`, `stack_trace`,
+`context`, `status`, `assigned_to_ai`, `root_cause_id`, `resolution`, `created_at`,
+`updated_at`. No verb sets `root_cause_id`.
 
 ```bash
-# AI-1 starts session
-SESSION_ID=$(empirica session-create --ai-id ai-worker-1 | jq -r '.session_id')
-
-# AI-1 encounters performance issue during development
-auto_capture.capture_performance_issue(...)
-
-# After 2 hours, AI-1 reaches memory limit
-# Mark performance issue for AI-2 to optimize
-empirica issue-handoff \
-  --session-id $SESSION_ID \
-  --issue-id <PERF_ISSUE_ID> \
-  --assigned-to ai-optimizer
-
-# Export all handoff issues
-empirica issue-export \
-  --session-id $SESSION_ID \
-  --assigned-to ai-optimizer > /tmp/handoff.json
-```
-
-### AI-2 Session: Optimization Work
-
-```bash
-# AI-2 starts session
-SESSION_ID_2=$(empirica session-create --ai-id ai-optimizer | jq -r '.session_id')
-
-# AI-2 imports issues from AI-1
-# Issues are transferred via git notes and project-bootstrap (no explicit import needed)
-
-# AI-2 works on each issue
-empirica issue-list --session-id $SESSION_ID_2 --status handoff
-
-# For each issue:
-# 1. Show details
-empirica issue-show --session-id $SESSION_ID_2 --issue-id <ISSUE_ID>
-
-# 2. Work on it
-# ... implementation ...
-
-# 3. Mark as resolved
-empirica issue-resolve \
-  --session-id $SESSION_ID_2 \
-  --issue-id <ISSUE_ID> \
-  --resolution "Optimized query index, 10x speedup"
-```
-
----
-
-## Database Schema
-
-Issues are stored in the `auto_captured_issues` table:
-
-```sql
-CREATE TABLE auto_captured_issues (
-    id TEXT PRIMARY KEY,                    -- UUID
-    session_id TEXT NOT NULL,               -- Session this was captured in
-    severity TEXT NOT NULL,                 -- blocker, high, medium, low
-    category TEXT NOT NULL,                 -- bug, error, warning, etc
-    code_location TEXT,                     -- file:line where issue occurred
-    message TEXT NOT NULL,                  -- Human-readable description
-    stack_trace TEXT,                       -- Full stack trace if applicable
-    context TEXT,                           -- JSON with local variables, state
-    status TEXT DEFAULT 'new',              -- new, investigating, handoff, resolved, wontfix
-    assigned_to_ai TEXT,                    -- AI ID if handed off
-    root_cause_id TEXT,                     -- ID of related root cause issue
-    resolution TEXT,                        -- How it was resolved
-    created_at TIMESTAMP,                   -- When captured
-    updated_at TIMESTAMP                    -- Last modified
-);
-```
-
----
-
-## Command Reference
-
-### issue-list
-List captured issues with filtering
-
-```bash
-empirica issue-list \
-  --session-id <SESSION_ID> \
-  [--status new|investigating|handoff|resolved|wontfix] \
-  [--category bug|error|warning|deprecation|todo|performance|compatibility|design|other] \
-  [--severity blocker|high|medium|low] \
-  [--limit <N>] \
-  [--output json|human]
-```
-
-### issue-show
-Show detailed information about an issue
-
-```bash
-empirica issue-show \
-  --session-id <SESSION_ID> \
-  --issue-id <ISSUE_ID> \
-  [--output json|human]
-```
-
-### issue-handoff
-Mark issue for another AI to work on
-
-```bash
-empirica issue-handoff \
-  --session-id <SESSION_ID> \
-  --issue-id <ISSUE_ID> \
-  --assigned-to <AI_ID> \
-  [--output json|human]
-```
-
-### issue-resolve
-Mark issue as resolved
-
-```bash
-empirica issue-resolve \
-  --session-id <SESSION_ID> \
-  --issue-id <ISSUE_ID> \
-  --resolution "How was it fixed?" \
-  [--output json|human]
-```
-
-### issue-export
-Export issues for handoff to another AI
-
-```bash
-empirica issue-export \
-  --session-id <SESSION_ID> \
-  --assigned-to <AI_ID> \
-  [--output json|human]
-```
-
-### issue-stats
-Show statistics about captured issues
-
-```bash
-empirica issue-stats \
-  --session-id <SESSION_ID> \
-  [--output json|human]
-```
-
----
-
-## Best Practices
-
-1. **Capture Early, Fix Later**
-   - Don't let errors prevent you from continuing work
-   - Capture them, mark for handoff if needed
-
-2. **Use Appropriate Severity**
-   - BLOCKER only for truly blocking issues
-   - MEDIUM for issues with workarounds
-   - LOW for cosmetic or future improvements
-
-3. **Add Context**
-   - Provide sufficient detail for another AI to pick up
-   - Include what you tried and what didn't work
-
-4. **Handoff at Natural Boundaries**
-   - Hand off when you hit a logical stopping point
-   - Not in the middle of complex operations
-
-5. **Link Related Issues**
-   - Use root_cause_id to link related issues
-   - Helps identify patterns and systemic problems
-
----
-
-## Troubleshooting
-
-### Issues not appearing
-
-```bash
-# Verify session ID is correct
-empirica issue-stats --session-id <SESSION_ID>
-
-# Check database directly
 sqlite3 .empirica/sessions/sessions.db \
-  "SELECT COUNT(*) FROM auto_captured_issues WHERE session_id = '<SESSION_ID>'"
+  "SELECT severity, status, COUNT(*) FROM auto_captured_issues GROUP BY 1, 2"
 ```
-
-### Export contains sensitive data
-
-Issues capture local variables which may contain sensitive data. Review exports before sharing:
-
-```bash
-# Check what context was captured
-empirica issue-show --session-id <SESSION_ID> --issue-id <ISSUE_ID>
-```
-
----
-
-## Future Enhancements
-
-- [ ] Automatic duplicate detection
-- [ ] Root cause analysis across issues
-- [ ] Integration with project goals
-- [ ] Automatic AI assignment based on capability
-- [ ] Dashboard visualization
-- [ ] Issue trend reporting

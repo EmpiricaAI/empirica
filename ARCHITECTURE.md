@@ -39,7 +39,7 @@ Two properties make this more than journalling:
    *claimed* and *observed* is the calibration signal. High numbers are not the
    goal; **accurate** numbers are.
 
-`docs/architecture/ASSESSMENT_AND_SIGNALING.md` and
+`docs/architecture/PHASE_AWARE_CALIBRATION.md` and
 `docs/architecture/DISCIPLINE_IS_SPEED.md` carry the reasoning.
 
 ---

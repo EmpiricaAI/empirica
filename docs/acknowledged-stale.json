@@ -17,42 +17,6 @@
     "Enforced by tests/test_docs_temporal_drift.py."
   ],
   "acknowledged": {
-    ".beads/README.md": {
-      "status": "pending_review",
-      "reason": "Beads issue-tracker integration; the .beads/ directory and the --use-beads flag both still exist, so the subject is live. Content unread this pass.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
-    },
-    ".empirica-project/README.md": {
-      "status": "pending_review",
-      "reason": "Describes .empirica-project/, which exists and carries PROJECT_CONFIG.yaml that the release version-sweep still writes to. Subject live, content unread.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
-    },
-    "docs/architecture/ASSESSMENT_AND_SIGNALING.md": {
-      "status": "pending_review",
-      "reason": "empirica/core/architecture_assessment/ still exists and architecture_commands.py still dispatches to it, so the subject is live. Content unread.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
-    },
-    "docs/guides/AUTO_ISSUE_CAPTURE_GUIDE.md": {
-      "status": "pending_review",
-      "reason": "Issue-capture is live (issue-list/show/resolve verbs ship, and the fail-closed suite touched the issue store this cycle). Subject present, content unread.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
-    },
-    "docs/reference/MEMORY_MANAGEMENT_COMMANDS.md": {
-      "status": "pending_review",
-      "reason": "Stamped 'Version: 1.6.6' (current is 1.13.45), but the subject is verifiably live: all 8 commands it documents — memory-prime, memory-report, memory-scope, memory-value, pattern-check, qdrant-cleanup, qdrant-status, session-rollup — answer --help today. Existence checked, content unread: flags and output shapes are not verified.",
-      "decided_by": "empirica (2026-09-13, crossed 180d)",
-      "review_by": "2026-12-01"
-    },
-    "docs/reference/PERSONA_PROFILE.md": {
-      "status": "pending_review",
-      "reason": "empirica/core/persona/persona_profile.py exists and PersonaRegistry is the only export of the qdrant package init, so the subject is load-bearing and live. Content unread.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
-    },
     "docs/reference/api/architecture_assessment.md": {
       "status": "pending_review",
       "reason": "Audited 2026-10-30: about 50 claims checked, about 49 hold (13 vector fields, CouplingMetrics and StabilityMetrics fields, method names, to_vectors mappings). Gap, not an error: ComponentAssessor (empirica/core/architecture_assessment/assessor.py:23), the orchestrator that combines the analyzers, and ComponentAssessment's analyzed_at, analyzer_version and improvement_priority (schema.py:168-174) are undocumented. A reader is not misled, only under-informed.",
@@ -64,18 +28,6 @@
       "reason": "Audited 2026-10-30: about 35 claims checked, about 34 hold; the format_vectors_compact example output was confirmed by running it. One WRONG sentence: it says inverted=True means lower is better for uncertainty, density, change and impact, but only uncertainty is inverted (signaling.py:73-87). Undocumented: get_vector_health, get_vector_emoji, get_health_emoji, format_vector_state, HEALTH_EMOJIS, VectorConfig, and three format_vectors_compact parameters (keys, show_values, use_percentage).",
       "decided_by": "empirica (2026-10-30, pre-publish sweep T7; claims audited by a read-only reviewer against HEAD, not independently re-verified by me)",
       "review_by": "2027-01-31"
-    },
-    "empirica/components/edit_verification/README.md": {
-      "status": "pending_review",
-      "reason": "The component directory exists and still contains confidence_assessor.py, so it is not dead code. Content unread this pass.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
-    },
-    "tests/integration/README_STORAGE_FLOW_TESTS.md": {
-      "status": "pending_review",
-      "reason": "Describes the integration storage-flow suite, which still exists under tests/integration/. Subject live, content unread.",
-      "decided_by": "empirica (2026-09-06 pre-1.13.39 sweep)",
-      "review_by": "2026-12-01"
     },
     "empirica/plugins/claude-code-integration/agents/architecture.md": {
       "status": "verified_current",
@@ -103,40 +55,19 @@
       "decided_by": "empirica (2026-09-23, Opus 5)"
     },
     "examples/codebase-onboarder/agent.md": {
-      "status": "pending_review",
-      "reason": "Example agent definition. It is linked from examples/README.md, and every empirica verb it calls (finding-log, unknown-log, assumption-log, deadend-log, decision-log, project-search, setup-claude-code) still exists with the leading flag it passes. The prose was not read this pass.",
-      "decided_by": "empirica (2026-09-24, CI drift trip after the 1.14.0 cut)",
-      "review_by": "2026-12-01"
-    },
-    "examples/codebase-onboarder/sample-output.md": {
-      "status": "pending_review",
-      "reason": "Example agent definition. It is linked from examples/README.md, and every empirica verb it calls (finding-log, unknown-log, assumption-log, deadend-log, decision-log, project-search, setup-claude-code) still exists with the leading flag it passes. The prose was not read this pass.",
-      "decided_by": "empirica (2026-09-24, CI drift trip after the 1.14.0 cut)",
-      "review_by": "2026-12-01"
-    },
-    "examples/competitor-monitor/agent.md": {
-      "status": "pending_review",
-      "reason": "Example agent definition. It is linked from examples/README.md, and every empirica verb it calls (finding-log, unknown-log, assumption-log, deadend-log, decision-log, project-search, setup-claude-code) still exists with the leading flag it passes. The prose was not read this pass.",
-      "decided_by": "empirica (2026-09-24, CI drift trip after the 1.14.0 cut)",
-      "review_by": "2026-12-01"
+      "status": "verified_current",
+      "reason": "READ in full 2026-12-02. Every command it prescribes takes the flags shown at HEAD (--help run for each): finding-log --finding/--impact, unknown-log --unknown, assumption-log --assumption/--confidence/--domain, deadend-log --approach/--why-failed. Its frontmatter (name, description with example, model, color, tools, maxTurns) matches the plugin's own agents in empirica/plugins/claude-code-integration/agents/. It is the file examples/README.md's Quick Start copies.",
+      "decided_by": "empirica (2026-12-02, review_by 2026-12-01 passed: read in full against HEAD 2cba24062)"
     },
     "examples/missed-opportunities/agent.md": {
-      "status": "pending_review",
-      "reason": "Example agent definition. It is linked from examples/README.md, and every empirica verb it calls (finding-log, unknown-log, assumption-log, deadend-log, decision-log, project-search, setup-claude-code) still exists with the leading flag it passes. The prose was not read this pass.",
-      "decided_by": "empirica (2026-09-24, CI drift trip after the 1.14.0 cut)",
-      "review_by": "2026-12-01"
-    },
-    "examples/token-budget/agent.md": {
-      "status": "pending_review",
-      "reason": "Example agent definition. It is linked from examples/README.md, and every empirica verb it calls (finding-log, unknown-log, assumption-log, deadend-log, decision-log, project-search, setup-claude-code) still exists with the leading flag it passes. The prose was not read this pass.",
-      "decided_by": "empirica (2026-09-24, CI drift trip after the 1.14.0 cut)",
-      "review_by": "2026-12-01"
+      "status": "verified_current",
+      "reason": "READ in full 2026-12-02. Every prescribed command takes the flags shown at HEAD (--help run for each): finding-log --finding/--impact, unknown-log --unknown, assumption-log --assumption/--confidence/--domain, deadend-log --approach/--why-failed, decision-log --choice/--rationale/--reversibility exploratory (a valid choice). The rest is a generic data-analysis protocol with no claims about Empirica internals. Known omission, not an error: the hypotheses it logs as assumptions are never closed (resolve-artifacts exists).",
+      "decided_by": "empirica (2026-12-02, review_by 2026-12-01 passed: read in full against HEAD 2cba24062)"
     },
     "SECURITY.md": {
-      "status": "pending_review",
-      "reason": "READ this pass (2026-10-04). The reporting process and the supported-versions sentence (latest minor on develop and main) match how the project is released. The contact addresses (security@ and brand@empirica-ai.com) and the facts about the impersonating Solana token are the maintainers' to confirm and I cannot verify them from the repo, so this is pending_review, not verified_current.",
-      "decided_by": "empirica (2026-10-04, date rollover: crossed 180 days)",
-      "review_by": "2026-12-01"
+      "status": "verified_current",
+      "reason": "READ in full 2026-12-02. Reporting process (private email, no public issues) and supported versions (latest minor on develop and main; both branches exist and releases go from develop to main) match the project. The empirica-ai.com addresses were set deliberately by the maintainer in 10824c05e ('We are empirica-ai.com and getempirica.com', replacing empirica.ai). The $EMPIRICA Solana impersonation notice and the Empirica AI GmbH name are repeated in README.md's notice. Nothing factually wrong found, so the file was left untouched.",
+      "decided_by": "empirica (2026-12-02, review_by 2026-12-01 passed: read in full against HEAD 2cba24062)"
     },
     "docs/architecture/UNIVERSAL_GOVERNANCE_PATTERN.md": {
       "status": "pending_review",

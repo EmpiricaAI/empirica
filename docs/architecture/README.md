@@ -61,7 +61,6 @@ Read these when you're actually working in the area. Grouped by concern.
 | [`SUBAGENT_EPISTEMIC_ASSESSMENT.md`](SUBAGENT_EPISTEMIC_ASSESSMENT.md) | Subagent governance — bounded autonomy, delegated tool counting, parent transaction inheritance. |
 | [`PHASE_AWARE_CALIBRATION.md`](PHASE_AWARE_CALIBRATION.md) | Phase-aware evidence collection — work_type-weighted vector categories. |
 | [`COMPLETION_TRACKING.md`](COMPLETION_TRACKING.md) | How "done" is decided per phase (noetic vs praxic). |
-| [`ASSESSMENT_AND_SIGNALING.md`](ASSESSMENT_AND_SIGNALING.md) | Sentinel signal generation — how vector deltas turn into behavioral guidance. |
 | [`UNIVERSAL_GOVERNANCE_PATTERN.md`](UNIVERSAL_GOVERNANCE_PATTERN.md) | The reusable governance template — same gate logic at every meta-layer. |
 | [`DISCIPLINE_IS_SPEED.md`](DISCIPLINE_IS_SPEED.md) | The philosophy: why epistemic workflow makes AI work faster, not slower. |
 
