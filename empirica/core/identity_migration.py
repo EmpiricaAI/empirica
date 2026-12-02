@@ -250,6 +250,42 @@ def rekey_own_work(project_root: str | Path, old_id: str, new_id: str) -> dict[s
     return out
 
 
+def adopt_unbound_own_rows(project_root: str | Path, new_id: str) -> dict[str, dict[str, int]]:
+    """Give this clone's own rows that carry no project (written while it had no copy of a shared practice: mistakes,
+    goals) its copy's id, by the same provenance as rekey_own_work: only rows whose session is one of this store's own,
+    non-rebuild sessions (goal 566041be)."""
+    empirica_dir = Path(project_root) / ".empirica"
+    out: dict[str, dict[str, int]] = {}
+    if not empirica_dir.exists():
+        return out
+    for db_file in sorted(empirica_dir.rglob("*.db")):
+        conn = sqlite3.connect(str(db_file), timeout=30)
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if "sessions" not in tables:
+                continue
+            session_cols = {r[1] for r in conn.execute('PRAGMA table_info("sessions")')}
+            stub = f" WHERE ai_id IS NOT '{REBUILT_SESSION_AI_ID}'" if "ai_id" in session_cols else ""
+            touched: dict[str, int] = {}
+            for table in _tables_with_project_id(conn):
+                cols = {r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')}
+                if table == "sessions" or "session_id" not in cols:
+                    continue
+                n = conn.execute(
+                    f"UPDATE \"{table}\" SET project_id = ? WHERE (project_id IS NULL OR project_id = '') "
+                    f"AND session_id IN (SELECT session_id FROM sessions{stub})",
+                    (new_id,),
+                ).rowcount
+                if n:
+                    touched[table] = n
+            conn.commit()
+            if touched:
+                out[str(db_file.relative_to(empirica_dir))] = touched
+        finally:
+            conn.close()
+    return out
+
+
 def adopt_unbound_own_sessions(project_root: str | Path, new_id: str) -> int:
     """Bind this clone's own sessions that carry no project (created while it had no copy of a shared practice, goal
     c4714d29) to its copy. Rebuild stubs are never adopted. Returns the number of sessions bound."""

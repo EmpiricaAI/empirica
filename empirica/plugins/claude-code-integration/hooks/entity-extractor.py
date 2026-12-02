@@ -144,11 +144,10 @@ def _extract_and_store(file_path: str, session_id: str) -> dict:
         # Get project_id from session
         project_id = None
         if empirica_session_id:
-            cursor = db.conn.cursor()
-            cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (empirica_session_id,))
-            row = cursor.fetchone()
-            if row:
-                project_id = row[0] if isinstance(row, tuple) else row["project_id"]
+            from empirica.utils.yaml_cache import correct_session_row
+
+            # A shared practice's stale binding is corrected first (goal 566041be).
+            project_id = correct_session_row(db.conn, empirica_session_id)
 
         # Make file_path relative to project root for cleaner storage
         try:

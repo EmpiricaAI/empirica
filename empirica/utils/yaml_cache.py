@@ -165,6 +165,10 @@ def with_person_overlay(data: dict[str, Any], empirica_dir: Path) -> dict[str, A
     # it claimed (kept in its untracked local file, so a lost or unmerged entry cannot lose it), never the top-level id
     # or another member's. Without an owners map and without a record, the top-level id as before.
     own = owners.get(mine.get("tenant_slug")) if isinstance(owners, dict) and mine.get("tenant_slug") else None
+    if isinstance(owners, dict) and isinstance(own, str) and own:
+        holders = [k for k, v in owners.items() if v == own]
+        if len(holders) > 1:
+            own = None  # two members' entries name one copy (a bad merge): whose it is cannot be told (goal 566041be)
     recorded = local.get(OWN_COPY_KEY) if isinstance(local, dict) else None
     others = (
         {v for k, v in owners.items() if k != mine.get("tenant_slug") and isinstance(v, str)}
@@ -390,7 +394,9 @@ def shared_seat_unrecorded(project_path: str | Path | None) -> bool:
         return False
     tenant = with_person_overlay(tracked, emp).get("tenant_slug")
     owners = tracked.get(OWNERS_KEY)
-    return not (tenant and isinstance(owners, dict) and isinstance(owners.get(tenant), str) and owners[tenant])
+    if not (tenant and isinstance(owners, dict) and isinstance(owners.get(tenant), str) and owners[tenant]):
+        return True
+    return list(owners.values()).count(owners[tenant]) > 1  # an entry another member's also names is no record
 
 
 def set_owner_entry_text(text: str, tenant: str, new_id: str) -> str | None:

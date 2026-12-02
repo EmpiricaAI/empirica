@@ -2592,7 +2592,7 @@ def _settle_own_work(project_path: Path) -> dict:
     if len(holders) > 1:
         return {}  # two members' entries name one copy: whose it is cannot be told here, so nothing moves
     from empirica.cli.command_handlers.artifact_log_commands import UNRESOLVED_PROJECT_ID
-    from empirica.core.identity_migration import adopt_unbound_own_sessions
+    from empirica.core.identity_migration import adopt_unbound_own_rows, adopt_unbound_own_sessions
 
     report = rekey_own_work(project_path, top, seat)
     # Work done while this clone had no copy: its sessions were bound to nothing and its artifacts filed as
@@ -2600,6 +2600,8 @@ def _settle_own_work(project_path: Path) -> dict:
     bound = adopt_unbound_own_sessions(project_path, seat)
     for store, moved in rekey_own_work(project_path, UNRESOLVED_PROJECT_ID, seat).items():
         report.setdefault(store, {}).update({f"{t} (unresolved)": n for t, n in moved.items()})
+    for store, moved in adopt_unbound_own_rows(project_path, seat).items():
+        report.setdefault(store, {}).update({f"{t} (no project)": n for t, n in moved.items()})
     if bound:
         report["sessions bound"] = {"sessions": bound}
     return report

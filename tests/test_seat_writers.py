@@ -958,3 +958,42 @@ def test_unclaimed_reflexes_go_to_the_bucket_the_claim_adopts(tmp_path):
     unmarked = _clone(tmp_path / "p", {"name": "p", "project_id": DAVID})
     db = _session_store(unmarked, "s1", DAVID)
     assert _unclaimed_bucket(db.conn) is None
+
+
+# --- twelfth review lows (goal 566041be) ----------------------------------------------------------------------------
+
+
+def test_settling_adopts_own_rows_stamped_with_no_project(tmp_path):
+    root = _claimed(tmp_path)
+    sessions = root / ".empirica" / "sessions"
+    sessions.mkdir(parents=True)
+    conn = sqlite3.connect(sessions / "sessions.db")
+    conn.execute("CREATE TABLE sessions (session_id TEXT, ai_id TEXT, project_id TEXT)")
+    conn.execute("CREATE TABLE mistakes_made (id TEXT, project_id TEXT, session_id TEXT)")
+    conn.execute("INSERT INTO sessions VALUES ('w', 'empirica-consult', NULL)")
+    conn.execute("INSERT INTO sessions VALUES ('stub', 'rebuilt', NULL)")
+    conn.execute("INSERT INTO mistakes_made VALUES ('m-own', NULL, 'w')")
+    conn.execute("INSERT INTO mistakes_made VALUES ('m-synced', NULL, 'stub')")
+    conn.commit()
+    conn.close()
+    pc._settle_own_work(root)
+    assert dict(_rows(root, "SELECT id, project_id FROM mistakes_made")) == {"m-own": FRANCISCO, "m-synced": None}
+
+
+def test_a_copy_two_owners_entries_name_is_no_seat(tmp_path):
+    root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "francisco": DAVID}})
+    assert yaml_cache.seat_project_id(root) is None
+    assert yaml_cache.shared_seat_unrecorded(root)
+    recorded = _clone(tmp_path / "r", SHARED | {"owners": {"david": DAVID, "francisco": DAVID}})
+    (recorded / ".empirica" / "project.local.yaml").write_text(
+        yaml.safe_dump({"tenant_slug": "francisco", "own_copy_id": FRANCISCO})
+    )
+    yaml_cache.clear_cache()
+    assert yaml_cache.seat_project_id(recorded) == FRANCISCO  # its own verified record, not the shared entry
+
+
+def test_bind_store_sessions_never_binds_rebuild_stubs():
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "scripts" / "bind_store_sessions.py").read_text()
+    assert "NOT IN ('test-ai', 'rebuilt')" in src

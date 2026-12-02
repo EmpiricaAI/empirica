@@ -124,7 +124,8 @@ def main() -> int:
         return 1
 
     conn = sqlite3.connect(str(db_path))
-    where = "project_id IS NULL AND (ai_id IS NULL OR ai_id != 'test-ai')"
+    # Rebuild stubs ('rebuilt') stand for other members' sessions from notes: never bound to this clone (goal 566041be).
+    where = "project_id IS NULL AND (ai_id IS NULL OR ai_id NOT IN ('test-ai', 'rebuilt'))"
     rows = conn.execute(f"SELECT ai_id, count(*) FROM sessions WHERE {where} GROUP BY ai_id").fetchall()
     unbound = conn.execute(f"SELECT count(*) FROM sessions WHERE {where}").fetchone()[0]
     test_rows = conn.execute("SELECT count(*) FROM sessions WHERE project_id IS NULL AND ai_id = 'test-ai'").fetchone()[
