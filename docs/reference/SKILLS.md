@@ -93,8 +93,8 @@ do not call them.
 | Skill | Fires when |
 |---|---|
 | **`/loop-cron`** | Registering periodic background work — the template other cron loops build on |
-| **`/message-cleanup`** | Daily (default 03:17) — prunes expired git-notes mesh messages |
-| **`/services-audit-cron`** | Biweekly — schedules the services-auditor body |
+| **`/message-cleanup`** | Daily (default 03:17), prunes expired git-notes mesh messages. The opt-in loop runs `empirica message-cleanup` itself, so this skill is no longer needed; it is removed in 1.18.0 |
+| **`/services-audit-cron`** | Biweekly. Scheduling moved into `/services-auditor` ("Scheduling an unattended audit"); this skill is removed in 1.18.0 |
 
 > **Cron is opt-in and never installed by default.** A scheduled loop exists
 > only because someone registered it. Wake-on-event is preferred wherever the

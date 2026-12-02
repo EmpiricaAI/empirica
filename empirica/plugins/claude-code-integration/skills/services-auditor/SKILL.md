@@ -242,11 +242,19 @@ automatically. Today, the user runs it on demand.
 
 ---
 
-## Sister skill: `/services-audit-cron`
+## Scheduling an unattended audit (optional)
 
-For unattended scheduled scans (Phase 3), invoke `/services-audit-cron`
-to register the canonical biweekly cron loop. Body is one command
-(`empirica services-audit`) that does scan + diff + notify-on-novelty;
-loop registry + heartbeat handle the schedule. Complementary, not
-redundant: `services-auditor` is on-demand AI judgment; the cron loop
-is automated novelty detection.
+`empirica services-audit --output json` scans, compares the scan with the previous one, and notifies you when new
+services appear. Its `result` field (`found`, `empty` or `fail`) feeds a loop heartbeat directly. To run it on a
+schedule, use `/loop-cron` with these settings:
+
+| Setting | Value |
+|---|---|
+| Name | `services-audit` |
+| Cron | `0 6 1,15 * *`, 06:00 UTC on the 1st and 15th. Use `0 6 * * 1` for weekly or `0 6 1 * *` for monthly |
+| Body | `empirica services-audit --output json` |
+| Heartbeat | `--result` from the body's `.result`; summarise `.novelty.processes_added` and `.novelty.listeners_added` in `--message` |
+
+A scan takes a second or two, so the cadence only decides how often you hear about changes. Like every cron loop, this
+one is opt-in: nothing schedules it for you. Use the audit above for judgment on demand, and the loop for automatic
+detection of new services.

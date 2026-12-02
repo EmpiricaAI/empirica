@@ -103,6 +103,10 @@ def _build_reaction_table(loop_names: list[str]) -> str:
     rows = []
     for name in loop_names:
         entry = canonical_loop_by_name(name) or {}
+        if entry.get("body_kind") == "cli" and entry.get("body_command"):
+            # Run by its timer directly; nothing for a session to invoke (capability review 2026-12-02).
+            rows.append(f"| `{name}` | runs `empirica {entry['body_command']}` itself |")
+            continue
         body_skill = entry.get("body_skill") or name
         rows.append(f"| `{name}` | `/{body_skill}` |")
     if not rows:

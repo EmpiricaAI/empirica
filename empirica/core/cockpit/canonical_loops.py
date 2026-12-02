@@ -121,11 +121,9 @@ CANONICAL_LOOPS: list[dict[str, Any]] = [
             "Daily cleanup of expired git-notes mesh messages. Body: "
             "`empirica message-cleanup --output json` — removes messages "
             "past their expiry_at timestamp and prints a receipt. "
-            "Pure CLI verb (no MCP, no AI judgment needed); the loop "
-            "body skill just invokes it and reports the receipt count. "
-            "Body skill: /message-cleanup."
+            "Pure CLI verb (no MCP, no AI judgment needed): the timer runs "
+            "it directly, with no skill and no session."
         ),
-        "body_skill": "message-cleanup",
         "scheduler_kind": "systemd-user",
         # OPT-IN ONLY, like every cron loop. This entry used to auto-install on
         # the reasoning that housekeeping should happen even with no session

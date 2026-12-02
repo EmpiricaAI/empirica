@@ -46,6 +46,12 @@ logger = logging.getLogger(__name__)
 #: this constant prevents.
 UNRESOLVED_PROJECT_ID = "unresolved-project"
 
+#: Shown with a committal decision: a choice that is costly to reverse is the moment a design is worth stress-testing.
+ARCHITECTURE_REVIEW_HINT = (
+    "a committal choice: if it sets a system's design, /architecture-review stress-tests it for scale, failure, "
+    "security and cost before it hardens"
+)
+
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 _URL_RE = re.compile(r"https?://\S+", re.I)
@@ -2548,6 +2554,9 @@ def handle_decision_log_command(args):
             "suggested_links": suggested_links,
             "message": "Decision logged",
         }
+        if reversibility == "committal":
+            # Delivered at the moment, not left to be noticed (capability review, David 2026-12-02).
+            result["hint"] = ARCHITECTURE_REVIEW_HINT
 
         if ctx["output_format"] == "json":
             print(json.dumps(result, indent=2))
@@ -2558,6 +2567,8 @@ def handle_decision_log_command(args):
             print(f"   Reversibility: {reversibility}")
             if embedded:
                 print("   Stored in Qdrant")
+            if result.get("hint"):
+                print(f"   Hint: {result['hint']}")
 
         return 0
 

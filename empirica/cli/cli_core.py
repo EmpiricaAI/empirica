@@ -913,6 +913,25 @@ def _canonical_command(parser, command) -> tuple[str | None, set[str] | None]:
         return command, None
 
 
+def _hint_other_practice(project_id: str | None) -> None:
+    """One stderr line when --project-id names a practice other than the one this command runs in: the moment
+    /practice-model is for, delivered rather than left to be noticed (capability review, David 2026-12-02)."""
+    try:
+        from pathlib import Path
+
+        from empirica.utils.yaml_cache import _practice_root, seat_project_id
+
+        root = _practice_root(Path.cwd())
+        here = seat_project_id(root) if root else None
+        if project_id and here and project_id != here:
+            print(
+                "note: this writes to another practice; /practice-model covers which practice work belongs to",
+                file=sys.stderr,
+            )
+    except Exception:
+        pass
+
+
 def _print_deprecation_notice(command, argv: list[str] | None = None, parser=None) -> None:
     """A deprecated command or flag still runs, after one line on stderr naming its replacement and removal release
     (goals cfc94d52, 95c3ee16)."""
@@ -983,6 +1002,7 @@ def main(args=None):
             from empirica.cli.utils.project_resolver import resolve_project_id
 
             parsed_args.project_id = resolve_project_id(parsed_args.project_id)
+            _hint_other_practice(parsed_args.project_id)
         except (SystemExit, Exception):
             pass  # Let downstream handlers deal with invalid project IDs
 
