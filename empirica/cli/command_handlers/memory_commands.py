@@ -549,6 +549,32 @@ def handle_session_rollup_command(args):
         return None
 
 
+def _cc_memory_stats() -> dict | None:
+    """The Claude Code memory layer's stats, or None when they cannot be read (optional enrichment)."""
+    try:
+        from empirica.core.memory_manager import get_memory_stats
+
+        stats = get_memory_stats()
+        return None if "error" in stats else stats
+    except Exception:
+        return None
+
+
+def _print_cc_memory(mem_stats: dict) -> None:
+    print("\n📁 Claude Code Memory Layer")
+    print("-" * 60)
+    print(f"  Memory dir:  {mem_stats.get('memory_dir', 'N/A')}")
+    print(f"  Files:       {mem_stats.get('file_count', 0)} ({mem_stats.get('total_size_bytes', 0) // 1024}KB)")
+    print(f"  MEMORY.md:   {mem_stats.get('memory_md_lines', 0)} lines (cap: 200)")
+    has_auto = mem_stats.get("memory_md_has_auto_section", False)
+    print(f"  Auto section: {'Yes' if has_auto else 'No'} ({mem_stats.get('auto_section_lines', 0)} lines)")
+    files = mem_stats.get("files", []) or []
+    promoted = [f for f in files if str(f.get("name", "")).startswith("promoted_")]
+    print(f"  Manual files: {len(files) - len(promoted)}")
+    print(f"  Promoted:    {len(promoted)}")
+    print("=" * 60)
+
+
 def handle_memory_report_command(args):
     """
     Handle memory-report command: Get context budget report.
@@ -566,8 +592,11 @@ def handle_memory_report_command(args):
 
         report = manager.get_budget_report()
         result = report.to_dict()
+        mem_stats = _cc_memory_stats()
 
         if args.output == "json":
+            if mem_stats is not None:
+                result["cc_memory"] = mem_stats  # before printing: it was attached after, so JSON never carried it
             print(json.dumps(result, indent=2))
         else:
             print("📊 Context Budget Report")
@@ -600,32 +629,9 @@ def handle_memory_report_command(args):
 
             print("=" * 60)
 
-        # CC Memory Layer Stats
-        try:
-            from empirica.core.memory_manager import get_memory_stats
-
-            mem_stats = get_memory_stats()
-            if "error" not in mem_stats:
-                if args.output == "json":
-                    result["cc_memory"] = mem_stats
-                else:
-                    print("\n📁 Claude Code Memory Layer")
-                    print("-" * 60)
-                    print(f"  Memory dir:  {mem_stats.get('memory_dir', 'N/A')}")
-                    print(
-                        f"  Files:       {mem_stats.get('file_count', 0)} ({mem_stats.get('total_size_bytes', 0) // 1024}KB)"
-                    )
-                    print(f"  MEMORY.md:   {mem_stats.get('memory_md_lines', 0)} lines (cap: 200)")
-                    has_auto = mem_stats.get("memory_md_has_auto_section", False)
-                    auto_lines = mem_stats.get("auto_section_lines", 0)
-                    print(f"  Auto section: {'Yes' if has_auto else 'No'} ({auto_lines} lines)")
-                    promoted = [f for f in mem_stats.get("files", []) if f["name"].startswith("promoted_")]
-                    manual = [f for f in mem_stats.get("files", []) if not f["name"].startswith("promoted_")]
-                    print(f"  Manual files: {len(manual)}")
-                    print(f"  Promoted:    {len(promoted)}")
-                    print("=" * 60)
-        except Exception:
-            pass  # CC memory stats are optional enrichment
+        # CC Memory Layer Stats (the JSON carries them as cc_memory, above)
+        if mem_stats is not None and args.output != "json":
+            _print_cc_memory(mem_stats)
 
         return None  # Avoid cli_core.py double-printing
 
