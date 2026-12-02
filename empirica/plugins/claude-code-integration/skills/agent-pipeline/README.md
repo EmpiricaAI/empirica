@@ -2,7 +2,7 @@
 
 # Agent pipeline: map, tag, act, review
 
-**When to load:** Turn a review of code or docs into verified, actioned work with tiered agents. A cheap agent maps, a smart agent tags findings with predicted steps and a test written before any action, a skeptic verifies, a cheap agent acts in a sandbox, and the whole chain is reviewed afterwards with agent-review. Use for a sweep whose findings you intend to fix, not for a single bug.
+**When to load:** Turn a review of code or docs into verified, actioned work with tiered agents. A cheap agent maps, a smart agent tags findings with predicted steps and a test written before any action, a skeptic verifies, a cheap agent acts in a sandbox, and the whole chain is reviewed afterwards with agent-review. Use for a sweep whose findings you intend to fix, not for a single bug. Triggers: 'fix these findings', 'act on the audit', 'turn the review into fixes', after /code-audit or /eat-the-broccoli leaves verified findings.
 
 Reviewing code and fixing it are different jobs with different costs. This pipeline puts each stage on the cheapest tier that its output can be **mechanically checked** at, and refuses to let an unchecked output become work for the next stage.
 

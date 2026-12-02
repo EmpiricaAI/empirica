@@ -232,7 +232,10 @@ PREFLIGHT → [noetic: investigate] → CHECK → [praxic: implement] → POSTFL
   user's request is multi-step, decompose into tasks at PREFLIGHT — not later.
   - `goals-create --objective "..." --description "..."` — `objective` is a
     title (≤256), `description` is the rich body (≤8000) carrying context,
-    success criteria, links. **Use `--description` for anything substantive.**
+    constraints, links. **Use `--description` for anything substantive.**
+    Checkable success criteria go in `--success-criteria-file`, typed where something
+    can check them (`tests_pass`, `committed`, `artifact_exists`; table in
+    `/epistemic-transaction`), never the unverifiable default.
     Title-only goals are for genuinely trivial tasks; almost any real goal
     needs the body so future-you / peer AIs / the extension UI / post-compact
     context can act on it without re-deriving why it exists. **Write
@@ -580,7 +583,7 @@ Infer epistemic actions from conversation naturally:
 
 | Signal | Action |
 |--------|--------|
-| Single-step task described | `goals-create --objective "<title>" --description "<context-rich markdown body: why, success criteria, links>"`. Write `--description` as **markdown** (extension renders it as prettified markdown — use headings, lists, code fences, links). Skip `--description` only for truly trivial titles. |
+| Single-step task described | `goals-create --objective "<title>" --description "<context-rich markdown body: why, constraints, links>"` (typed success criteria in `--success-criteria-file`). Write `--description` as **markdown** (extension renders it as prettified markdown — use headings, lists, code fences, links). Skip `--description` only for truly trivial titles. |
 | Multi-step task described | `goals-create` first, then `goals-add-task` per step — each task is one tracked unit of AI work |
 | Task completed (commit/test/result) | `goals-complete-task --task-id <ID> --evidence "..."` (commit SHA, test result, link) |
 | Discovery made — something is TRUE that you did not know | `finding-log --finding "..." [--impact 0-1]`. A defect you found in the code is a finding; *you* shipping it is a `mistake`. |

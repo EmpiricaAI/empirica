@@ -73,6 +73,10 @@ def mark_session_completed(session_file: str, summary: dict):
         pass
 
 
+#: A subagent thread this long is worth a review before its output is acted on (goal c561c5a5).
+AGENT_REVIEW_MIN_CALLS = 30
+
+
 def count_transcript_tool_calls(transcript_path: str) -> int:
     """Count tool use invocations in a subagent's transcript.
 
@@ -667,13 +671,19 @@ def main():
             f" REGULATION: DO NOT spawn more agents — {regulation.get('reason', 'budget/gain threshold reached')}."
         )
 
+    review_msg = ""
+    if subagent_tool_calls >= AGENT_REVIEW_MIN_CALLS and transcript_path:
+        # The moment /agent-review is for, said where it happens (goal c561c5a5): a long thread whose output may be
+        # acted on; its transcript path is the skill's first input.
+        review_msg = f" Before acting on its output: /agent-review can review this thread ({transcript_path})."
+
     result = {
         "continue": True,
         "message": f"SubagentStop: Agent '{agent_name}' completed. "
         f"Extracted {total_extracted} artifacts, accepted {accepted_count}, "
         f"rejected {rejected_count} via rollup gate. "
         f"Parent: {parent_session_id[:8] if parent_session_id else 'none'}."
-        f"{budget_msg}{delegation_msg}{regulation_directive}",
+        f"{budget_msg}{delegation_msg}{regulation_directive}{review_msg}",
         "regulation": regulation,
         "delegated_work": {"subagent_tool_calls": subagent_tool_calls, "added_to_parent_transaction": delegated_ok},
     }

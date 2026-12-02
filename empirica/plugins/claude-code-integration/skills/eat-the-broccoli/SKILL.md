@@ -246,6 +246,11 @@ blind-except:sync/git_notes.py — non-fatal best-effort write; errors visible u
 Keep the *why*. A verdict without a reason is just a mute button — and the next
 person (or the next you) can't tell a real judgment from a silenced alarm.
 
+**Fixing what you found:** when the sweep leaves verified findings you intend to fix (more than a handful), `/agent-pipeline`
+takes them to verified fixes. A test is written before each fix and must fail on the code as it stands, a skeptic re-checks
+every finding, and a cheap agent fixes each one in a sandboxed clone. It is the only path from findings to fixes that checks
+each step.
+
 ---
 
 ## Contributing

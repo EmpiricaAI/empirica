@@ -62,6 +62,13 @@ Start from `usage`. Classify each candidate:
 | **more prominent** | used often or clearly useful, but nothing teaches when to reach for it | a trigger in the prompt's load table, a line in the skill that owns that moment, or a bootstrap hint |
 | **keep** | used, and taught where it is needed | nothing |
 
+**Unused is not the same as useless.** For each candidate, name its moment (the situation it helps in) and what is
+running at that moment: a command's output, a hook, the skill that owns it. If nothing there points to it, nobody can find
+it when it matters. Then the verdict is usually *more prominent*: a one-line pointer from that tool or hook, plus a
+description that names the moment rather than the mechanism. A trigger the model has to notice in itself rarely fires.
+Retire a capability for its substance, never only for its count (David, 2026-12-02: much of what Empirica does is hidden
+from agents and humans).
+
 Before calling anything dead, **read its `references`**. A hit in the command's own handler (its usage docstring) is not a caller; a
 hook, a skill, a prompt, an API route or another command's output telling someone to run it is. Aliases go first: they cost surface
 and teaching for the least use. A skill never loaded may still be right if its moment is rare (a release-only skill, an onboarding

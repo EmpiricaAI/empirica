@@ -28,8 +28,30 @@ empirica goals-complete-task --task-id <ID> --evidence "commit abc123, tests pas
 ```
 
 `--description` is the rich body (≤8000 chars, markdown — the extension renders it).
-Use it for anything substantive: why this exists, success criteria, links. Title-only
+Use it for anything substantive: why this exists, constraints, links. Title-only
 goals are for genuinely trivial work.
+
+**Success criteria go in `--success-criteria-file`, typed wherever something can check them.**
+Without one, goals-create records the default `Goal completion achieved`, which nothing can
+check. It says so when it does: 461 of 462 goals since October carried it.
+
+| Method | Checks | Contract |
+|---|---|---|
+| `tests_pass` | `test_pass_rate` >= threshold (default 1.0) | skips if pytest evidence absent |
+| `committed` | `commit_count` >= threshold (default 1) | threshold is a COUNT |
+| `artifact_exists` | the path exists | description IS the path |
+| `quality_gate` | a named evidence metric vs a threshold | description IS the metric name |
+| `completion` | subtask ratio | auto-filled, metric names, or an explicit threshold only |
+| `prose` | nothing, a human reads it | deliberate, declared |
+| `undetermined` | nothing yet, checkability undecided | carries a reason; revisit |
+
+Never re-emit the default. If investigation and one question both come up short, write
+`undetermined` with a reason. Unasked and unanswerable must not look the same. What you could
+not ground goes in as an `assumption`, so the gap stays visible. On a seat with no Sentinel
+(Cowork, chat), the criterion is the only completion claim anyone can check, so grade it with
+that in mind and say so in the goal body. To turn a vague request into a goal (what must be true
+for done to be checkable, investigate before asking, then ask only the residue), see
+`/pre-action-grounding` and `/forecast plan`.
 
 `--evidence` is what makes a task **grounded** rather than self-reported. Tie it to a
 commit SHA, a test result, a file path — something deterministic.

@@ -437,6 +437,14 @@ def _inherit_engagement_from_transaction():
     return None
 
 
+#: Shown when goals-create fills in the default success criterion, which no evaluator can check.
+DEFAULT_CRITERION_HINT = (
+    "no success criteria given, so the default 'Goal completion achieved' was recorded, which nothing can check. Where a "
+    "check can reach it, pass --success-criteria-file with typed criteria (tests_pass, committed, artifact_exists, "
+    "quality_gate), or 'undetermined' when none can; /epistemic-transaction has the table"
+)
+
+
 def _parse_legacy_success_criteria(args):
     """Parse success criteria from legacy CLI flags (file, stdin, or inline).
 
@@ -899,6 +907,10 @@ def handle_goals_create_command(args):
         if ruling_warning:
             result["ruling_warning"] = ruling_warning
             print(f"⚠️  {ruling_warning}", file=sys.stderr)
+        if not success_criteria_list and isinstance(result, dict):
+            # Said where it happens: 461 of 462 goals since 2026-10-01 carried the silent default (goal c561c5a5).
+            result["criteria_hint"] = DEFAULT_CRITERION_HINT
+            print(f"ℹ️  {DEFAULT_CRITERION_HINT}", file=sys.stderr)
 
         # Stage 6: Format output
         _format_goal_output(output_format, result, objective, scope, estimated_complexity, beads_issue_id, use_beads)

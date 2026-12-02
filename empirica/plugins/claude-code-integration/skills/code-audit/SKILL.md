@@ -337,6 +337,11 @@ Good goals have:
 `/epistemic-transaction` — it owns the transaction lifecycle, and this text had
 drifted into three homes with three different wordings.
 
+**Fixing what you found:** when the sweep leaves verified findings you intend to fix (more than a handful), `/agent-pipeline`
+takes them to verified fixes. A test is written before each fix and must fail on the code as it stands, a skeptic re-checks
+every finding, and a cheap agent fixes each one in a sandboxed clone. It is the only path from findings to fixes that checks
+each step.
+
 ---
 
 ## Phase 6: Record Decisions
