@@ -663,7 +663,13 @@ def _resolve_from_git_remote():
             cursor = db_temp.conn.cursor()
             cursor.execute("SELECT id FROM projects WHERE repos LIKE ?", (f"%{git_url}%",))
             row = cursor.fetchone()
+            from empirica.utils.yaml_cache import own_copy_for_store
+
+            # The store the context chose may be a shared practice's: its own copy or nothing (goal e3fc5e6a).
+            applies, own = own_copy_for_store(getattr(db_temp, "db_path", None), row["id"] if row else None)
             db_temp.close()
+            if applies:
+                return own
             if row:
                 return row["id"]
     except Exception:

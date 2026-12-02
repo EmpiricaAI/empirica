@@ -2558,9 +2558,12 @@ def _set_local_keys(project_path: Path, updates: dict[str, Any]) -> None:
     """Merge ``updates`` into this clone's untracked project.local.yaml (a None value removes the key)."""
     import yaml as _yaml
 
-    from empirica.utils.yaml_cache import local_file, write_text_atomic
+    from empirica.utils.yaml_cache import _main_worktree_local, local_file, write_text_atomic
 
-    local = local_file(Path(project_path) / ".empirica")
+    emp = Path(project_path) / ".empirica"
+    # In a worktree, the main clone's file: the copy is the person's, and reads let the main file's own_copy_id win, so
+    # a record written only to the worktree's own older file would be shadowed (goal e3fc5e6a).
+    local = _main_worktree_local(emp) or local_file(emp)
     try:
         data = (_yaml.safe_load(local.read_text(encoding="utf-8")) or {}) if local.exists() else {}
     except (OSError, _yaml.YAMLError):

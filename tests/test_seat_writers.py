@@ -1020,3 +1020,18 @@ def test_the_daemon_rereads_its_project_when_the_seat_changes(tmp_path, monkeypa
     os.utime(local, ns=(local.stat().st_atime_ns, local.stat().st_mtime_ns + 10_000_000))
     yaml_cache.clear_cache()
     assert daemon_project.get_cached_daemon_project()["project_id"] == FRANCISCO and len(calls) == 2
+
+
+def test_a_worktree_claim_records_the_copy_in_the_main_clones_file(tmp_path):
+    main = _recorded(tmp_path / "main", own=DAVID)  # the main file's stale record
+    (main / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    (main / ".git" / "worktrees" / "wt" / "commondir").write_text("../..\n")
+    wt = tmp_path / "wt"
+    (wt / ".empirica").mkdir(parents=True)
+    (wt / ".empirica" / "project.yaml").write_text((main / ".empirica" / "project.yaml").read_text())
+    (wt / ".empirica" / "project.local.yaml").write_text("tenant_slug: francisco\n")  # an older own file
+    (wt / ".git").write_text(f"gitdir: {main / '.git' / 'worktrees' / 'wt'}\n")
+    yaml_cache.clear_cache()
+    pc._set_local_keys(wt, {"own_copy_id": FRANCISCO})
+    yaml_cache.clear_cache()
+    assert _local(main)["own_copy_id"] == FRANCISCO and yaml_cache.seat_project_id(wt) == FRANCISCO
