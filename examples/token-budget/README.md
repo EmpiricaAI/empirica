@@ -30,7 +30,7 @@ mkdir -p .claude/agents && cp agent.md .claude/agents/token-budget.md   # in you
 | System prompt size | High | Every token in your system prompt multiplies across every message |
 | Failed tool calls | Medium | Failed + retry = double the context cost |
 | Conversation length | Medium | Longer conversations = more expensive per message |
-| Subagent routing | High | Exploration on Opus vs Haiku = 60x cost difference |
+| Subagent routing | High | Exploration on a smaller model costs a fraction of the same work on the largest one |
 
 ## Example Output
 
@@ -48,7 +48,7 @@ mkdir -p .claude/agents && cp agent.md .claude/agents/token-budget.md   # in you
 3. 14 failed Bash commands retried — ~28K wasted tokens
 
 ## Recommendations
-1. Use Explore subagents for file search (Haiku, 60x cheaper) — saves ~200K/week
+1. Use Explore subagents (a smaller model) for file search, and measure the saving from your transcripts' usage records
 2. Switch to lean system prompt — saves ~100K/week
 3. Use targeted Read with offset/limit instead of full file reads — saves ~80K/week
 ```
