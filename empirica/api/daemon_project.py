@@ -264,11 +264,37 @@ def get_cached_daemon_project(refresh: bool = False) -> dict | None:
 
     Pass refresh=True to force re-resolution (used in tests).
     """
-    global _cached_project, _cached
-    if refresh or not _cached:
+    global _cached_project, _cached, _cached_signature
+    if refresh or not _cached or _project_signature(_cached_project) != _cached_signature:
+        # Re-resolved when the practice's identity files change on disk: in a shared practice the seat's own copy can
+        # appear (a claim, a pulled owners map) while the daemon runs, and the write routes stamp this id (goal 55d493e5).
         _cached_project = resolve_daemon_project()
+        _cached_signature = _project_signature(_cached_project)
         _cached = True
     return _cached_project
+
+
+_cached_signature: tuple | None = None
+
+
+def _project_signature(project: dict | None) -> tuple | None:
+    """(mtime_ns, size) of the project's project.yaml and its clone's per-person file: what decides which copy it is."""
+    if not project or not project.get("project_path"):
+        return None
+    try:
+        from empirica.utils.yaml_cache import local_file
+
+        emp = Path(project["project_path"]) / ".empirica"
+        sig = []
+        for f in (emp / "project.yaml", local_file(emp)):
+            try:
+                st = f.stat()
+                sig.append((str(f), st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append((str(f), None, None))
+        return tuple(sig)
+    except Exception:
+        return None
 
 
 # ── v1.9.6 multi-project resolution ───────────────────────────────────

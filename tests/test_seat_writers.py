@@ -997,3 +997,26 @@ def test_bind_store_sessions_never_binds_rebuild_stubs():
 
     src = (Path(__file__).resolve().parents[1] / "scripts" / "bind_store_sessions.py").read_text()
     assert "NOT IN ('test-ai', 'rebuilt')" in src
+
+
+def test_the_daemon_rereads_its_project_when_the_seat_changes(tmp_path, monkeypatch):
+    """Goal 55d493e5: a claim or a pulled owners map while `empirica serve` runs changes the seat's id."""
+    import os
+
+    from empirica.api import daemon_project
+
+    root = _clone(tmp_path, LEGACY)  # a shared repo still reading its tracked id
+    calls = []
+
+    def resolve():
+        calls.append(1)
+        return {"project_id": yaml_cache.seat_project_id(root), "project_path": str(root)}
+
+    monkeypatch.setattr(daemon_project, "resolve_daemon_project", resolve)
+    assert daemon_project.get_cached_daemon_project(refresh=True)["project_id"] == DAVID
+    assert daemon_project.get_cached_daemon_project()["project_id"] == DAVID and len(calls) == 1  # cached
+    local = root / ".empirica" / "project.local.yaml"
+    local.write_text(yaml.safe_dump({"tenant_slug": "francisco", "own_copy_id": FRANCISCO, "pad": "xxxxxxxx"}))
+    os.utime(local, ns=(local.stat().st_atime_ns, local.stat().st_mtime_ns + 10_000_000))
+    yaml_cache.clear_cache()
+    assert daemon_project.get_cached_daemon_project()["project_id"] == FRANCISCO and len(calls) == 2
