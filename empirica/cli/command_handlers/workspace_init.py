@@ -987,7 +987,7 @@ def _adopt_existing_project_id(  # pyright: ignore[reportUnusedFunction]  # used
 
 
 def _generate_project_config(repo_path: Path, project_id: str, repo_info: dict):
-    """Generate .empirica-project/PROJECT_CONFIG.yaml"""
+    """Generate .empirica-project/PROJECT_CONFIG.yaml: the project's name and the transaction turn limits the hooks read."""
     config_dir = repo_path / ".empirica-project"
     config_dir.mkdir(exist_ok=True)
 
@@ -1004,25 +1004,15 @@ def _generate_project_config(repo_path: Path, project_id: str, repo_info: dict):
             "version": "1.0.0",
             "project_id": project_id,
         },
-        "bootstrap": {
-            "essential_docs": _detect_docs(repo_path),
-            "tech_stack": repo_info.get("tech_stack", []),
-            "has_beads": repo_info.get("has_beads", False),
+        # Only keys code reads (goal b51d9c5a): the transaction-enforcer and context-shift-tracker hooks read these turn
+        # limits, here at their built-in defaults so a person can see and tune them. The 1.0-era bootstrap section
+        # (essential_docs, tech_stack, has_beads) had no reader and is no longer written.
+        "transaction": {
+            "max_transaction_turns": 20,
+            "soft_reminder_turns": 12,
+            "log_artifacts_reminder_turns": 15,
         },
     }
 
     with open(config_path, "w") as f:
         yaml.dump(config, f, default_flow_style=False, sort_keys=False)
-
-
-def _detect_docs(repo_path: Path) -> list[str]:
-    """Detect key documentation files"""
-    docs = []
-
-    doc_files = ["README.md", "CONTRIBUTING.md", "CHANGELOG.md", "docs/README.md", "docs/GETTING_STARTED.md"]
-
-    for doc_file in doc_files:
-        if (repo_path / doc_file).exists():
-            docs.append(doc_file)
-
-    return docs[:5]  # Max 5
