@@ -1,0 +1,77 @@
+"""Loading and rendering one source or artifact for the browser and the cockpit pane (goal 30306836)."""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from empirica.core import source_view as sv
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, title TEXT, source_url TEXT, source_type TEXT, description TEXT, "
+        "mime_type TEXT, canonical_path TEXT, visibility TEXT, cortex_uuid TEXT)"
+    )
+    c.execute("CREATE TABLE project_findings (id TEXT, finding TEXT, impact REAL, visibility TEXT, finding_data TEXT)")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "guide.md").write_text("# Guide\n\n<script>alert(1)</script> body\n")
+    (tmp_path / "pic.png").write_bytes(b"\x89PNG\r\n")
+    c.execute(
+        "INSERT INTO epistemic_sources VALUES ('s-md', 'Guide', 'guide.md', 'document', 'how to', NULL, NULL, 'local', NULL)"
+    )
+    c.execute(
+        "INSERT INTO epistemic_sources VALUES ('s-img', 'Pic', 'pic.png', 'design', NULL, 'image/png', NULL, 'local', NULL)"
+    )
+    c.execute(
+        "INSERT INTO epistemic_sources VALUES ('s-web', 'Post', 'https://example.com/a', 'web', NULL, NULL, NULL, 'shared', NULL)"
+    )
+    c.execute("INSERT INTO project_findings VALUES ('f-1', 'Caching <b>halves</b> the latency', 0.7, 'local', '{}')")
+    return c
+
+
+def test_a_markdown_source_loads_its_text_from_the_docs_folder(conn, tmp_path):
+    view = sv.load(conn, {"kind": "source", "id": "s-md"}, str(tmp_path))
+    assert view["display"] == "markdown" and "# Guide" in view["text"] and view["path"].endswith("docs/guide.md")
+
+
+def test_an_image_source_keeps_its_path_and_no_text(conn, tmp_path):
+    view = sv.load(conn, {"kind": "source", "id": "s-img"}, str(tmp_path))
+    assert view["display"] == "image" and view["path"].endswith("pic.png") and not view.get("text")
+
+
+def test_a_web_source_is_a_link(conn, tmp_path):
+    view = sv.load(conn, {"kind": "source", "id": "s-web"}, str(tmp_path))
+    assert view["display"] == "url" and view["url"] == "https://example.com/a"
+
+
+def test_a_finding_loads_as_text_with_its_fields(conn, tmp_path):
+    view = sv.load(conn, {"kind": "artifact", "id": "f-1"}, str(tmp_path))
+    assert view["display"] == "text" and view["type"] == "finding" and "halves" in view["title"]
+    assert "impact: 0.7" in view["text"]
+
+
+def test_a_path_outside_the_practice_is_not_read(conn, tmp_path):
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('s-out', 'x', '../../etc/passwd', 'document', NULL, 'text/plain', NULL, 'local', NULL)"
+    )
+    view = sv.load(conn, {"kind": "source", "id": "s-out"}, str(tmp_path))
+    assert not view.get("text") and not view.get("path")
+
+
+def test_the_html_escapes_content_and_embeds_by_class(conn, tmp_path):
+    md = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-md"}, str(tmp_path)))
+    assert "<script>alert(1)</script>" not in md and "&lt;script&gt;" in md
+    img = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-img"}, str(tmp_path)))
+    assert "<img" in img and "file://" in img
+    finding = sv.render_html(sv.load(conn, {"kind": "artifact", "id": "f-1"}, str(tmp_path)))
+    assert "<b>halves</b>" not in finding
+
+
+def test_the_terminal_rendering_is_plain_text(conn, tmp_path):
+    out = sv.render_terminal(sv.load(conn, {"kind": "source", "id": "s-web"}, str(tmp_path)))
+    assert "https://example.com/a" in out and "Post" in out

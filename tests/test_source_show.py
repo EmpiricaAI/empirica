@@ -46,7 +46,8 @@ def db(tmp_path):
 
 
 def _args(ref, **extra):
-    return argparse.Namespace(id=ref, practice=None, output="json", cortex_url=None, api_key=None, **extra)
+    base = {"to": "phone", "create_pane": False, "watch": False, "ref": None}
+    return argparse.Namespace(id=ref, practice=None, output="json", cortex_url=None, api_key=None, **{**base, **extra})
 
 
 def _run(db, ref, monkeypatch, capsys, reply=(200, {"ok": True, "sent": True, "link_expires_at": "t"})):
@@ -89,3 +90,74 @@ def test_an_unknown_id_is_not_sent(db, monkeypatch, capsys):
 def test_cortex_refusal_reads_not_available_to_you(db, monkeypatch, capsys):
     code, out, _sent = _run(db, SRC, monkeypatch, capsys, reply=(404, {"error": "source/x: not available to you"}))
     assert code == 1 and "not available to you" in out["error"]
+
+
+# --- --to: phone, pane, browser, auto (David 2026-12-03) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "pane, at_machine, cortex, local, expected",
+    [
+        (True, True, True, False, "pane"),
+        (True, None, False, True, "pane"),  # no tmux client to read: assume the person is here
+        (False, True, True, False, "browser"),
+        (False, None, False, True, "browser"),
+        (True, False, True, False, "phone"),  # away, on Cortex
+        (False, False, True, False, "phone"),
+        (False, False, True, True, None),  # away, local: nowhere reaches the person
+        (False, False, False, False, None),  # away, no Cortex
+    ],
+)
+def test_auto_picks_where_the_person_is(pane, at_machine, cortex, local, expected):
+    assert ss.choose_target(pane=pane, at_machine=at_machine, cortex=cortex, local=local) == expected
+
+
+def test_at_machine_reads_the_latest_tmux_client_activity(monkeypatch):
+    now = 1_000_000.0
+    monkeypatch.setattr(ss.time, "time", lambda: now)
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "/dev/pts/1 900000\n/dev/pts/2 999900\n")
+    assert ss.at_machine(away_after=600) is True
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "/dev/pts/1 900000\n")
+    assert ss.at_machine(away_after=600) is False
+    monkeypatch.setattr(ss, "_tmux", lambda *a: None)
+    assert ss.at_machine(away_after=600) is None
+
+
+def test_the_pane_is_found_by_its_role(monkeypatch):
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1 \n%7 artifacts\n")
+    assert ss.find_pane() == "%7"
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1 \n")
+    assert ss.find_pane() is None
+
+
+def test_pane_without_a_viewer_is_offered_not_created(db, monkeypatch, capsys, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ss, "_open_db", lambda: SimpleNamespace(conn=db.conn, close=lambda: None))
+    monkeypatch.setattr(ss, "find_pane", lambda: None)
+    monkeypatch.setattr(ss, "_show_dir", lambda: tmp_path)
+    created = []
+    monkeypatch.setattr(ss, "create_pane", lambda: created.append(1) or "%9")
+    code = ss.handle_source_show_command(_args(SRC, to="pane", create_pane=False))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "no_pane" and "--create-pane" in out["hint"] and not created
+    code = ss.handle_source_show_command(_args(SRC, to="pane", create_pane=True))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and created and out["to"] == "pane"
+    request = json.loads((tmp_path / "request.json").read_text())
+    assert request["id"] == SRC and request["kind"] == "source"
+
+
+def test_a_local_item_goes_to_the_browser_without_leaving_the_machine(db, monkeypatch, capsys, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ss, "_open_db", lambda: SimpleNamespace(conn=db.conn, close=lambda: None))
+    monkeypatch.setattr(ss, "_show_dir", lambda: tmp_path)
+    opened = []
+    monkeypatch.setattr(ss, "_open_browser", lambda uri: opened.append(uri) or True)
+    monkeypatch.setattr(ss, "_post_json", lambda *a: pytest.fail("a local item must not reach Cortex"))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="browser"))
+    out = json.loads(capsys.readouterr().out)
+    page = tmp_path / "5c000000-0000-4000-8000-000000000002.html"
+    assert code == 0 and out["to"] == "browser" and opened == [page.as_uri()]
+    assert "Mine" in page.read_text() and (page.stat().st_mode & 0o077) == 0

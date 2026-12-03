@@ -22,10 +22,13 @@ Changes how a team practice works for every member: after upgrading, each member
 
 ### Added
 
-- **`empirica source-show --id <id>` sends one source or artifact to your phone.** Cortex resolves it as you and sends one
-  notification on your decision-card topic; its link opens a read-only view of that one item for 24 hours, with no sign-in.
-  The id can be a source id, its Cortex id, or an artifact id (a unique prefix of 8 or more characters works). A local
-  item is not on Cortex, so it is not sent yet.
+- **`empirica source-show <id>` shows one source or artifact where you are.** `--to pane` renders it in the cockpit's
+  artifacts pane (`--create-pane` opens one), `--to browser` opens a page only you can read, and `--to phone` sends it
+  through Cortex: one notification whose link opens a read-only view for 24 hours, with no sign-in. `--to auto` (the
+  default) uses the pane when you are at the machine, the browser when no pane runs, and the phone when you are away.
+  The pane and the browser read this machine only, so local items show there; the phone needs Cortex and a shared
+  item. The `/source-show` skill maps what you say to the flags. `empirica.core.source_display.display_class` decides
+  how each item is shown, and Cortex's phone view uses the same function.
 - **`empirica provision-practice --from-org-map`** sets up the practices your org map on Cortex gives you. That is your
   own functions' practices and the org's shared practices. Template, harness and repository come from the map, and
   predicted practices and cloud seats are skipped and listed.

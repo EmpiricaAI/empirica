@@ -1,17 +1,24 @@
-"""``empirica source-show --id <id>``: send one source or artifact to the person's phone (goal 30306836, David 2026-12-03).
+"""``empirica source-show <id> [--to auto|pane|browser|phone]``: show one source or artifact where the person is
+(goal 30306836, David 2026-12-03).
 
-Cortex's ``POST /v1/show`` resolves the ref as the caller, within the caller's practices, and sends one notification on the
-person's own phone topic (the decision-card topic); its link opens a read-only view of that one item for 24 h. The link is
-never returned here: it travels only in the notification.
+- pane: the cockpit's artifacts pane (``source-show --watch`` in a tmux pane, tagged @empirica_role=artifacts) renders it
+  by ``display_class``; when none runs, ``--create-pane`` opens one.
+- browser: a page only its owner can read, under ~/.empirica/show/, opened in the default browser.
+- phone: Cortex's ``POST /v1/show`` resolves it as the caller and sends one notification whose link opens a read-only
+  view for 24 h (the link is never returned here). Needs Cortex and a non-local item.
+- auto: the pane when the person is at the machine (a tmux client's last keypress within 10 minutes), the browser when
+  no pane runs, the phone when they are away.
 
-Core resolves the id first, in this practice's store: a source by its id or its ``cortex_uuid`` (Cortex knows it by that),
-else an artifact. A local item never reached Cortex, so it is not sent; how a local item is shown on request is still
-being designed with David (an opt-in per request, possibly without Cortex).
+The pane and the browser read this machine only, so a local item is shown there without leaving it. Core resolves the id
+first: a source by id or cortex_uuid, else an artifact.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+import time
+from pathlib import Path
 from typing import Any
 
 ARTIFACT_TABLES = (
@@ -95,6 +102,213 @@ def _when(value) -> str:
         return str(value)
 
 
+AWAY_AFTER_SECONDS = 600
+PANE_ROLE = "artifacts"
+
+
+def _tmux(*argv: str) -> str | None:
+    """tmux's stdout, or None when there is no tmux server or the call fails."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("tmux"):
+        return None
+    try:
+        r = subprocess.run(["tmux", *argv], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def at_machine(away_after: float = AWAY_AFTER_SECONDS) -> bool | None:
+    """True when a tmux client had a keypress within ``away_after`` seconds, False when none did, None when no client
+    can be read (no tmux): then nobody can tell, and the caller assumes the person is here."""
+    out = _tmux("list-clients", "-F", "#{client_name} #{client_activity}")
+    if not out or not out.strip():
+        return None
+    latest = 0.0
+    for line in out.splitlines():
+        try:
+            latest = max(latest, float(line.rsplit(" ", 1)[1]))
+        except (IndexError, ValueError):
+            continue
+    return (time.time() - latest) <= away_after if latest else None
+
+
+def find_pane() -> str | None:
+    """The tmux pane running the artifacts viewer (it tags itself with @empirica_role=artifacts), if any."""
+    out = _tmux("list-panes", "-a", "-F", "#{pane_id} #{@empirica_role}")
+    for line in (out or "").splitlines():
+        pane_id, _, role = line.partition(" ")
+        if role.strip() == PANE_ROLE:
+            return pane_id
+    return None
+
+
+def create_pane() -> str | None:
+    """Open the viewer beside the current pane (inside tmux), else as a window in the first tmux session; None without
+    tmux. The viewer tags its own pane, so find_pane sees it from then on."""
+    import os
+
+    command = "empirica source-show --watch"
+    if os.environ.get("TMUX"):
+        out = _tmux("split-window", "-h", "-l", "40%", "-d", "-P", "-F", "#{pane_id}", command)
+    else:
+        sessions = (_tmux("list-sessions", "-F", "#{session_name}") or "").split()
+        if not sessions:
+            return None
+        out = _tmux("new-window", "-d", "-t", sessions[0], "-n", PANE_ROLE, "-P", "-F", "#{pane_id}", command)
+    pane = (out or "").strip() or None
+    if pane:
+        _tmux("set-option", "-p", "-t", pane, "@empirica_role", PANE_ROLE)
+    return pane
+
+
+def choose_target(*, pane: bool, at_machine: bool | None, cortex: bool, local: bool) -> str | None:
+    """Where --to auto shows an item: the pane when the person is at the machine and one runs; the browser when they are
+    here without a pane; the phone when they are away and the item is on Cortex; None when nothing reaches them."""
+    here = at_machine is not False
+    if here:
+        return "pane" if pane else "browser"
+    return "phone" if cortex and not local else None
+
+
+def _show_dir() -> Path:
+    path = Path.home() / ".empirica" / "show"
+    path.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        path.chmod(0o700)
+    return path
+
+
+def _private_write(path: Path, text: str) -> None:
+    """Write a file only its owner can read: it may hold a local item's content."""
+    import os
+
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    with contextlib.suppress(OSError):
+        path.chmod(0o600)
+
+
+def _open_browser(uri: str) -> bool:
+    import webbrowser
+
+    try:
+        return bool(webbrowser.open(uri))
+    except Exception:
+        return False
+
+
+def _practice_root() -> str:
+    from empirica.utils.yaml_cache import _practice_root as root_of
+
+    return str(root_of(Path.cwd()) or Path.cwd())
+
+
+def _to_phone(args, item: dict, done) -> int:
+    if item["visibility"] == "local":
+        hint = (
+            "a local item is not on Cortex, so it cannot go to the phone yet (how local items reach the phone is being "
+            "designed, goal 30306836). Show it here with --to pane or --to browser, or share it first."
+        )
+        return done({"ok": False, "error": "local", "kind": item["kind"], "id": item["id"], "hint": hint}, f"❌ {hint}")
+    cortex_url, bearer = _cortex(args)
+    if not (cortex_url and bearer):
+        hint = (
+            "Cortex is not configured here (`empirica auth login`); --to pane or --to browser show it on this machine"
+        )
+        return done({"ok": False, "error": "no_cortex", "hint": hint}, f"❌ {hint}")
+    payload: dict[str, Any] = {"kind": item["kind"], "ref": item["ref"]}
+    if getattr(args, "practice", None):
+        payload["practice"] = args.practice
+    status, body = _post_json(f"{cortex_url.rstrip('/')}/v1/show", bearer, payload)
+    if status == 200 and body.get("ok"):
+        keys = ("kind", "ref", "practice", "sent", "link_expires_at")
+        result = {"ok": True, "to": "phone", **{k: body.get(k) for k in keys}}
+        return done(
+            result,
+            f"📱 sent to your phone: {item['kind']} {item['id'][:8]} (link valid until {_when(body.get('link_expires_at'))})",
+        )
+    error = body.get("error") or f"HTTP {status}"
+    return done({"ok": False, "error": error, "status": status}, f"❌ {error}")
+
+
+def _to_browser(item: dict, done) -> int:
+    from empirica.core import source_view
+
+    db = _open_db()
+    try:
+        view = source_view.load(db.conn, item, _practice_root())
+    finally:
+        db.close()
+    if view is None:
+        return done({"ok": False, "error": "not_loaded"}, "❌ the item could not be read")
+    page = _show_dir() / f"{item['id']}.html"
+    _private_write(page, source_view.render_html(view))
+    opened = _open_browser(page.as_uri())
+    payload = {"ok": True, "to": "browser", "page": str(page), "opened": opened, "display": view.get("display")}
+    note = "opened in your browser" if opened else f"no browser could be opened; the page is {page}"
+    return done(payload, f"🌐 {item['kind']} {item['id'][:8]}: {note}")
+
+
+def _to_pane(args, item: dict, done) -> int:
+    pane = find_pane()
+    if pane is None:
+        if not getattr(args, "create_pane", False):
+            hint = (
+                "no artifacts pane is running. Rerun with --create-pane to open one (a split beside this pane, or a "
+                "window in your tmux session), or use --to browser."
+            )
+            return done({"ok": False, "error": "no_pane", "hint": hint}, f"❌ {hint}")
+        pane = create_pane()
+        if pane is None:
+            hint = "no tmux here, so no pane can be opened; use --to browser"
+            return done({"ok": False, "error": "no_tmux", "hint": hint}, f"❌ {hint}")
+    request = {"kind": item["kind"], "id": item["id"], "root": _practice_root(), "at": time.time()}
+    _private_write(_show_dir() / "request.json", json.dumps(request))
+    return done(
+        {"ok": True, "to": "pane", "pane": pane}, f"🖥  {item['kind']} {item['id'][:8]} shown in the artifacts pane"
+    )
+
+
+def _watch() -> int:
+    """The artifacts pane's program: tag this pane, then render each show request as it arrives (Ctrl-C ends it)."""
+    import os
+
+    from empirica.core import source_view
+    from empirica.data.session_database import SessionDatabase
+
+    if os.environ.get("TMUX_PANE"):
+        _tmux("set-option", "-p", "-t", os.environ["TMUX_PANE"], "@empirica_role", PANE_ROLE)
+    request_file = _show_dir() / "request.json"
+    seen = None
+    print("artifacts pane: waiting for `empirica source-show <id>` …", flush=True)
+    try:
+        while True:
+            try:
+                stamp = request_file.stat().st_mtime
+            except OSError:
+                stamp = None
+            if stamp and stamp != seen:
+                seen = stamp
+                try:
+                    request = json.loads(request_file.read_text())
+                    db = SessionDatabase(db_path=str(Path(request["root"]) / ".empirica" / "sessions" / "sessions.db"))
+                    try:
+                        view = source_view.load(db.conn, request, request["root"])
+                    finally:
+                        db.close()
+                    text = source_view.render_terminal(view) if view else f"{request.get('id')}: not found"
+                except Exception as e:  # the pane keeps running; one bad request is reported, not fatal
+                    text = f"could not show the request: {type(e).__name__}: {e}"
+                print("\033[2J\033[H" + text, flush=True)
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        return 0
+
+
 def handle_source_show_command(args) -> int:
     output = getattr(args, "output", "human")
 
@@ -102,36 +316,34 @@ def handle_source_show_command(args) -> int:
         print(json.dumps(payload) if output == "json" else human)
         return 0 if payload.get("ok") else 1
 
-    ref = (getattr(args, "id", None) or "").strip()
+    if getattr(args, "watch", False):
+        return _watch()
+    ref = (getattr(args, "ref", None) or getattr(args, "id", None) or "").strip()
     db = _open_db()
     try:
         item = resolve(db.conn, ref) if ref else None
     finally:
         db.close()
     if item is None:
-        return done(
-            {"ok": False, "error": f"{ref or 'no id'}: not in this practice (or the prefix matches several)"},
-            f"❌ {ref or 'no id'}: not in this practice (or the prefix matches several)",
+        msg = f"{ref or 'no id'}: not in this practice (or the prefix matches several)"
+        return done({"ok": False, "error": msg}, f"❌ {msg}")
+    to = getattr(args, "to", None) or "auto"
+    if to == "auto":
+        cortex_url, bearer = _cortex(args)
+        to = choose_target(
+            pane=find_pane() is not None,
+            at_machine=at_machine(),
+            cortex=bool(cortex_url and bearer),
+            local=item["visibility"] == "local",
         )
-    if item["visibility"] == "local":
-        hint = (
-            "local items stay on this machine and Cortex does not hold them; showing a local item on request is "
-            "being designed (goal 30306836). To send it now, share it first: update-artifacts with visibility shared."
-        )
-        return done({"ok": False, "error": "local", "kind": item["kind"], "id": item["id"], "hint": hint}, f"❌ {hint}")
-    cortex_url, bearer = _cortex(args)
-    if not (cortex_url and bearer):
-        hint = "Cortex is not configured here: run `empirica auth login`"
-        return done({"ok": False, "error": "no_cortex", "hint": hint}, f"❌ {hint}")
-    payload: dict[str, Any] = {"kind": item["kind"], "ref": item["ref"]}
-    if getattr(args, "practice", None):
-        payload["practice"] = args.practice
-    status, body = _post_json(f"{cortex_url.rstrip('/')}/v1/show", bearer, payload)
-    if status == 200 and body.get("ok"):
-        result = {"ok": True, **{k: body.get(k) for k in ("kind", "ref", "practice", "sent", "link_expires_at")}}
-        return done(
-            result,
-            f"📱 sent to your phone: {item['kind']} {item['id'][:8]} (link valid until {_when(body.get('link_expires_at'))})",
-        )
-    error = body.get("error") or f"HTTP {status}"
-    return done({"ok": False, "error": error, "status": status}, f"❌ {error}")
+        if to is None:
+            hint = (
+                "you seem to be away from this machine, and the item cannot reach your phone (it is local, or Cortex "
+                "is not configured); show it later with --to pane or --to browser"
+            )
+            return done({"ok": False, "error": "unreachable", "hint": hint}, f"❌ {hint}")
+    if to == "phone":
+        return _to_phone(args, item, done)
+    if to == "pane":
+        return _to_pane(args, item, done)
+    return _to_browser(item, done)

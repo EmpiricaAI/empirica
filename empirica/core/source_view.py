@@ -1,0 +1,179 @@
+"""Load one source or artifact and render it for a browser page or the cockpit's artifacts pane (goal 30306836).
+
+Both views read this practice's own store and files, so a local item is shown without leaving the machine. How each item
+is shown comes from ``display_class``. File paths resolve inside the practice only (as the daemon's content route does):
+a stored path that escapes the practice root is not read.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from pathlib import Path
+from typing import Any
+
+from empirica.core.source_display import display_class
+
+_PATH_PREFIXES = ("", ".empirica/sources", "docs", "docs/sources")
+_MAX_TEXT_BYTES = 1024 * 1024
+
+#: The table each artifact type lives in, and the field that names it.
+ARTIFACT_TYPES = {
+    "project_findings": ("finding", "finding"),
+    "project_unknowns": ("unknown", "unknown"),
+    "project_dead_ends": ("dead_end", "approach"),
+    "mistakes_made": ("mistake", "mistake"),
+    "assumptions": ("assumption", "assumption"),
+    "decisions": ("decision", "choice"),
+    "goals": ("goal", "objective"),
+}
+_SKIPPED_FIELDS = {"id", "project_id", "session_id", "transaction_id", "goal_id", "subtask_id", "finding_data"}
+
+
+def _row(conn, sql: str, args: tuple) -> dict | None:
+    cur = conn.execute(sql, args)
+    names = [d[0] for d in cur.description]
+    r = cur.fetchone()
+    return dict(zip(names, r)) if r else None
+
+
+def _inside(root: Path, raw: str) -> Path | None:
+    """The first existing file for ``raw`` under the practice root's usual source folders; None if none, or if it escapes."""
+    if not raw:
+        return None
+    for prefix in _PATH_PREFIXES:
+        candidate = (root / prefix / raw) if prefix else (root / raw)
+        try:
+            resolved = candidate.resolve()
+            resolved.relative_to(root)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        try:
+            if resolved.is_file():
+                return resolved
+        except OSError:
+            continue
+    return None
+
+
+def _read_text(path: Path) -> str | None:
+    try:
+        data = path.read_bytes()[:_MAX_TEXT_BYTES]
+        return data.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _load_source(conn, source_id: str, root: Path) -> dict | None:
+    row = _row(conn, "SELECT * FROM epistemic_sources WHERE id = ? OR cortex_uuid = ?", (source_id, source_id))
+    if not row:
+        return None
+    url = row.get("source_url") or ""
+    display = display_class(row.get("mime_type"), row.get("source_type"), url or row.get("canonical_path"))
+    view: dict[str, Any] = {
+        "kind": "source",
+        "type": row.get("source_type") or "source",
+        "id": row["id"],
+        "title": row.get("title") or url or row["id"],
+        "display": display,
+        "description": row.get("description") or "",
+        "visibility": row.get("visibility") or "local",
+    }
+    if url.lower().startswith(("http://", "https://")):
+        view["url"] = url
+        return view
+    path = _inside(root, url) or _inside(root, row.get("canonical_path") or "")
+    if path:
+        view["path"] = str(path)
+        if display in ("text", "markdown"):
+            view["text"] = _read_text(path)
+    return view
+
+
+def _load_artifact(conn, artifact_id: str) -> dict | None:
+    for table, (atype, title_field) in ARTIFACT_TYPES.items():
+        try:
+            row = _row(conn, f"SELECT * FROM {table} WHERE id = ?", (artifact_id,))
+        except Exception:
+            continue
+        if not row:
+            continue
+        lines = [
+            f"{k}: {v}"
+            for k, v in row.items()
+            if k not in _SKIPPED_FIELDS and k != title_field and v not in (None, "", "{}", "[]")
+        ]
+        return {
+            "kind": "artifact",
+            "type": atype,
+            "id": row["id"],
+            "title": str(row.get(title_field) or row["id"]),
+            "display": "text",
+            "text": "\n".join(lines),
+            "visibility": row.get("visibility") or "local",
+        }
+    return None
+
+
+def load(conn, item: dict, project_root: str) -> dict | None:
+    """The view of a resolved item ({kind, id}): title, display class, and its text, path or url when there is one."""
+    root = Path(project_root).resolve()
+    if item.get("kind") == "source":
+        return _load_source(conn, item["id"], root)
+    return _load_artifact(conn, item["id"])
+
+
+def render_html(view: dict) -> str:
+    """A self-contained page for one item. Every value is escaped; media embed the local file."""
+    esc = html.escape
+    title = esc(str(view.get("title") or ""))
+    meta = esc(
+        f"{view.get('type', '')} · {view.get('display', '')} · {view.get('visibility', '')} · {view.get('id', '')}"
+    )
+    body = ""
+    display = view.get("display")
+    path = view.get("path")
+    uri = Path(path).as_uri() if path else ""
+    if view.get("url"):
+        body = f'<p><a href="{esc(view["url"])}" rel="noopener noreferrer">{esc(view["url"])}</a></p>'
+    elif display in ("text", "markdown") and view.get("text") is not None:
+        body = f"<pre>{esc(view['text'])}</pre>"
+    elif display == "image" and uri:
+        body = f'<img src="{esc(uri)}" alt="{title}">'
+    elif display == "pdf" and uri:
+        body = f'<embed src="{esc(uri)}" type="application/pdf" width="100%" height="90%">'
+    elif display in ("audio", "video") and uri:
+        body = f'<{display} controls src="{esc(uri)}"></{display}>'
+    elif uri:
+        body = f'<p><a href="{esc(uri)}">{esc(path or "")}</a></p>'
+    else:
+        body = "<p>No content stored on this machine for this item.</p>"
+    desc = f"<p>{esc(view['description'])}</p>" if view.get("description") else ""
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+        f"<title>{title}</title><style>body{{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;"
+        "padding:0 1rem}pre{white-space:pre-wrap;background:#f4f4f4;padding:1rem}img{max-width:100%}"
+        ".m{color:#666;font-size:.9rem}</style></head>"
+        f"<body><h1>{title}</h1><p class='m'>{meta}</p>{desc}{body}</body></html>"
+    )
+
+
+def render_terminal(view: dict) -> str:
+    """Plain text for the cockpit pane; the pane program adds terminal rendering (markdown, images) where it can."""
+    head = (
+        f"{view.get('title')}\n{view.get('type')} · {view.get('display')} · {view.get('visibility')} · {view.get('id')}"
+    )
+    parts = [head, "─" * min(80, max(20, len(str(view.get("title") or ""))))]
+    if view.get("description"):
+        parts.append(str(view["description"]))
+    if view.get("url"):
+        parts.append(view["url"])
+    elif view.get("text") is not None:
+        parts.append(view["text"])
+    elif view.get("path"):
+        parts.append(f"file: {view['path']}")
+    return "\n".join(parts)
+
+
+def to_json(view: dict) -> str:
+    return json.dumps(view, default=str)
