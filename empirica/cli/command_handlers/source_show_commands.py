@@ -262,8 +262,8 @@ def _tmux(*argv: str) -> str | None:
 
 
 def at_machine(away_after: float = AWAY_AFTER_SECONDS) -> bool | None:
-    """True when a tmux client had a keypress within ``away_after`` seconds, False when none did, None when no client
-    can be read (no tmux): then nobody can tell, and the caller assumes the person is here."""
+    """True when a tmux client had a keypress within ``away_after`` seconds, False when none did, None when nobody can tell
+    (no tmux, or a server with no client attached): then the caller assumes the person is here."""
     out = _tmux("list-clients", "-F", "#{client_name} #{client_activity}")
     if out is None:
         return None  # no tmux here: nobody can tell
