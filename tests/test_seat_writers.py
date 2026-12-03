@@ -1057,3 +1057,16 @@ def test_the_original_owner_adopts_its_unclaimed_windows_work(tmp_path):
     pc._settle_own_work(root)
     assert dict(_rows(root, "SELECT session_id, project_id FROM sessions")) == {"w": DAVID}
     assert dict(_rows(root, "SELECT id, project_id FROM project_findings")) == {"f": DAVID, "g": "unresolved-project"}
+
+
+THIRD = "70000000-0000-4000-8000-000000000007"
+
+
+@pytest.mark.parametrize("make", [lambda p: _claimed(p), lambda p: _clone(p, SHARED)])
+def test_a_session_pinned_to_another_practice_keeps_its_pin(tmp_path, make):
+    """session-create --project-id OTHER in a shared clone (1.17.21 sweep): only an id this clone could have bound by
+    mistake (the tracked id, an owners entry) is corrected; a third practice's id was chosen, and stays."""
+    root = make(tmp_path)
+    db = _session_store(root, "s1", THIRD)
+    assert yaml_cache.correct_session_row(db.conn, "s1") == THIRD
+    assert [r[0] for r in db.conn.execute("SELECT project_id FROM sessions")] == [THIRD]

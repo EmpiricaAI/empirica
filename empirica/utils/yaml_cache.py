@@ -323,13 +323,28 @@ def own_copy_for_store(db_path: str | Path | None, project_id: str | None) -> tu
     return (True, own) if applies else (False, project_id)
 
 
+def _bindable_by_mistake(db_file) -> set[str]:
+    """The ids a shared clone's session row could name by mistake: the tracked id (bound before a claim) and the owners
+    entries (another member's copy). Any other id was chosen with --project-id. Empty when the yaml cannot be read."""
+    try:
+        tracked = load_yaml_cached(Path(str(db_file)).parent.parent / "project.yaml")
+    except Exception:
+        return set()
+    ids = {tracked.get("project_id")}
+    owners = tracked.get("owners")
+    if isinstance(owners, dict):
+        ids |= set(owners.values())
+    return {i for i in ids if isinstance(i, str) and i}
+
+
 def correct_session_row(conn, session_id: str | None) -> str | None:
     """Make a session row in a shared practice's store name this clone's own copy, or nothing (goal c4714d29).
 
     A session bound while the clone still read the tracked id (before an owners map arrived, or before it claimed)
     keeps naming it, and some twenty readers stamp or send whatever the row says. Correcting the row at the points
     every session passes through (session start, compaction, each transaction, get_session) keeps them all on the
-    clone's own copy. Returns the row's project_id after correction; unmarked stores are never touched."""
+    clone's own copy. A row naming a third practice was pinned with --project-id and is left alone. Returns the row's
+    project_id after correction; unmarked stores are never touched."""
     if not session_id:
         return None
     try:
@@ -350,6 +365,8 @@ def correct_session_row(conn, session_id: str | None) -> str | None:
     except Exception:
         return None
     applies, own = own_copy_for_store(db_file, current)
+    if applies and own != current and current and current not in _bindable_by_mistake(db_file):
+        return current  # pinned with --project-id to a third practice: chosen, not stale (1.17.21 sweep)
     if applies and own != current:
         try:
             conn.execute("UPDATE sessions SET project_id = ? WHERE session_id = ?", (own, session_id))
