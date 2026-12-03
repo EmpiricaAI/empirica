@@ -92,6 +92,73 @@ def resolve(conn, ref: str) -> dict | None:
     return None
 
 
+def _words(text: str) -> list[str]:
+    import re
+
+    return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) >= 2]
+
+
+def search(conn, query: str, limit: int = 200) -> list[dict]:
+    """Sources and artifacts here matching the words, best first: a word in a source's title scores 3, in an artifact's
+    text 2 (its whole text stands as its title, so it matches more by chance), in a description or address 1. Archived sources are left out. Lexical on purpose: it runs without Qdrant, and a person names what they
+    remember of a title."""
+    from empirica.core.source_view import ARTIFACT_TYPES
+
+    words = _words(query)
+    if not words:
+        return []
+    like = " OR ".join(["lower({col}) LIKE ?"] * len(words))
+    args = tuple(f"%{w}%" for w in words)
+    found: list[dict] = []
+
+    def score(title: str, other: str = "", in_title: int = 3) -> int:
+        t, o = set(_words(title)), set(_words(other))
+        return sum(in_title if w in t else 1 if w in o else 0 for w in words)
+
+    try:
+        rows = conn.execute(
+            "SELECT id, title, description, source_url, visibility, cortex_uuid FROM epistemic_sources "
+            f"WHERE coalesce(archived, 0) = 0 AND ({like.format(col='title')} OR {like.format(col='description')}) "
+            f"LIMIT {int(limit)}",
+            args + args,
+        ).fetchall()
+    except Exception:
+        rows = []
+    for r in rows:
+        found.append(
+            {
+                "kind": "source", "id": r[0], "ref": r[5] or r[0], "visibility": r[4] or "local", "type": "source",
+                "title": r[1] or r[3] or r[0], "score": score(r[1] or "", f"{r[2] or ''} {r[3] or ''}"),
+            }
+        )  # fmt: skip
+    for table, (atype, field) in ARTIFACT_TYPES.items():
+        try:
+            rows = conn.execute(
+                f"SELECT id, {field}, visibility FROM {table} WHERE {like.format(col=field)} LIMIT {int(limit)}", args
+            ).fetchall()
+        except Exception:
+            continue
+        for r in rows:
+            found.append(
+                {
+                    "kind": "artifact", "id": r[0], "ref": r[0], "visibility": r[2] or "local", "type": atype,
+                    "title": str(r[1] or r[0]), "score": score(str(r[1] or ""), in_title=2),
+                }
+            )  # fmt: skip
+    found = [f for f in found if f["score"] > 0]
+    found.sort(key=lambda f: (-f["score"], f["kind"] != "source"))
+    return found
+
+
+def is_clear(found: list[dict]) -> bool:
+    """One match, or the best scoring at least half again as much as the next: show it without asking."""
+    if not found:
+        return False
+    if len(found) == 1:
+        return True
+    return found[0]["score"] >= 1.5 * found[1]["score"]
+
+
 def _when(value) -> str:
     """Cortex returns the expiry as epoch seconds; say it as a local time."""
     from datetime import datetime
@@ -319,11 +386,25 @@ def handle_source_show_command(args) -> int:
     if getattr(args, "watch", False):
         return _watch()
     ref = (getattr(args, "ref", None) or getattr(args, "id", None) or "").strip()
+    query = (getattr(args, "query", None) or "").strip()
     db = _open_db()
     try:
+        if query and not ref:
+            found = search(db.conn, query)
         item = resolve(db.conn, ref) if ref else None
     finally:
         db.close()
+    if query and not ref:
+        if not found:
+            return done({"ok": False, "error": "no_match", "query": query}, f"❌ nothing here matches {query!r}")
+        if not is_clear(found):
+            top = [{k: c[k] for k in ("id", "kind", "type", "title", "score", "visibility")} for c in found[:4]]
+            lines = "\n".join(f"  {c['id'][:8]}  {c['type']:<10} {c['title'][:70]}" for c in top)
+            return done(
+                {"ok": False, "error": "ambiguous", "query": query, "recommended": top[0]["id"], "candidates": top},
+                f"❓ {len(found)} matches for {query!r}; the most likely first:\n{lines}",
+            )
+        item = found[0]
     if item is None:
         msg = f"{ref or 'no id'}: not in this practice (or the prefix matches several)"
         return done({"ok": False, "error": msg}, f"❌ {msg}")

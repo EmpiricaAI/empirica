@@ -46,7 +46,7 @@ def db(tmp_path):
 
 
 def _args(ref, **extra):
-    base = {"to": "phone", "create_pane": False, "watch": False, "ref": None}
+    base = {"to": "phone", "create_pane": False, "watch": False, "ref": None, "query": None}
     return argparse.Namespace(id=ref, practice=None, output="json", cortex_url=None, api_key=None, **{**base, **extra})
 
 
@@ -161,3 +161,70 @@ def test_a_local_item_goes_to_the_browser_without_leaving_the_machine(db, monkey
     page = tmp_path / "5c000000-0000-4000-8000-000000000002.html"
     assert code == 0 and out["to"] == "browser" and opened == [page.as_uri()]
     assert "Mine" in page.read_text() and (page.stat().st_mode & 0o077) == 0
+
+
+# --- --query: find by words; a clear winner is shown, else one predictive question (David 2026-12-03) ----------------
+
+
+@pytest.fixture
+def words_db(db):
+    rows = [
+        ("5c000000-0000-4000-8000-0000000000a1", "Pricing model for the consult offer", "tiers and discounts"),
+        ("5c000000-0000-4000-8000-0000000000a2", "Pricing notes", "older draft"),
+        ("5c000000-0000-4000-8000-0000000000a3", "Onboarding checklist", "pricing is mentioned once"),
+    ]
+    for sid, title, desc in rows:
+        db.conn.execute(
+            "INSERT INTO epistemic_sources (id, project_id, source_type, title, description, confidence, epistemic_layer, "
+            "visibility, discovered_at) VALUES (?, 'p', 'document', ?, ?, 0.7, 'noetic', 'shared', 0)",
+            (sid, title, desc),
+        )
+    db.conn.execute(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, confidence, epistemic_layer, visibility, "
+        "discovered_at, archived) VALUES ('5c000000-0000-4000-8000-0000000000a9', 'p', 'document', "
+        "'Pricing model consult offer archived', 0.7, 'noetic', 'shared', 0, 1)"
+    )
+    db.conn.commit()
+    return db
+
+
+def test_a_clear_winner_is_found_by_words(words_db):
+    found = ss.search(words_db.conn, "consult pricing model")
+    assert found[0]["id"].endswith("a1") and ss.is_clear(found)
+    assert all(not c["id"].endswith("a9") for c in found)  # archived sources are not offered
+
+
+def test_close_matches_are_ranked_not_guessed(words_db):
+    found = ss.search(words_db.conn, "pricing")
+    assert len(found) >= 3 and not ss.is_clear(found)
+    assert found[0]["score"] >= found[1]["score"]
+
+
+def test_an_ambiguous_query_returns_candidates_with_the_top_one_recommended(words_db, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ss, "_open_db", lambda: SimpleNamespace(conn=words_db.conn, close=lambda: None))
+    code = ss.handle_source_show_command(_args(None, query="pricing", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "ambiguous"
+    assert out["recommended"] == out["candidates"][0]["id"] and len(out["candidates"]) <= 4
+
+
+def test_a_query_with_no_match_says_so(words_db, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ss, "_open_db", lambda: SimpleNamespace(conn=words_db.conn, close=lambda: None))
+    code = ss.handle_source_show_command(_args(None, query="zebra quantum", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "no_match"
+
+
+def test_a_source_title_outranks_an_artifact_that_only_mentions_the_words(words_db):
+    """An artifact's text is all 'title': a long finding containing the words must not tie with the source named by them."""
+    words_db.conn.execute(
+        "INSERT INTO project_findings (id, project_id, session_id, finding, created_timestamp, finding_data, visibility) "
+        "VALUES ('f1000000-0000-4000-8000-0000000000b1', 'p', 's', "
+        "'The onboarding checklist review found the consult pricing model needs a second pass', 0, '{}', 'shared')"
+    )
+    found = ss.search(words_db.conn, "consult pricing model")
+    assert found[0]["kind"] == "source" and ss.is_clear(found)

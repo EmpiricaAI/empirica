@@ -1604,6 +1604,13 @@ def add_checkpoint_parsers(subparsers):
     source_show_parser.add_argument("ref", nargs="?", help="Source or artifact id (or a unique prefix, 8+ chars)")
     source_show_parser.add_argument("--id", help="The same id, as a flag")
     source_show_parser.add_argument(
+        "--query",
+        help=(
+            "Find it by words instead of an id: the best match is shown when it is clear; otherwise the ranked "
+            "candidates come back (error ambiguous, the most likely first) for one question to the person"
+        ),
+    )
+    source_show_parser.add_argument(
         "--to",
         choices=["auto", "pane", "browser", "phone"],
         default="auto",
