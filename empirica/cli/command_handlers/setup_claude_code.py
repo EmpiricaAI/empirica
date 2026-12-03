@@ -883,6 +883,29 @@ def _register_all_hooks(settings, plugin_dir, python_cmd, output_format):
         output_format,
     )
 
+    # Sources at the moment they arise (goal 26056aa1): records reads and produced documents, prompts to register them.
+    source_prompt_script = f"{python_cmd} {plugin_dir}/hooks/source-prompt.py"
+    _register_hook(
+        settings,
+        "PostToolUse",
+        "source-prompt",
+        [
+            {
+                "matcher": "Write|Read|WebFetch|WebSearch|Artifact|mcp__claude_ai_Claude_Docs__batch",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": source_prompt_script,
+                        "timeout": LIGHT_HOOK_TIMEOUT,
+                        "allowFailure": True,
+                    }
+                ],
+            },
+        ],
+        "PostToolUse (source prompt) hook",
+        output_format,
+    )
+
     task_script = f"{python_cmd} {plugin_dir}/hooks/task-completed.py"
     _register_hook(
         settings,

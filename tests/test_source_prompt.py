@@ -102,3 +102,19 @@ def test_postflight_accepts_the_source_exemptions_key():
     from empirica.cli.command_handlers import _workflow_postflight as wp
 
     assert "source_exemptions" in wp.POSTFLIGHT_TOP_LEVEL_KEYS
+
+
+def test_setup_registers_the_source_prompt_hook():
+    """Hooks are registered by setup_claude_code's own code, not read from the template: the hook must be wired there
+    or it never runs (found when deploying 1.17.21)."""
+    from empirica.cli.command_handlers import setup_claude_code as scc
+
+    settings: dict = {}
+    from pathlib import Path
+
+    scc._register_all_hooks(settings, Path("/plugin"), "python3", "json")
+    commands = [h["command"] for e in settings["hooks"]["PostToolUse"] for h in e["hooks"]]
+    entry = next(
+        e for e in settings["hooks"]["PostToolUse"] if any("source-prompt.py" in h["command"] for h in e["hooks"])
+    )
+    assert any("source-prompt.py" in c for c in commands) and "Artifact" in entry["matcher"]
