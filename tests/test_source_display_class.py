@@ -45,3 +45,19 @@ def test_mime_parameters_and_case_are_ignored():
 
 def test_every_answer_is_in_the_closed_set():
     assert set(DISPLAY_CLASSES) == {"text", "markdown", "image", "pdf", "url", "audio", "video", "file"}
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("notes.md.bak", "file"),  # the extension is not the last one
+        ("page.mdx", "file"),  # a longer extension sharing the prefix
+        ("README", "file"),  # no extension at all
+        ("happy", "file"),  # ends in a code extension's letters, without the dot
+        ("module.pyc", "file"),  # compiled, not text
+        ("https://example.com/docs/guide.md?plain=1", "markdown"),  # a query after the path does not hide it
+    ],
+)
+def test_extension_matching_does_not_fire_on_near_misses(url, expected):
+    """The extension lists match the path's last extension only (registered in tests/test_matcher_inventory.py)."""
+    assert display_class(None, None, url) == expected

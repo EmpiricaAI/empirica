@@ -26,6 +26,12 @@ NEAR_MISS_TESTS: dict[str, str] = {
     "empirica/plugins/claude-code-integration/hooks/context-shift-tracker.py:_NOTIFICATION_STARTS": (
         "tests/test_context_shift_skips_notifications.py::test_a_person_prompt_is_still_counted"
     ),
+    "empirica/core/source_display.py:_MARKDOWN_EXTENSIONS": (
+        "tests/test_source_display_class.py::test_extension_matching_does_not_fire_on_near_misses"
+    ),
+    "empirica/core/source_display.py:_TEXT_EXTENSIONS": (
+        "tests/test_source_display_class.py::test_extension_matching_does_not_fire_on_near_misses"
+    ),
 }
 
 #: Matchers that existed when the inventory began (2026-11-13), without a near-miss test. Add one and move the entry to
