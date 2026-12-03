@@ -19,6 +19,8 @@ import io
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from empirica.cli.command_handlers.artifact_log_commands import (
     _detect_external_citations,
     _has_explicit_source,
@@ -85,14 +87,15 @@ def test_has_source_true_when_evidence_refs_set():
     assert _has_explicit_source(args) is True
 
 
-def test_has_source_true_when_epistemic_source_search():
-    args = SimpleNamespace(epistemic_source="search")
-    assert _has_explicit_source(args) is True
+@pytest.mark.parametrize("tag", ["search", "mixed"])
+def test_an_epistemic_source_tag_is_not_provenance(tag):
+    """Goal 26056aa1 (David 2026-12-03): the tag says how an artifact was reached, not what it came from; counting it as
+    provenance silenced the nudge on the search-based artifacts that need a source most."""
+    assert _has_explicit_source(SimpleNamespace(epistemic_source=tag)) is False
 
 
-def test_has_source_true_when_epistemic_source_mixed():
-    args = SimpleNamespace(epistemic_source="mixed")
-    assert _has_explicit_source(args) is True
+def test_an_inline_cite_is_provenance():
+    assert _has_explicit_source(SimpleNamespace(cite_title="Spec")) is True
 
 
 def test_has_source_false_when_epistemic_source_intuition():
@@ -152,11 +155,11 @@ def test_warn_silent_when_evidence_provided(monkeypatch):
     assert out == ""
 
 
-def test_warn_silent_when_epistemic_source_search(monkeypatch):
+def test_warn_fires_for_a_search_tagged_artifact_even_without_a_citation(monkeypatch):
     monkeypatch.delenv("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE", raising=False)
     args = SimpleNamespace(output="human", epistemic_source="search")
-    out = _capture_stderr_for(args, "Per https://example.com/spec...")
-    assert out == ""
+    out = _capture_stderr_for(args, "the cache halves latency")
+    assert "source-provenance" in out and "--epistemic-source search" in out
 
 
 def test_warn_emits_when_epistemic_source_intuition(monkeypatch):
@@ -168,12 +171,12 @@ def test_warn_emits_when_epistemic_source_intuition(monkeypatch):
     assert "source-provenance" in out
 
 
-def test_warn_silent_when_output_json(monkeypatch):
-    """JSON consumers (programmatic callers) shouldn't get stderr noise."""
+def test_warn_reaches_a_json_caller_on_stderr(monkeypatch):
+    """AIs call the log commands with --output json; stderr keeps the JSON clean and still reaches the model."""
     monkeypatch.delenv("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE", raising=False)
     args = SimpleNamespace(output="json")
     out = _capture_stderr_for(args, "Per https://example.com/spec...")
-    assert out == ""
+    assert "source-provenance" in out
 
 
 def test_warn_silent_when_env_suppress_set(monkeypatch):
@@ -200,7 +203,15 @@ def test_warn_message_includes_actionable_remediation(monkeypatch):
     monkeypatch.delenv("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE", raising=False)
     args = SimpleNamespace(output="human")
     out = _capture_stderr_for(args, "see https://example.com/x")
-    # Should include all three remediation paths
-    assert "source-add" in out
-    assert "--epistemic-source" in out
-    assert "EMPIRICA_SUPPRESS_PROVENANCE_NUDGE" in out
+    assert "--cite" in out and "source-add" in out and "EMPIRICA_SUPPRESS_PROVENANCE_NUDGE" in out
+
+
+def test_warn_suggests_this_conversations_reads(monkeypatch, tmp_path):
+    monkeypatch.delenv("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from empirica.core import source_prompt
+
+    source_prompt.record("conv-1", "read", "/work/acme/docs/spec.md")
+    monkeypatch.setattr("empirica.utils.session_resolver.get_claude_session_id", lambda: "conv-1")
+    out = _capture_stderr_for(SimpleNamespace(output="json", epistemic_source="search"), "x")
+    assert '--cite "spec.md" --cite-url "/work/acme/docs/spec.md"' in out

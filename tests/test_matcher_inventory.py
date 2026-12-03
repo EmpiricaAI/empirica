@@ -26,6 +26,9 @@ NEAR_MISS_TESTS: dict[str, str] = {
     "empirica/plugins/claude-code-integration/hooks/context-shift-tracker.py:_NOTIFICATION_STARTS": (
         "tests/test_context_shift_skips_notifications.py::test_a_person_prompt_is_still_counted"
     ),
+    "empirica/core/source_prompt.py:DOCUMENT_EXTENSIONS": (
+        "tests/test_source_prompt.py::test_what_counts_as_a_produced_document"
+    ),
     "empirica/core/source_display.py:_MARKDOWN_EXTENSIONS": (
         "tests/test_source_display_class.py::test_extension_matching_does_not_fire_on_near_misses"
     ),

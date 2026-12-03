@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 #: build a payload, and text that teaches one, are tested against this set so the two cannot drift apart unseen.
 POSTFLIGHT_TOP_LEVEL_KEYS = frozenset(
     {
+        "source_exemptions",
         "session_id",
         "vectors",
         "reasoning",
@@ -846,6 +847,7 @@ def _postflight_parse_config_or_legacy(args):
         claims = config_data.get("claims")
         if not isinstance(claims, list):
             claims = None
+        args.source_exemptions = config_data.get("source_exemptions")  # read by the produced-documents check
         falsifiers = config_data.get("falsifiers")
         if not isinstance(falsifiers, list):
             falsifiers = None
@@ -2302,6 +2304,52 @@ def _validate_postflight_preconditions(session_id: str) -> tuple[bool, str | Non
         return True, f"precondition check skipped ({type(e).__name__}: {e})"
 
 
+def unregistered_sources_refusal(conn, session: str, since: float, exemptions) -> dict | None:
+    """A refusal when documents produced in this transaction are neither registered as sources nor exempted with a
+    one-line reason, else None (goal 26056aa1, David 2026-12-03: prompt at the moment, check at POSTFLIGHT)."""
+    from empirica.core.source_prompt import register_command, unregistered_produced
+
+    exempt = {
+        e["ref"]
+        for e in (exemptions if isinstance(exemptions, list) else [])
+        if isinstance(e, dict) and e.get("ref") and str(e.get("reason") or "").strip()
+    }
+    missing = [ref for ref in unregistered_produced(conn, session, since) if ref not in exempt]
+    if not missing:
+        return None
+    commands = "\n".join(f"  {register_command(ref)}" for ref in missing)
+    return {
+        "unregistered": missing,
+        "message": (
+            f"{len(missing)} document(s) produced in this transaction are not registered as sources. Register each:\n"
+            f"{commands}\nor, if one is not a source, list it under source_exemptions with a one-line reason: "
+            '[{"ref": "<path or url>", "reason": "..."}]. Nothing was recorded; fix and submit again.'
+        ),
+    }
+
+
+def _produced_documents_check(session_id: str, args) -> dict | None:
+    """The refusal for this POSTFLIGHT, or None. Window: since this session's latest PREFLIGHT. Never raises."""
+    try:
+        from empirica.data.session_database import SessionDatabase
+        from empirica.utils.session_resolver import get_claude_session_id
+
+        conversation = get_claude_session_id()
+        if not conversation:
+            return None
+        db = SessionDatabase()
+        try:
+            row = db.conn.execute(
+                "SELECT MAX(timestamp) FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT'", (session_id,)
+            ).fetchone()
+            since = float(row[0]) if row and isinstance(row[0], (int, float)) else 0.0
+            return unregistered_sources_refusal(db.conn, conversation, since, getattr(args, "source_exemptions", None))
+        finally:
+            db.close()
+    except Exception:
+        return None
+
+
 def handle_postflight_submit_command(args):
     """Handle postflight-submit command - AI-first with config file support.
 
@@ -2340,6 +2388,22 @@ def handle_postflight_submit_command(args):
             else:
                 print(f"❌ {result['message']}")
             return 1  # a failed POSTFLIGHT exited 0 (0f68032f #5); nothing was written, the user can fix and retry
+
+        sources_refusal = _produced_documents_check(session_id, args)
+        if sources_refusal:
+            result = {
+                "ok": False,
+                "session_id": session_id,
+                "message": sources_refusal["message"],
+                "unregistered_sources": sources_refusal["unregistered"],
+                "persisted": False,
+                "loop_state": "open",
+            }
+            if output_format == "json":
+                print(json.dumps(result, indent=2))
+            else:
+                print(f"❌ {result['message']}")
+            return 1
 
         # warnings: collects soft-failures from stages 5-7
         warnings: list[dict] = []

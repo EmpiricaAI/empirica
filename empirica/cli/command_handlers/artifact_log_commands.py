@@ -137,59 +137,57 @@ def _detect_external_citations(text: str | None) -> list[str]:
 
 
 def _has_explicit_source(args) -> bool:
-    """True if the user provided any explicit provenance flag.
+    """True if the artifact names where it came from: --source ids, --cite (an inline source), or --evidence refs.
 
-    Counts: --source (source_ids), --evidence (evidence_refs), or any
-    --epistemic-source other than 'intuition'. The intuition tag is a
-    declaration of "no external source", so it counts as honest absence
-    rather than provenance.
-    """
-    if getattr(args, "source_ids", None):
-        return True
-    if getattr(args, "evidence_refs", None):
-        return True
-    epistemic_source = getattr(args, "epistemic_source", None)
-    return bool(epistemic_source) and epistemic_source != "intuition"
+    --epistemic-source is not provenance: it says HOW the artifact was reached (search, intuition), not WHAT it came
+    from. Counting it as provenance silenced the nudge on exactly the search-based artifacts that need a source: 5 of 232
+    in 30 days cited one (goal 26056aa1, 2026-12-03)."""
+    return bool(
+        getattr(args, "source_ids", None) or getattr(args, "cite_title", None) or getattr(args, "evidence_refs", None)
+    )
 
 
 def _warn_unsourced_citations_if_needed(args, *texts: str | None) -> None:
-    """Emit a stderr nudge when artifact text shows external citation but
-    no provenance flag is set. Non-blocking; the artifact still logs.
+    """Prompt for a source when an artifact shows it came from something but names none. Non-blocking; the artifact still
+    logs (David 2026-12-03: prompt now, check at POSTFLIGHT, never block logging).
 
-    Suppressed when --output json (machine consumers don't want stderr
-    noise interleaved) and when EMPIRICA_SUPPRESS_PROVENANCE_NUDGE=1.
-    """
-    if getattr(args, "output", "human") == "json":
-        return
+    Fires for citation-looking text, and for any artifact tagged --epistemic-source search or mixed. It names this
+    conversation's latest reads (recorded by the source-prompt hook) as ready --cite values. Goes to stderr, which the
+    model sees, so JSON output stays clean and the prompt still reaches it. EMPIRICA_SUPPRESS_PROVENANCE_NUDGE=1 silences it."""
     import os
 
-    if os.environ.get("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE"):
+    if os.environ.get("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE") or _has_explicit_source(args):
         return
-    if _has_explicit_source(args):
-        return
-
     citations: list[str] = []
     for text in texts:
         citations.extend(_detect_external_citations(text))
         if len(citations) >= 3:
             citations = citations[:3]
             break
-
-    if not citations:
+    searched = getattr(args, "epistemic_source", None) in ("search", "mixed")
+    if not citations and not searched:
         return
+    reads: list[str] = []
+    try:
+        import time
 
-    summary = "; ".join(citations)
-    print(
-        f"⚠ source-provenance: external citation detected ({summary}) but no "
-        f"--source provided. Either:\n"
-        f'   1. `empirica source-add --title "..." --url "..." --noetic` then '
-        f"re-log with `--source <id>`\n"
-        f"   2. Tag intent with `--epistemic-source search` to record that you "
-        f"retrieved external material this session\n"
-        f"   3. Pass `EMPIRICA_SUPPRESS_PROVENANCE_NUDGE=1` if this artifact "
-        f"genuinely has no external origin (citation is illustrative).",
-        file=sys.stderr,
+        from empirica.core.source_prompt import recent_reads
+        from empirica.utils.session_resolver import get_claude_session_id
+
+        session = get_claude_session_id()
+        reads = recent_reads(session, time.time() - 6 * 3600) if session else []
+    except Exception:
+        reads = []
+    why = (
+        f"it cites {'; '.join(citations)}" if citations else f"it is tagged --epistemic-source {args.epistemic_source}"
     )
+    lines = [f"⚠ source-provenance: this artifact names no source, yet {why}. Name what it came from:"]
+    for ref in reads:
+        lines.append(f'   --cite "{Path(ref).name if not ref.startswith("http") else ref}" --cite-url "{ref}"')
+    if not reads:
+        lines.append('   --cite "<title>" --cite-url "<path or url>"   (or `empirica source-add`, then --source <id>)')
+    lines.append("   Re-log with one, or set EMPIRICA_SUPPRESS_PROVENANCE_NUDGE=1 when it truly came from no source.")
+    print("\n".join(lines), file=sys.stderr)
 
 
 # ── Edge declaration (inline graph linkage) ──

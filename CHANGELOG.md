@@ -5,6 +5,17 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Artifacts cite what they came from, and documents you produce become sources.** A hook records what a
+  conversation reads and produces. A log command with `--epistemic-source search` or a citation in its text but no
+  `--source`/`--cite` now prompts, on stderr so JSON callers see it too, with the latest reads as ready `--cite` values
+  (the tag alone no longer counts as provenance). Writing a document file, publishing a Claude artifact or creating
+  a Claude Doc prints the `source-add ... --praxic` command, and POSTFLIGHT refuses while a produced document is
+  neither registered nor listed under `source_exemptions` with a reason. Logging is never blocked.
+
 ## [1.17.21] - 2026-12-03
 
 Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry it writes.

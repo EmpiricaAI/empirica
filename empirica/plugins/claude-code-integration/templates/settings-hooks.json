@@ -226,6 +226,17 @@
             "allowFailure": true
           }
         ]
+      },
+      {
+        "matcher": "Write|Read|WebFetch|WebSearch|Artifact|mcp__claude_ai_Claude_Docs__batch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 PLUGIN_DIR/hooks/source-prompt.py",
+            "timeout": 10,
+            "allowFailure": true
+          }
+        ]
       }
     ],
     "TaskCompleted": [
