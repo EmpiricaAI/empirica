@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletes, while the item stays local and out of Cortex's catalogue; it then suggests sharing it with your
   organisation. Every phone send now says the link opens without a sign-in, so anyone it is forwarded to can see it.
 
+- **`source-show --share-with <org.tenant.practice>` sends an item to another person**: the owner of that seat (in
+  your organisation, or one whose agreement admits it) gets a one-item link for 24 hours that rests on your access.
+  A local item is not shared. Without Cortex, `--to auto` always shows the item on this machine.
+
 ## [1.17.21] - 2026-12-03
 
 Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry it writes.

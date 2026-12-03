@@ -452,7 +452,7 @@ def _root_of(db) -> str:
     return str(root_of(Path.cwd()) or Path.cwd())
 
 
-def _to_phone(args, item: dict, done) -> int:
+def _to_phone(args, item: dict, done, share_with: str | None = None) -> int:
     cortex_url, bearer = _cortex(args)
     if not (cortex_url and bearer):
         hint = (
@@ -460,14 +460,31 @@ def _to_phone(args, item: dict, done) -> int:
         )
         return done({"ok": False, "error": "no_cortex", "hint": hint}, f"❌ {hint}")
     if item["visibility"] == "local":
+        if share_with:
+            share = f"empirica update-artifacts (type {item['kind']}, id {item['id']}, visibility shared)"
+            hint = (
+                "a local item is not shared with someone else (an upload is for you alone). Share it with your "
+                f"organisation first ({share}), then --share-with again."
+            )
+            return done({"ok": False, "error": "local", "hint": hint}, f"❌ {hint}")
         return _upload_local(args, item, cortex_url, bearer, done)
     payload: dict[str, Any] = {"kind": item["kind"], "ref": item["ref"]}
+    if share_with:
+        payload["to"] = share_with  # cortex 82d8c9b2: the seat's owner gets the one-item link, resting on your access
     if getattr(args, "practice", None):
         payload["practice"] = args.practice
     status, body = _post_json(f"{cortex_url.rstrip('/')}/v1/show", bearer, payload)
     if status == 200 and body.get("ok"):
         keys = ("kind", "ref", "practice", "sent", "link_expires_at")
         result = {"ok": True, "to": "phone", **{k: body.get(k) for k in keys}, "note": LINK_WARNING}
+        if share_with:
+            result["shared_with"] = body.get("shared_with") or share_with
+            note = (
+                f"Shared with {result['shared_with']}: they get a one-item link for 24 h, resting on your access "
+                f"(it opens nothing if you lose it). {LINK_WARNING}"
+            )
+            result["note"] = note
+            return done(result, f"🤝 {note}")
         return done(
             result,
             f"📱 sent to your phone: {item['kind']} {item['id'][:8]} (link valid until "
@@ -591,6 +608,13 @@ def handle_source_show_command(args) -> int:
     if item is None:
         msg = f"{ref or 'no id'}: not in this practice (or the prefix matches several)"
         return done({"ok": False, "error": msg}, f"❌ {msg}")
+    share_with = (getattr(args, "share_with", None) or "").strip()
+    if share_with:
+        parts = share_with.split(".")
+        if len(parts) != 3 or not all(parts):
+            hint = f"--share-with takes the canonical seat org.tenant.practice, got {share_with!r}"
+            return done({"ok": False, "error": "bad_seat", "hint": hint}, f"❌ {hint}")
+        return _to_phone(args, item, done, share_with=share_with)
     to = getattr(args, "to", None) or "auto"
     if to == "auto" and getattr(args, "create_pane", False):
         to = "pane"  # asking for a pane to be opened is asking for the pane (sweep 2)

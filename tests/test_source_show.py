@@ -46,7 +46,7 @@ def db(tmp_path):
 
 
 def _args(ref, **extra):
-    base = {"to": "phone", "create_pane": False, "watch": False, "ref": None, "query": None}
+    base = {"to": "phone", "create_pane": False, "watch": False, "ref": None, "query": None, "share_with": None}
     return argparse.Namespace(id=ref, practice=None, output="json", cortex_url=None, api_key=None, **{**base, **extra})
 
 
@@ -356,3 +356,47 @@ def test_the_practice_root_is_the_store_that_was_opened(tmp_path):
 
     store = tmp_path / "acme" / ".empirica" / "sessions" / "sessions.db"
     assert ss._root_of(SimpleNamespace(db_path=str(store))) == str(tmp_path / "acme")
+
+
+# --- sharing with another person (cortex 82d8c9b2, goal ebfac143) ---------------------------------------------------------
+
+
+def test_share_with_sends_to_the_named_seat(db, monkeypatch, capsys):
+    sent = []
+    monkeypatch.setattr(ss, "_open_db", lambda: __import__("types").SimpleNamespace(conn=db.conn, close=lambda: None))
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(
+        ss,
+        "_post_json",
+        lambda url, bearer, payload: (
+            sent.append(payload) or (200, {"ok": True, "sent": True, "shared_with": "empirica.bob.consult"})
+        ),
+    )
+    code = ss.handle_source_show_command(_args(SRC, to="auto", share_with="empirica.bob.consult"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and sent == [{"kind": "source", "ref": CUUID, "to": "empirica.bob.consult"}]
+    assert out["shared_with"] == "empirica.bob.consult" and "anyone" in out["note"]
+
+
+@pytest.mark.parametrize("seat", ["bob", "empirica.bob", "a.b.c.d", "empirica..consult"])
+def test_share_with_needs_the_canonical_three_part_seat(db, monkeypatch, capsys, seat):
+    monkeypatch.setattr(ss, "_post_json", lambda *a: pytest.fail("nothing is sent for a malformed seat"))
+    monkeypatch.setattr(ss, "_open_db", lambda: __import__("types").SimpleNamespace(conn=db.conn, close=lambda: None))
+    code = ss.handle_source_show_command(_args(SRC, share_with=seat))
+    assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "bad_seat"
+
+
+def test_a_local_item_is_not_shared_with_someone_else(db, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: __import__("types").SimpleNamespace(conn=db.conn, close=lambda: None, db_path=str(tmp_path / "s.db")),
+    )
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_json", lambda *a: pytest.fail("a local item is not shared"))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a: pytest.fail("a local item is not uploaded for someone else"))
+    code = ss.handle_source_show_command(
+        _args("5c000000-0000-4000-8000-000000000002", share_with="empirica.bob.consult")
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "local" and "update-artifacts" in out["hint"]

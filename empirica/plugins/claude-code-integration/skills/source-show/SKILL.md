@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex."
-version: 1.2.1
+version: 1.3.0
 ---
 
 # Showing a source or artifact
@@ -15,7 +15,7 @@ see it". One item per request: ten items are a list, and a list belongs in chat.
 | You have | Use |
 |---|---|
 | The `empirica` CLI (Claude Code with the core plugin) | `empirica source-show`, below: pane, browser or phone |
-| Only the Cortex connector (claude.ai, Cowork, a phone) | `cortex_send_to_phone(kind, ref, practice?)`: phone only; `kind` is `source` or `artifact` |
+| Only the Cortex connector (claude.ai, Cowork, a phone) | `cortex_send_to_phone(kind, ref, practice?, to?)`: phone only; `kind` is `source` or `artifact`; `to` shares it |
 
 ## Find the item
 
@@ -38,6 +38,7 @@ question when several fit.
 | "here", "in the terminal", "in the pane", "next to this" | `--to pane` |
 | "in my browser", "open it properly" | `--to browser` |
 | "send it to my phone", "I'm heading out", "for later" | `--to phone` |
+| "share it with Bob", "send this to the client's team" | `--share-with <org.tenant.practice>` |
 
 `auto` uses the pane when the person is at the machine (a tmux keypress in the last 10 minutes), the browser when no
 pane runs, and the phone when they are away. The JSON says where it went (`to`); tell them in one line.
@@ -60,6 +61,7 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
 - The phone link is read-only, valid 24 hours, and opens without a sign-in: say plainly that anyone they forward it to
   can see the item. The notification carries no title, because a title can name a client.
 - A web address opens directly on the phone; a file Cortex does not hold shows an honest page with the original link.
-- Showing is not sharing. Lasting access for someone else changes the item's visibility or a practice's membership, and
-  is not done through a show.
+- Sharing with a person sends them the same one-item 24 h link, resting on your access (it opens nothing if you lose
+  it). Find their seat with `empirica practice-context --ai-id <name>` (`ai_id_mesh`); never guess it. A local item is
+  not shared: offer to share it with the organisation first. Lasting access is a visibility change, never a share.
 - Do not render secrets: a CRM asset's `secret_ref` stays hidden unless they ask for it by name.

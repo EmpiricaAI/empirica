@@ -1627,6 +1627,14 @@ def add_checkpoint_parsers(subparsers):
     source_show_parser.add_argument(
         "--practice", help="Narrow Cortex's search to one practice (canonical org.tenant.project), for --to phone"
     )
+    source_show_parser.add_argument(
+        "--share-with",
+        help=(
+            "Send it to another person instead: the owner of this seat (canonical org.tenant.practice, in your org or "
+            "an org whose agreement admits yours) gets a one-item link for 24 h, resting on your access. A shared item "
+            "only; lasting access is a visibility change, not a share"
+        ),
+    )
     source_show_parser.add_argument("--cortex-url", help="Cortex URL override (default: credentials.yaml)")
     source_show_parser.add_argument(
         "--api-key", help="Cortex bearer override (default: the OAuth sign-in from `empirica auth login`)"
