@@ -227,7 +227,8 @@ def rekey_own_work(project_root: str | Path, old_id: str, new_id: str) -> dict[s
 
     Provenance, not timing, decides: git-notes sync imports other members' artifacts with their own project_id and their
     own session_id, and never imports sessions, so a row is this clone's when its session is in this store's
-    ``sessions`` table (rows of tables without a session_id are local by construction). The practice's own ``projects``
+    ``sessions`` table. A table without a session_id cannot say whose its rows are (a rebuild imports other members'
+    lessons that way), so its rows stay where they are. The practice's own ``projects``
     row and the link columns naming it move too, unless the new id has a row. Idempotent: a second run finds nothing, so
     a claim interrupted midway is finished by the next register, from any checkout, without ever taking a synced row.
     One transaction per store."""

@@ -53,6 +53,7 @@ Nothing refreshes these files automatically. To re-verify one:
 
 ## Scheduled audits
 
-For unattended monitoring, register the biweekly services-audit cron via the `/services-audit-cron` skill. Its body runs
+For unattended monitoring, schedule the biweekly services audit with `/loop-cron` (the services-auditor skill's
+"Scheduling an unattended audit" section has the settings). Its body runs
 `empirica services-audit` (scan, diff, notify on novelty) on the canonical `0 6 1,15 * *` cadence (1st and 15th of each month at 06:00
 UTC). It audits running services; it does not refresh this corpus.

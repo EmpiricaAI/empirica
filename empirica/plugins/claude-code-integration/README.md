@@ -106,7 +106,7 @@ Skills load on demand when the AI recognises the situation, or by name (`/skill-
 | **loop-cron** | Recurring background work | Registers periodic work in the loop registry; self-throttles while a transaction is open |
 | **message-cleanup** | Scheduled daily | Loop body that prunes expired git-notes mesh messages |
 | **services-auditor** | `empirica scan --explain` | Reads the scanner snapshot, judges each AI-touching process against the bundled security corpus, and emits findings, assumptions and unknowns |
-| **services-audit-cron** | Scheduling the services audit | Wraps `empirica services-audit` for the biweekly cron loop |
+| **services-audit-cron** | Scheduling the services audit | Deprecated, removed in 1.18.0: schedule `empirica services-audit` with `/loop-cron` as the services-auditor skill describes |
 | **render** | `/render` | Generates DiagramSpec JSON for ASCII-art blocks in markdown and renders them with mdview |
 
 The mesh skills `cortex-mailbox-poll` and `cortex-mailbox-send` ship with the Cortex bundle, not this plugin. See `docs/reference/SKILLS.md`.

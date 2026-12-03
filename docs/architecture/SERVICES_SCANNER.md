@@ -28,7 +28,7 @@ empirica services-audit ─► scan --save ─► diff vs previous history entry
 | `empirica/cli/command_handlers/scan_commands.py`, `empirica/cli/parsers/scan_parsers.py` | `scan`, `scan-history`, `scan-show`, `scan-diff`, `services-audit` |
 | `empirica/core/cockpit/services_view.py` | Reads the last snapshot for the cockpit |
 | `empirica/plugins/claude-code-integration/skills/services-auditor/corpus/` | Five framework files the auditor cites (shipped with the skill) |
-| `empirica/plugins/claude-code-integration/skills/services-auditor/`, `.../services-audit-cron/` | The judgment skill and the cron wiring |
+| `empirica/plugins/claude-code-integration/skills/services-auditor/` | The judgment skill; its "Scheduling an unattended audit" section is the cron wiring (the `services-audit-cron` skill goes in 1.18.0) |
 
 ## Commands
 
@@ -130,7 +130,7 @@ The skill's `corpus/` directory holds `owasp-llm-top10.md`, `owasp-agentic-top10
 
 ## Scheduled audits: `services-audit`
 
-`empirica services-audit` is the body of the loop registered by the `services-audit-cron` skill (recommended cadence `0 6 1,15 * *`, wired through `empirica loop register`, `loop status` and `loop heartbeat`). One fire:
+`empirica services-audit` is the body of the loop scheduled with `/loop-cron`, per the services-auditor skill's "Scheduling an unattended audit" section (recommended cadence `0 6 1,15 * *`, wired through `empirica loop register`, `loop status` and `loop heartbeat`). One fire:
 
 1. `collect_snapshot()` and persist (same files as `scan --save`).
 2. Take the second-to-last entry of `scan_history_<project_id>.jsonl` as the previous scan and diff the two.

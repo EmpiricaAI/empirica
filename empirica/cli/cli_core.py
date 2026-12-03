@@ -925,7 +925,7 @@ def _hint_other_practice(project_id: str | None) -> None:
         here = seat_project_id(root) if root else None
         if project_id and here and project_id != here:
             print(
-                "note: this writes to another practice; /practice-model covers which practice work belongs to",
+                "note: --project-id names another practice; /practice-model covers which practice work belongs to",
                 file=sys.stderr,
             )
     except Exception:
