@@ -1590,6 +1590,26 @@ def add_checkpoint_parsers(subparsers):
     source_get_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     source_get_parser.add_argument("--verbose", action="store_true", help="Verbose output")
 
+    # Source show command — one source or artifact to the person's phone through Cortex (goal 30306836)
+    source_show_parser = subparsers.add_parser(
+        "source-show",
+        help=(
+            "Send one source or artifact to your phone: Cortex resolves it as you and sends one notification whose link "
+            "opens a read-only view of that item for 24 h (the link is never printed here). The id is a source id, its "
+            "cortex_uuid, or an artifact id (a unique prefix of 8+ characters works). A local item is not on Cortex and "
+            "is not sent."
+        ),
+    )
+    source_show_parser.add_argument("--id", required=True, help="Source or artifact id (or a unique prefix, 8+ chars)")
+    source_show_parser.add_argument(
+        "--practice", help="Narrow Cortex's search to one practice (canonical org.tenant.project)"
+    )
+    source_show_parser.add_argument("--cortex-url", help="Cortex URL override (default: credentials.yaml)")
+    source_show_parser.add_argument(
+        "--api-key", help="Cortex bearer override (default: the OAuth sign-in from `empirica auth login`)"
+    )
+    source_show_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
+
     # Source map command — cross-mesh discoverability view (goal 74d35435)
     sources_map_parser = subparsers.add_parser(
         "sources-map",

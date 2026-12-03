@@ -239,6 +239,7 @@ from .skill_commands import (
     handle_skill_fetch_command,
     handle_skill_suggest_command,
 )
+from .source_show_commands import handle_source_show_command
 from .sources_check_commands import handle_sources_check_command
 from .sources_reconcile_commands import handle_sources_reconcile_command
 from .sources_update_commands import handle_source_update_command
@@ -471,6 +472,7 @@ __all__ = [  # noqa: RUF022
     "handle_sources_check_command",
     "handle_source_update_command",
     "handle_blindspot_scan_command",
+    "handle_source_show_command",
     "handle_sources_reconcile_command",
     # Sync commands (git notes synchronization)
     "handle_sync_config_command",
