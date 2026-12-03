@@ -83,7 +83,9 @@ def test_an_adopted_share_keeps_the_time_it_was_set(practice):
     assert gx.discover_visibility_notes(str(practice))[fid] == "local"
 
 
-def test_a_change_made_here_is_stamped_now(practice):
+def test_a_first_export_stamps_a_tag_it_cannot_date_unknown_and_a_later_change_now(practice):
+    """Goal 316e599c: the first export cannot say when a tag with no history here was set, so it is stamped 0 and another
+    writer's recorded entry outranks it; once synced, a change made here is stamped now."""
     fid = "ab000000-0000-0000-0000-000000000002"
     gx._write_note(str(practice), f"{gx.VISIBILITY_PREFIX}/writer-a/ab", {"tiers": {fid: ["shared", 100.0]}})
     db = SessionDatabase()
@@ -91,10 +93,19 @@ def test_a_change_made_here_is_stamped_now(practice):
         _finding(db, "public", fid)
     finally:
         db.close()
+    _export(practice)
+    assert gx._read_shard(str(practice), f"{gx.writer_id(str(practice))}/ab")[fid] == ["public", 0.0]
+    assert gx.discover_visibility_notes(str(practice))[fid] == "shared"  # the more private, recorded entry wins
+    db = SessionDatabase()
+    try:
+        db.conn.execute("UPDATE project_findings SET visibility = 'local' WHERE id = ?", (fid,))
+        db.conn.commit()
+    finally:
+        db.close()
     before = time.time()
     _export(practice)
     tier, when = gx._read_shard(str(practice), f"{gx.writer_id(str(practice))}/ab")[fid]
-    assert tier == "public" and when >= before
+    assert tier == "local" and when >= before
 
 
 def test_a_row_never_shared_here_does_not_withdraw_another_writers_share(practice):

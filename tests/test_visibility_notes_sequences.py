@@ -420,7 +420,10 @@ def notes_on(monkeypatch):
     monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "1")
 
 
-def test_a_share_on_an_id_never_synced_here_survives_a_pull(world, monkeypatch, notes_on):
+def test_a_share_on_an_id_never_synced_here_yields_once_to_a_recorded_withdrawal(world, monkeypatch, notes_on):
+    """Goal 316e599c (David 2026-12-03) reverses the fifth review's rule: a first export cannot tell a share made just now
+    from one held for months, so it is stamped unknown and a peer's recorded withdrawal wins. Sharing again after the
+    pull is a change this checkout can date, and it wins everywhere."""
     a, b = world("a"), world("b")
     a.tag("shared")
     a.export()
@@ -429,20 +432,29 @@ def test_a_share_on_an_id_never_synced_here_survives_a_pull(world, monkeypatch, 
     a.push(monkeypatch)  # the notes hold a's withdrawal
     b.tag("shared")  # b shares it, never having synced it
     b.pull(monkeypatch)
-    assert b.tier() == "shared"
+    assert b.tier() == "local"
+    b.tag("shared")
+    b.export()
     b.push(monkeypatch)
     a.pull(monkeypatch)
     assert a.tier() == "shared"
 
 
-def test_a_public_tag_on_an_id_never_synced_here_survives_a_pull(world, monkeypatch, notes_on):
+def test_a_public_tag_on_an_id_never_synced_here_yields_once_to_a_recorded_share(world, monkeypatch, notes_on):
+    """Under unknown provenance the more private tier wins (goal 316e599c): public yields to a's recorded share; set
+    public again after the pull and it wins."""
     a, b = world("a"), world("b")
     a.tag("shared")
     a.export()
     a.push(monkeypatch)
     b.tag("public")
     b.pull(monkeypatch)
-    assert b.tier() == "public"
+    assert b.tier() == "shared"
+    b.tag("public")
+    b.export()
+    b.push(monkeypatch)
+    a.pull(monkeypatch)
+    assert a.tier() == "public"
 
 
 # ── follow-up goal 8b802b67 ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -459,10 +471,12 @@ def test_a_change_made_after_a_crash_on_a_row_that_predates_it_is_exported(world
     held = {r[0] for r in b.conn.execute("SELECT id FROM project_findings")}
     gx.rebuild_started(str(b.root), held)  # a rebuild crashes; b's row existed before it
     b.tag("shared")  # b shares an id it has never synced
-    b.export()  # POSTFLIGHT
+    b.export()  # POSTFLIGHT: the change is exported, not skipped
     assert gx._read_shard(str(b.root), f"{gx.writer_id(str(b.root))}/ab")[X][0] == "shared"
     b.pull(monkeypatch)
-    assert b.tier() == "shared"
+    assert (
+        b.tier() == "local"
+    )  # stamped unknown at a first export, it yields to a's recorded withdrawal (goal 316e599c)
 
 
 def test_rows_the_crashed_rebuild_inserted_are_not_exported_as_withdrawals(world, monkeypatch, notes_on):
@@ -586,3 +600,60 @@ def test_a_profile_import_into_an_emptied_database_applies_the_notes(world, monk
 class SimpleDb:
     def __init__(self, conn):
         self.conn = conn
+
+
+# --- 1.17.21 sweep: under unknown provenance the more private tier wins (goal 316e599c, David 2026-12-03) -------------
+
+
+def test_an_upgrading_machines_stale_share_does_not_beat_a_peers_earlier_withdrawal(world, monkeypatch):
+    """B held X shared from before it had notes; A shared, then withdrew. B's first export cannot say when its share was
+    set, so it must not be stamped now: A's recorded withdrawal keeps winning, on A and, after a rebuild, on B."""
+    a, b = world("a"), world("b")
+    a.tag("shared")
+    a.export()
+    assert a.push(monkeypatch) == 0
+    a.tag("local")
+    a.export()
+    assert a.push(monkeypatch) == 0
+    b.tag("shared")  # held from before: never exported, no baseline
+    b.export()  # its first export, before it has fetched anything
+    assert b.push(monkeypatch) == 0
+    assert a.pull(monkeypatch) == 0
+    assert a.tier() == "local"
+    assert b.pull(monkeypatch) == 0
+    assert b.tier() == "local"
+
+
+def test_a_withdrawal_made_while_notes_were_off_is_lost_until_made_again(world, monkeypatch):
+    """The accepted limit (goal 316e599c): a withdrawal made while the notes were off was never written and cannot be told
+    from a row never shared, so b's share wins at a's first rebuild. Withdrawing again is recorded and wins everywhere."""
+    a, b = world("a"), world("b")
+    b.tag("shared")
+    b.export()
+    assert b.push(monkeypatch) == 0
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
+    a.tag("shared")
+    a.tag("local")  # withdrawn with notes off: nothing recorded
+    monkeypatch.delenv("EMPIRICA_VISIBILITY_NOTES")
+    assert a.pull(monkeypatch) == 0
+    assert a.tier() == "shared"
+    a.tag("local")
+    a.export()
+    assert a.push(monkeypatch) == 0
+    assert b.pull(monkeypatch) == 0
+    assert b.tier() == "local"
+
+
+def test_a_row_the_rebuild_creates_still_takes_the_notes_share(world, monkeypatch):
+    a, b = world("a"), world("b")
+    b.tag("shared")
+    b.export()
+    assert b.push(monkeypatch) == 0
+    a.conn.execute("DELETE FROM project_findings")
+    monkeypatch.setattr(sc, "_get_workspace_root", lambda: str(a.root))
+    _git(a.root, "fetch", "origin", *sc._notes_fetch_refspecs())
+    sc._merge_visibility_notes("origin")
+    held = gx.prepare_visibility_rebuild(a.conn, str(a.root))
+    a.conn.execute("INSERT INTO project_findings VALUES (?, 'local')", (X,))  # the rebuild restores the row
+    gx.apply_visibility_notes(a.conn, str(a.root), held_before=held)
+    assert a.tier() == "shared"

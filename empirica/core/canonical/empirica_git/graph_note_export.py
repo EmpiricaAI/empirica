@@ -736,6 +736,10 @@ def _export_visibility_notes(conn, root: str, *, full: bool = False, unknown: se
             held,
             (lambda shard=shard, others=others: _shard_winners(root, shard, others)) if adopt_elsewhere else dict,
             now,
+            # The first export cannot say when a tag it has no history for was set: it is stamped unknown (0), so any
+            # recorded entry, a peer's earlier withdrawal above all, outranks it. After that, an id missing from the
+            # baseline was set here, now (1.17.21 sweep, goal 316e599c: under unknown provenance the more private wins).
+            unknown_at=0.0 if adopt_elsewhere else now,
         )
         for artifact_id in legacy_local.get(shard, ()):
             if artifact_id not in merged:
@@ -779,15 +783,23 @@ def _owned_legacy_overrides(
 
 
 def _stamp_tags(
-    mine: dict[str, str], note: dict[str, list], baseline: dict[str, list], held: set[str], elsewhere, now: float
+    mine: dict[str, str],
+    note: dict[str, list],
+    baseline: dict[str, list],
+    held: set[str],
+    elsewhere,
+    now: float,
+    unknown_at: float | None = None,
 ) -> dict[str, list]:
     """This checkout's entries for one shard, [tier, changed_at] (goal 38510fdd). For each id this checkout has a tag for
     (shared or public in the database, or in its baseline or its own note), with the database's tier (local when it holds
     the row untagged): when the baseline knows the id, it decides: the same tier keeps the baseline's entry and its time
     (including a withdrawal copied from another writer), any other tier was changed here, now (a re-share after a rebuild
     brought a withdrawal). Without a baseline entry, this writer's own entry with that tier is kept; else another writer's
-    latest entry with that tier (adopted before this checkout had a baseline); else the tier was changed here, now. A row this checkout holds local and never had a tag for is not written: it is not a withdrawal. An id this
-    database does not hold keeps its entry. ``elsewhere`` reads the other writers' entries, only when needed."""
+    latest entry with that tier (adopted before this checkout had a baseline); else the tier was set here at
+    ``unknown_at`` (now, or 0 on a first export, which cannot say when). A row this checkout holds local and never had a
+    tag for is not written: it is not a withdrawal. An id this database does not hold keeps its entry. ``elsewhere`` reads
+    the other writers' entries, only when needed."""
     others: dict | None = None
     merged: dict[str, list] = {}
     for artifact_id in set(mine) | set(baseline) | set(note):
@@ -809,7 +821,9 @@ def _stamp_tags(
         if others is None:
             others = elsewhere()
         win = others.get(artifact_id)
-        merged[artifact_id] = [tier, win[1]] if win and win[0] == tier else [tier, now]
+        merged[artifact_id] = (
+            [tier, win[1]] if win and win[0] == tier else [tier, now if unknown_at is None else unknown_at]
+        )
     return merged
 
 
@@ -833,10 +847,18 @@ def _winning_entries(root: str) -> dict[str, list]:
     return best
 
 
+_PRIVACY_RANK = {"local": 0, "shared": 1, "public": 2}
+
+
+def _more_public(tier: str, than: str) -> bool:
+    return _PRIVACY_RANK.get(tier, 2) > _PRIVACY_RANK.get(than, 2)
+
+
 def _beats(entry, best) -> bool:
-    """The later entry wins; on a tie a withdrawal wins, so no order of reading lets a share outlast an equally recent
-    withdrawal (goal 38510fdd review: two entries at time 0 were settled by the writer ids' order)."""
-    return entry[1] > best[1] or (entry[1] == best[1] and entry[0] == "local" and best[0] != "local")
+    """The later entry wins; on a tie the more private tier wins, so no order of reading lets a share outlast an equally
+    recent withdrawal (goal 38510fdd review: two entries at time 0 were settled by the writer ids' order), nor public an
+    equally recent shared (two first exports both stamp 0, goal 316e599c)."""
+    return entry[1] > best[1] or (entry[1] == best[1] and _more_public(best[0], entry[0]))
 
 
 def prepare_visibility_rebuild(conn, root: str) -> set[str]:
@@ -858,7 +880,8 @@ def apply_visibility_notes(conn, root: str, *, held_before: set[str] | None = No
     baseline; return how many shares and public tags were restored. A row that existed before this rebuild and whose tag
     differs from the baseline was changed here and not yet exported: it is left alone, so a pull before POSTFLIGHT does
     not undo a withdrawal (goal 38510fdd review). Rows this rebuild created (``held_before`` lacks them) always take the
-    notes' tag."""
+    notes' tag. A withdrawal made while the notes were off was never written, so a peer's share wins here (goal 316e599c:
+    it cannot be told from a row never shared, and refusing every share to rows held here would stop shares spreading)."""
     with _baseline_lock(root):
         restored = _apply_visibility_notes(conn, root, held_before or set())
     _mark_synced(root)
