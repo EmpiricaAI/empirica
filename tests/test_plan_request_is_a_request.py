@@ -89,3 +89,16 @@ def test_requests_to_carry_out_work_are_planned(prompt):
 )
 def test_small_tasks_and_questions_are_not(prompt):
     assert not tracker._PLAN_REQUEST.search(prompt)
+
+
+@pytest.mark.parametrize("blank", ["\n", "\n  ", "\r\n", " \n\t"])
+def test_a_long_blank_run_is_scanned_in_linear_time(blank):
+    """1.17.21 sweep: `[.!?\\n]\\s*` let each newline start a scan across the whole blank run (16,000 newlines took 30 s,
+    the hook's timeout). The match must stay fast, and a request after blank lines still fires."""
+    import time
+
+    prompt = "notes" + blank * 16000 + "x"
+    start = time.perf_counter()
+    assert tracker._PLAN_REQUEST.search(prompt) is None
+    assert time.perf_counter() - start < 0.5
+    assert tracker._PLAN_REQUEST.search("notes" + blank * 50 + "build the importer")
