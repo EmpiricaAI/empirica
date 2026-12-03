@@ -66,11 +66,13 @@ fi
 # pushes or commits past a gate: a pipeline that hid pytest's status, only the new tests run, a new file left unstaged, a
 # generated README not rebuilt; CI caught each one only after the push). The suite runs on the working tree, so the tree must
 # be what is pushed: uncommitted changes to tracked files, or an untracked .py under empirica/ or tests/ (a new module or
-# test the commit forgot), refuse the push first. Pushing only tags skips the suite; EMPIRICA_PREPUSH_SUITE=0 skips it too
+# test the commit forgot), refuse the push first. Pushing only tags or notes skips the suite; EMPIRICA_PREPUSH_SUITE=0 skips it too
 # (release.py --publish sets it: --prepare just ran the suite on that commit). EMPIRICA_PREPUSH_SUITE_CMD replaces the suite
 # command, for this hook's own tests. `git push --no-verify` skips the whole hook.
-PUSHES_BRANCH=$(printf '%s\n' "$PUSH_REFS" | while read -r lref lsha _rref _rsha; do
-    case "$lref" in refs/tags/*) ;; *) [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && echo yes ;; esac
+# Only a push to a branch (remote ref refs/heads/*) is gated: tags and git notes (sync-push pushes refs/notes/empirica/*,
+# whose commits are never HEAD) are not code the suite tests (1.17.21 sweep: notes pushes were refused as not-HEAD).
+PUSHES_BRANCH=$(printf '%s\n' "$PUSH_REFS" | while read -r _lref lsha rref _rsha; do
+    case "$rref" in refs/heads/*) [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && echo yes ;; esac
 done | head -1)
 if [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ] && [ -n "$PUSHES_BRANCH" ]; then
     NEW_PY=$(git ls-files --others --exclude-standard -- 'empirica/*.py' 'tests/*.py')
@@ -89,8 +91,8 @@ if [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ] && [ -n "$PUSHES_BRANCH" ]; then
         exit 1
     fi
     HEAD_SHA=$(git rev-parse HEAD)
-    NOT_HEAD=$(printf '%s\n' "$PUSH_REFS" | while read -r lref lsha _rref _rsha; do
-        case "$lref" in refs/tags/*) continue ;; esac
+    NOT_HEAD=$(printf '%s\n' "$PUSH_REFS" | while read -r lref lsha rref _rsha; do
+        case "$rref" in refs/heads/*) ;; *) continue ;; esac
         [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && [ "$lsha" != "$HEAD_SHA" ] && echo "$lref"
     done | head -1)
     if [ -n "$NOT_HEAD" ]; then

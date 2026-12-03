@@ -96,3 +96,27 @@ def test_a_tag_only_push_skips_the_suite(repo):
 def test_the_release_skip_skips_the_suite(repo):
     r = _push(repo, suite="false", extra_env={"EMPIRICA_PREPUSH_SUITE": "0"})
     assert r.returncode == 0 and "full suite" not in r.stderr
+
+
+def _notes_sha(repo):
+    _git(repo, "notes", "--ref=empirica/messages", "add", "-m", "note", "HEAD")
+    return _git(repo, "rev-parse", "refs/notes/empirica/messages")
+
+
+def test_a_notes_only_push_skips_the_suite(repo):
+    """sync-push pushes refs/notes/empirica/*: a notes commit is never HEAD, and is not a branch (1.17.21 sweep)."""
+    r = _push(repo, suite="false", lref="refs/notes/empirica/messages", sha=_notes_sha(repo))
+    assert r.returncode == 0 and "full suite" not in r.stderr and "not the checked-out commit" not in r.stderr
+
+
+def test_a_branch_pushed_with_notes_still_runs_the_suite_on_the_branch(repo):
+    notes = _notes_sha(repo)
+    head = _git(repo, "rev-parse", "HEAD")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(repo.parent), "EMPIRICA_PREPUSH_SUITE_CMD": "false"}
+    stdin = f"refs/heads/develop {head} refs/heads/develop {ZERO}\nrefs/notes/empirica/messages {notes} refs/notes/empirica/messages {ZERO}\n"
+    r = subprocess.run(
+        ["sh", str(HOOK), "origin", "url"], cwd=repo, input=stdin, capture_output=True, text=True, env=env
+    )
+    assert (
+        r.returncode == 1 and "the suite failed" in r.stderr
+    )  # the branch is gated; the notes ref did not trip not-HEAD
