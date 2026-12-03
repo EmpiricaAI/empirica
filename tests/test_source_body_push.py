@@ -72,3 +72,48 @@ def test_push_helper_no_raise_on_network_error():
     )
     assert res["pushed"] is False
     assert "error" in res
+
+
+# --- cortex keeps bodies up to 50 MB except audio and video (prop_xoa7dczy, cortex 2cd39c22) --------------------------
+
+
+def test_the_default_cap_matches_cortexs_50_mb(monkeypatch):
+    monkeypatch.delenv("EMPIRICA_SMALL_BODY_THRESHOLD", raising=False)
+    assert rc._default_threshold() == 50 * 1024 * 1024
+
+
+def test_a_two_mb_body_is_now_pushed(tmp_path):
+    f = tmp_path / "s.pdf"
+    f.write_bytes(b"x" * (2 * 1024 * 1024))
+    with patch.object(rc, "_push_source_body_to_cortex", return_value={"pushed": True, "status": 200}) as mock:
+        res = rc._maybe_push_small_body("http://c", "k", "cx1", _row(2 * 1024 * 1024, str(f), "application/pdf"))
+    mock.assert_called_once() and None
+    assert res["pushed"] is True
+
+
+def test_audio_and_video_are_never_pushed_as_bodies(tmp_path):
+    f = tmp_path / "talk.mp4"
+    f.write_bytes(b"x")
+    with patch.object(rc, "_push_source_body_to_cortex") as mock:
+        res = rc._maybe_push_small_body("http://c", "k", "cx1", _row(1, str(f), "video/mp4"))
+    mock.assert_not_called()
+    assert res == {"pushed": False, "skipped": "pointer_only", "cortex_uuid": "cx1"}
+
+
+def test_a_413_teaches_the_limit_for_the_rest_of_the_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(rc, "_learned_limit", None)
+    big, small = tmp_path / "big.txt", tmp_path / "small.txt"
+    big.write_bytes(b"x" * 300)
+    small.write_bytes(b"x" * 100)
+    with patch.object(
+        rc,
+        "_push_source_body_to_cortex",
+        return_value={"pushed": False, "status": 413, "error": "too_large", "limit_bytes": 200},
+    ):
+        res = rc._maybe_push_small_body("http://c", "k", "cx1", _row(300, str(big)))
+    assert res["error"] == "too_large" and rc._learned_limit == 200
+    with patch.object(rc, "_push_source_body_to_cortex") as mock:
+        assert rc._maybe_push_small_body("http://c", "k", "cx2", _row(300, str(big))) is None  # over the learned limit
+        mock.assert_not_called()
+    with patch.object(rc, "_push_source_body_to_cortex", return_value={"pushed": True, "status": 200}):
+        assert rc._maybe_push_small_body("http://c", "k", "cx3", _row(100, str(small)))["pushed"] is True

@@ -31,6 +31,8 @@ Changes how a team practice works for every member: after upgrading, each member
   candidates come back most likely first, for one question. The `/source-show` skill maps what you say to the flags,
   and the same text serves seats that have only the Cortex connector. `empirica.core.source_display.display_class` decides
   how each item is shown, and Cortex's phone view uses the same function.
+- **`sources-reconcile --push-bodies` sends bodies up to 50 MB**, Cortex's own cap (was 1 MiB). Audio and video stay
+  pointers, and a 413 from Cortex lowers the cap for the rest of the run. `EMPIRICA_SMALL_BODY_THRESHOLD` still overrides.
 - **`empirica provision-practice --from-org-map`** sets up the practices your org map on Cortex gives you. That is your
   own functions' practices and the org's shared practices. Template, harness and repository come from the map, and
   predicted practices and cloud seats are skipped and listed.

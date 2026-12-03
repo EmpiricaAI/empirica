@@ -51,10 +51,22 @@ from empirica.core.cortex_capability import unavailable_from_error
 CATALOGUE_LOOKUP_PATH = "/v1/sources/catalogue"
 RECONCILE_PATH = "/v1/sources/reconcile"
 
-# P2 sync-when-small: only bodies at/below this size are pushed to cortex.
-# Threshold is empirica-owned tenant policy (cortex hard-caps at 100MB);
-# override per-tenant via the EMPIRICA_SMALL_BODY_THRESHOLD env var.
-_SMALL_BODY_THRESHOLD = int(os.environ.get("EMPIRICA_SMALL_BODY_THRESHOLD", 1024 * 1024))  # 1 MiB
+# Bodies up to this size are pushed to cortex. Cortex keeps every body except audio and video up to its own cap
+# (CORTEX_SOURCE_BODY_MAX_BYTES, default 50 MB, cortex 2cd39c22, David 2026-12-03: "1 MB is too little"), so the default
+# matches it; EMPIRICA_SMALL_BODY_THRESHOLD overrides. A 413 carries cortex's real limit (limit_bytes): it is learned for
+# the rest of the run, so a smaller cap on the server is followed without hard-coding it here.
+CORTEX_DEFAULT_BODY_CAP = 50 * 1024 * 1024
+
+
+def _default_threshold() -> int:
+    try:
+        return int(os.environ.get("EMPIRICA_SMALL_BODY_THRESHOLD", CORTEX_DEFAULT_BODY_CAP))
+    except ValueError:
+        return CORTEX_DEFAULT_BODY_CAP
+
+
+_SMALL_BODY_THRESHOLD = _default_threshold()
+_learned_limit: int | None = None
 
 
 def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: bytes, mime_type: str | None) -> dict:
@@ -74,6 +86,15 @@ def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: 
         with urllib.request.urlopen(req, timeout=30.0) as resp:
             return {"pushed": True, "status": resp.status, "size_bytes": len(content)}
     except urllib.error.HTTPError as e:
+        if e.code in (413, 415):  # too_large carries limit_bytes; pointer_only for audio and video (cortex 2cd39c22)
+            try:
+                body = json.loads(e.read().decode("utf-8") or "{}")
+            except Exception:
+                body = {}
+            out = {"pushed": False, "status": e.code, "error": body.get("error") or f"HTTP {e.code}"}
+            if isinstance(body.get("limit_bytes"), int):
+                out["limit_bytes"] = body["limit_bytes"]
+            return out
         return {"pushed": False, "status": e.code, "error": unavailable_from_error(e) or f"HTTP {e.code}"}
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         return {"pushed": False, "error": f"{type(e).__name__}: {e}"}
@@ -85,10 +106,20 @@ def _maybe_push_small_body(cortex_url, api_key, cortex_uuid: str, row: dict | No
     skipped (too large / no size / no local path / unreadable). Best-effort."""
     if not row or not cortex_url or not api_key:
         return None
+    global _learned_limit
     size = row.get("size_bytes")
     path = row.get("canonical_path")
-    if size is None or size > _SMALL_BODY_THRESHOLD or not path:
+    cap = min(_SMALL_BODY_THRESHOLD, _learned_limit) if _learned_limit else _SMALL_BODY_THRESHOLD
+    if size is None or size > cap or not path:
         return None
+    from empirica.core.source_display import display_class
+
+    if display_class(row.get("mime_type"), row.get("source_type"), str(path)) in ("audio", "video"):
+        return {
+            "pushed": False,
+            "skipped": "pointer_only",
+            "cortex_uuid": cortex_uuid,
+        }  # cortex keeps these as pointers
     try:
         # `canonical_path` is stored repo-relative for a file inside the project; opening it as-is only worked from the repo root.
         from empirica.core.sources.canonical_path import resolve
@@ -100,6 +131,8 @@ def _maybe_push_small_body(cortex_url, api_key, cortex_uuid: str, row: dict | No
     except OSError:
         return None
     result = _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid, content, row.get("mime_type"))
+    if result.get("status") == 413 and isinstance(result.get("limit_bytes"), int):
+        _learned_limit = result["limit_bytes"]  # cortex's real cap: larger bodies are skipped for the rest of the run
     result["cortex_uuid"] = cortex_uuid
     return result
 

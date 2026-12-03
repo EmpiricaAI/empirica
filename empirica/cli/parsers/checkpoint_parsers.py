@@ -1761,8 +1761,9 @@ def add_checkpoint_parsers(subparsers):
         "--push-bodies",
         action="store_true",
         help=(
-            "With --apply: also upload the BODY of each small adopted source "
-            "(<= EMPIRICA_SMALL_BODY_THRESHOLD, default 1MB) to cortex via "
+            "With --apply: also upload the BODY of each adopted source "
+            "(<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; "
+            "audio and video stay pointers) to cortex via "
             "POST /v1/sources/{id}/body, so a remote peer can fetch it — "
             "sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash)."
         ),
