@@ -582,6 +582,7 @@ RAW_CONSUMED: dict[str, frozenset[str]] = {
             "claims",
             "coverage",
             "falsifiers",
+            "source_exemptions",
             "grounded_rationale",
             "grounded_vectors",
             "reasoning",
