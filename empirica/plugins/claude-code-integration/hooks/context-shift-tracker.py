@@ -175,9 +175,10 @@ _PLAN_REQUEST = re.compile(
     r"\b(?:plan|plans|planning|implement|implementation|implementing|spec|specs|specification|decompose|multi-step)\b"
     r"(?![.\w]{0,40}\.(?:md|txt|ya?ml|json)\b)"
     r"|break this down|how should i approach"
-    # [ \t]* after the boundary, not \s*: \s also matches newlines, so each newline of a blank run started a scan across
-    # the rest of it (16,000 newlines took 30 s, the hook's timeout; 1.17.21 sweep). The last newline is the boundary.
-    r"|(?:^|[.!?\n][ \t\r]*)(?:ok(?:ay)?[, ]+|yes[, ]+|great[, ]+|please[ \t]+|now[ \t]+|then[ \t]+|let'?s[ \t]+)*"
+    # [^\S\n]* after the boundary (any space but a newline, NBSP included), not \s*: \s also matches newlines, so each
+    # newline of a blank run started a scan across the rest of it (16,000 newlines took 30 s, the hook's timeout; 1.17.21
+    # sweep). The last newline is the boundary.
+    r"|(?:^|[.!?\n][^\S\n]*)(?:ok(?:ay)?[, ]+|yes[, ]+|great[, ]+|please[^\S\n]+|now[^\S\n]+|then[^\S\n]+|let'?s[^\S\n]+)*"
     r"(?:build|refactor|ship|release|publish|migrate|wire|set up|rework|rewrite|port|"
     r"continue|proceed|go (?:ahead|on)|carry on|work on|do (?:the|all)|start (?:on|with)|tackle|finish)\b"
     r"|\bgo ahead\b|\bnext goals?\b",

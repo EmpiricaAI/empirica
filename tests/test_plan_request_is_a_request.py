@@ -102,3 +102,9 @@ def test_a_long_blank_run_is_scanned_in_linear_time(blank):
     assert tracker._PLAN_REQUEST.search(prompt) is None
     assert time.perf_counter() - start < 0.5
     assert tracker._PLAN_REQUEST.search("notes" + blank * 50 + "build the importer")
+
+
+@pytest.mark.parametrize("prompt", ["Done. build it", "please build the importer", "ok. then build it"])
+def test_unicode_spaces_after_a_boundary_still_count(prompt):
+    """Sweep 2: the linear-time boundary took only space, tab and CR, so NBSP and U+2028 after it were missed."""
+    assert tracker._PLAN_REQUEST.search(prompt)

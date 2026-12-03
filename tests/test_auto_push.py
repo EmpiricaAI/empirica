@@ -222,3 +222,11 @@ def test_a_repo_whose_pre_push_hook_runs_the_suite_is_not_pushed_from_postflight
     assert "auto-push did not push" in ap.render(out)
     monkeypatch.setenv("EMPIRICA_PREPUSH_SUITE", "0")  # the gate switched off on purpose: the push goes ahead
     assert ap.auto_push(repo, ON, "postflight")["outcome"] != ap.GATED
+
+
+def test_a_hook_git_would_skip_does_not_gate(repo):
+    """Sweep 2 (N-4): git skips a pre-push hook that is not executable, so it gates nothing."""
+    hook = repo / ".git" / "hooks" / "pre-push"
+    hook.write_text('#!/bin/sh\nif [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ]; then exit 1; fi\n')
+    hook.chmod(0o644)
+    assert ap.auto_push(repo, ON, "postflight")["outcome"] != ap.GATED

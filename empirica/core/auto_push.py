@@ -230,6 +230,8 @@ def _suite_gated(root: Path) -> bool:
         return False
     hook = Path(out.strip())
     hook = hook if hook.is_absolute() else root / hook
+    if not os.access(hook, os.X_OK):
+        return False  # git skips a pre-push hook that is not executable: it gates nothing (sweep 2 N-4)
     try:
         return "EMPIRICA_PREPUSH_SUITE" in hook.read_text(encoding="utf-8", errors="replace")
     except OSError:
