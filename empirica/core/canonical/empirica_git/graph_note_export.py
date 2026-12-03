@@ -949,11 +949,13 @@ def export_graph_notes(conn, root: str, *, full: bool = False) -> dict:
 
 
 def visibility_notes_enabled() -> bool:
-    """On by default; EMPIRICA_VISIBILITY_NOTES=0 turns it off. Opt-in until the multi-machine design (goal 38510fdd)
+    """On by default; EMPIRICA_VISIBILITY_NOTES=0 (or false, off, no) turns it off. Opt-in until the multi-machine design (goal 38510fdd)
     ran for a week on David's machine (goal cbe438c6, 2026-11-23..30): in three practices all 11,275 artifacts agreed
     between notes and stores, and no visibility or sync error was captured in six. David, 2026-11-23: "Run it here first,
     then default on"."""
-    return os.environ.get("EMPIRICA_VISIBILITY_NOTES", "").strip() != "0"
+    # 0/false/off/no all mean off: with the default flipped on, a value set to mean off must not turn notes on (1.17.21
+    # sweep). Unset or empty is the default, on.
+    return os.environ.get("EMPIRICA_VISIBILITY_NOTES", "").strip().lower() not in {"0", "false", "off", "no"}
 
 
 def plan_graph_notes(conn, root: str) -> dict:

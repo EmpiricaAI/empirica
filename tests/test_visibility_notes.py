@@ -134,3 +134,20 @@ def test_a_fresh_clone_keeps_the_tags_another_machine_exported(practice):
         db.close()
     tiers = gx.discover_visibility_notes(str(practice))
     assert tiers["ab12-from-a"] == "shared" and tiers[mine] == "public"
+
+
+@pytest.mark.parametrize("value", ["0", " 0 ", "false", "False", "off", "no", "OFF"])
+def test_the_usual_off_spellings_turn_visibility_notes_off(monkeypatch, value):
+    """1.17.21 sweep: with the default flipped on, a value someone set to mean off must not turn notes on."""
+    from empirica.core.canonical.empirica_git.graph_note_export import visibility_notes_enabled
+
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", value)
+    assert visibility_notes_enabled() is False
+
+
+@pytest.mark.parametrize("value", ["1", "true", "on", "yes", ""])
+def test_on_spellings_and_unset_leave_it_on(monkeypatch, value):
+    from empirica.core.canonical.empirica_git.graph_note_export import visibility_notes_enabled
+
+    monkeypatch.setenv("EMPIRICA_VISIBILITY_NOTES", value)
+    assert visibility_notes_enabled() is True

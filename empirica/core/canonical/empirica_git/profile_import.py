@@ -601,7 +601,7 @@ class ProfileImporter:
 
         held_before: set[str] | None = None
         notes_on = notes.visibility_notes_enabled()
-        if notes_on:  # opt-in: with it unset, restored rows stay local as before (1.17.18 sweep)
+        if notes_on:  # on by default; with EMPIRICA_VISIBILITY_NOTES=0, restored rows stay local (1.17.18 sweep)
             try:
                 held_before = notes.prepare_visibility_rebuild(db.conn, self.workspace_root)
             except Exception as e:

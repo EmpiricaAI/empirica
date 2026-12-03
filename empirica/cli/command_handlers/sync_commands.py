@@ -1970,7 +1970,7 @@ def _rebuild_visibility(db, rebuilt, root: str | None = None, held_before: set[s
     from empirica.core.canonical.empirica_git.graph_note_export import apply_visibility_notes, visibility_notes_enabled
 
     rebuilt.setdefault("visibility_restored", 0)
-    if not visibility_notes_enabled():  # opt-in: with it unset, rebuilt rows stay local (1.17.18 second pass)
+    if not visibility_notes_enabled():  # on by default; switched off, rebuilt rows stay local (1.17.18 second pass)
         return
     rebuilt["visibility_restored"] += apply_visibility_notes(
         db.adapter.conn, root or _get_workspace_root(), held_before=held_before
@@ -2139,9 +2139,9 @@ def _rebuild_reflexes_only(args, output_format: str) -> int:
 
 
 REBUILD_VISIBILITY_NOTE = (
-    "shared and public tags come back from the visibility notes each machine writes at POSTFLIGHT when "
-    "visibility notes (on by default, EMPIRICA_VISIBILITY_NOTES=0 turns them off; the latest entry wins); a tag set after a machine's last POSTFLIGHT comes back local, kept off Cortex. Re-tag it with "
-    "update-artifacts (visibility shared). Lessons keep their sharing policy."
+    "shared and public tags come back from the visibility notes each machine writes at POSTFLIGHT (on by default; "
+    "EMPIRICA_VISIBILITY_NOTES=0 turns them off), and the latest entry wins. A tag set after a machine's last POSTFLIGHT "
+    "comes back local, kept off Cortex: re-tag it with update-artifacts (visibility shared). Lessons keep their sharing policy."
 )
 
 
