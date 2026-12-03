@@ -1529,10 +1529,10 @@ def _rebuild_ensure_goals(db, now, rebuilt, all_items_lists=()):
             db.adapter.execute(
                 "INSERT INTO goals (id, session_id, objective, scope, estimated_complexity, "
                 "created_timestamp, goal_data, status, project_id, is_completed, completed_timestamp, "
-                "completion_reason, archived, archived_at, due_at, visibility) "
+                "completion_reason, archived, archived_at, due_at, engagement_id, visibility) "
                 # 'local': the notes carry no visibility, and the column default 'shared' made a local goal eligible for
                 # Cortex after a rebuild; every other type already comes back local (goal e6af2ba2).
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')",
                 (
                     gid,
                     gsid,
@@ -1549,6 +1549,7 @@ def _rebuild_ensure_goals(db, now, rebuilt, all_items_lists=()):
                     gdata.get("archived") or 0,
                     gdata.get("archived_at"),
                     gdata.get("due_at"),  # carried in goal_data since 1.16 (D3); an older note has none
+                    gdata.get("engagement_id"),  # goals-list --engagement-id reads the column (1.17.21 sweep)
                 ),
             )
             db.adapter.commit()

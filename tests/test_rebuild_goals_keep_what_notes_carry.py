@@ -142,3 +142,12 @@ def test_a_rebuilt_goal_or_source_can_be_re_tagged_shared(atype):
 def test_the_human_rebuild_output_says_it_too(capsys):
     sc._print_rebuild_human({"ok": True, "visibility_note": sc.REBUILD_VISIBILITY_NOTE}, {"goals": 1}, 1, False, None)
     assert "kept off Cortex" in capsys.readouterr().out
+
+
+def test_the_engagement_comes_back_in_its_column(db, monkeypatch):
+    """goals-list --engagement-id reads the column; the note carries the engagement in goal_data (1.17.21 sweep)."""
+    g = _goal(engagement_id="eng-acme-01")
+    _store(monkeypatch, [g])
+    sc._rebuild_ensure_goals(db, 1.0, {"goals": 0})
+    row = db.conn.execute("SELECT engagement_id FROM goals WHERE id = ?", (g["goal_id"],)).fetchone()
+    assert row[0] == "eng-acme-01"
