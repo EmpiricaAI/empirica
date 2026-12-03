@@ -143,7 +143,8 @@ def test_cortex_refusal_reads_not_available_to_you(db, monkeypatch, capsys):
         (True, False, True, False, "phone"),  # away, on Cortex
         (False, False, True, False, "phone"),
         (False, False, True, True, "phone"),  # away, local: uploaded for the person alone (David 2026-12-03)
-        (False, False, False, False, None),  # away, no Cortex
+        (False, False, False, False, "browser"),  # away, no Cortex: shown here for when they are back (prop_m4s4axii)
+        (True, False, False, True, "pane"),  # away, no Cortex, a pane runs
     ],
 )
 def test_auto_picks_where_the_person_is(pane, at_machine, cortex, local, expected):

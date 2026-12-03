@@ -399,14 +399,18 @@ def create_pane() -> str | None:
     return pane
 
 
-def choose_target(*, pane: bool, at_machine: bool | None, cortex: bool, local: bool) -> str | None:
+def choose_target(*, pane: bool, at_machine: bool | None, cortex: bool, local: bool) -> str:
     """Where --to auto shows an item: the pane when the person is at the machine and one runs; the browser when they are
-    here without a pane; the phone when they are away and the item is on Cortex; None when nothing reaches them."""
+    here without a pane; the phone when they are away and Cortex is configured; without Cortex, the pane or browser."""
     here = at_machine is not False
     if here:
         return "pane" if pane else "browser"
     del local  # a local item reaches the phone too, uploaded for the person alone (David 2026-12-03)
-    return "phone" if cortex else None
+    if cortex:
+        return "phone"
+    # No Cortex (an open-source, single-developer seat): never toward the phone; shown here for when they are back
+    # (David via cortex prop_m4s4axii).
+    return "pane" if pane else "browser"
 
 
 def _show_dir() -> Path:
@@ -598,12 +602,6 @@ def handle_source_show_command(args) -> int:
             cortex=bool(cortex_url and bearer),
             local=item["visibility"] == "local",
         )
-        if to is None:
-            hint = (
-                "you seem to be away from this machine, and nothing reaches your phone from here (Cortex is not "
-                "configured); show it later with --to pane or --to browser"
-            )
-            return done({"ok": False, "error": "unreachable", "hint": hint}, f"❌ {hint}")
     if to == "phone":
         return _to_phone(args, item, done)
     if to == "pane":

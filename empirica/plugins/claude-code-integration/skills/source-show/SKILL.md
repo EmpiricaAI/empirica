@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex."
-version: 1.2.0
+version: 1.2.1
 ---
 
 # Showing a source or artifact
@@ -50,8 +50,8 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
   deletes after 24 hours (the item stays local, and out of Cortex's catalogue). `--to pane` and `--to browser` never
   leave the machine. After it is sent, offer to share it with their organisation (the answer carries `suggest_share`);
   never change its visibility on your own. `too_large` or `limit_reached`: say so and offer the browser.
-- **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work.
-- **`unreachable`**: they look away and the item cannot reach the phone. Say so; do not retry.
+- **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work, and `--to auto`
+  uses them even when the person is away.
 - **"not available to you"**: Cortex cannot show it to them: their access does not cover it, or a shared item has not
   reached Cortex yet (a sync-push sends it). Say exactly that, never "not found"; offer the pane or the browser here.
 
