@@ -37,19 +37,24 @@ logger = logging.getLogger(__name__)
 
 
 def _walk_up_for_empirica(start: Path, max_depth: int = 20) -> Path | None:
-    """Walk up from `start` looking for a `.empirica/project.yaml` marker.
+    """The nearest directory at or above `start` holding `.empirica/project.yaml`, stopping at a repo root or another
+    practice's store (``yaml_cache._practice_root``)."""
+    # Bounded like every other path lookup: never past a repo root or another practice's store, so a nested repo
+    # inside a clone is not answered with the enclosing clone's practice (goal e3fc5e6a, pass 9 #3).
+    from empirica.utils.yaml_cache import _practice_root
 
-    Matches `git`'s `.git` discovery pattern. Caps at `max_depth` to avoid
-    chasing symlink loops or pathological filesystems.
-    """
-    cur = start.resolve()
-    for _ in range(max_depth):
-        if (cur / ".empirica" / "project.yaml").is_file():
-            return cur
-        if cur.parent == cur:
-            return None
-        cur = cur.parent
-    return None
+    try:
+        start = start.resolve()
+        root = _practice_root(start)
+    except Exception:
+        return None
+    if root is None:
+        return None
+    try:
+        depth = len(start.relative_to(root).parts)
+    except ValueError:
+        return None
+    return root if depth < max_depth else None  # still capped, against symlink loops and pathological trees
 
 
 def _read_project_yaml(project_path: Path) -> dict:

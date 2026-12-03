@@ -1154,3 +1154,17 @@ def test_an_unreadable_shared_yaml_answers_nothing_and_writes_nothing(tmp_path):
 def test_a_registry_path_with_a_trailing_slash_is_still_its_practice(tmp_path):
     root = _claimed(tmp_path / "clone")
     assert yaml_cache.own_copy_row({"id": DAVID, "trajectory_path": str(root / ".empirica") + "/"})["id"] == FRANCISCO
+
+
+def test_the_daemon_walk_up_stops_at_a_nested_repo(tmp_path):
+    """Goal e3fc5e6a (pass 9 #3): the daemon's walk-up had no repo boundary, so a nested repo inside a claimed clone was
+    answered with the enclosing clone's practice."""
+    from empirica.api import daemon_project
+
+    root = _claimed(tmp_path / "clone")
+    nested = root / "vendor" / "lib"
+    (nested / ".git").mkdir(parents=True)
+    (nested / "src").mkdir()
+    assert daemon_project._walk_up_for_empirica(nested / "src") is None
+    (root / "docs").mkdir()
+    assert daemon_project._walk_up_for_empirica(root / "docs") == root.resolve()
