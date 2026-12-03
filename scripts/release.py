@@ -2090,7 +2090,10 @@ brew install empirica
         only where there is no .git directory (an sdist or a CI checkout)."""
         tracked = self.repo_root / "scripts" / "git-hooks" / "pre-push"
         probe = subprocess.run(
-            ["git", "rev-parse", "--git-path", "hooks/pre-push"], capture_output=True, text=True, cwd=str(self.repo_root)
+            ["git", "rev-parse", "--git-path", "hooks/pre-push"],
+            capture_output=True,
+            text=True,
+            cwd=str(self.repo_root),
         )
         if probe.returncode != 0 or not tracked.exists():
             return True
@@ -2599,6 +2602,13 @@ brew install empirica
             # checkout rather than a half-swept one.
             self.verify_docs_ready()
 
+            # Gate: the installed pre-push hook is the tracked one. A stale copy missed a tracked fix for weeks (found
+            # 2026-11-30, goal a433e9fd): nothing reinstalls hooks after an update, and the push gate is the hook.
+            # Before the merge to main: a cheap precondition, so a refusal leaves nothing to undo (1.17.21 sweep).
+            if not self.installed_hook_is_current():
+                error("The installed pre-push hook differs from scripts/git-hooks/pre-push. Run: make install-hooks")
+                sys.exit(1)
+
             # Capture develop HEAD BEFORE the merge, so the trust-CI check can
             # match this release commit against develop's CI run.
             head = subprocess.run(
@@ -2635,12 +2645,6 @@ brew install empirica
             # Gate: import smoke test
             if not self.run_import_check():
                 error("Import check failed — fix before publishing.")
-
-            # Gate: the installed pre-push hook is the tracked one. A stale copy missed a tracked fix for weeks (found
-            # 2026-11-30, goal a433e9fd): nothing reinstalls hooks after an update, and the push gate is the hook.
-            if not self.installed_hook_is_current():
-                error("The installed pre-push hook differs from scripts/git-hooks/pre-push. Run: make install-hooks")
-                sys.exit(1)
 
             # Gate: ruff (lint) — mirrors CI's ruff check step. Cheap; catches
             # the kind of leftover-import drift that broke v1.9.4's post-tag CI.
