@@ -136,3 +136,43 @@ def test_fetch_returns_the_map_and_the_members_id(monkeypatch):
 
     assert pp._fetch_org_map(argparse.Namespace(org=None), http=http) == (ORG_MAP, ME, None)
     assert calls == ["https://c/v1/users/me", "https://c/v1/orgs/me/map"]
+
+
+def test_a_function_the_member_is_not_in_is_not_provisioned():
+    """An admin's map holds every function (1.17.21 sweep): only the member's own functions provision, the rest is skipped
+    with the reason, and a practice that is also shared still provisions from the shared list."""
+    admin_map = {
+        **ORG_MAP,
+        "functions": [
+            *ORG_MAP["functions"],
+            {
+                "name": "finance",
+                "members": [{"user_id": "user_other"}],
+                "practices": [{"name": "ledger", "template": "operations"}, {"name": "empirica-portal"}],
+            },
+        ],
+    }
+    chosen, skipped = pp._org_map_practices(admin_map, ME)
+    names = [p["name"] for p in chosen]
+    assert "ledger" not in names and "empirica-portal" in names
+    assert any(s["name"] == "ledger" and "finance" in s["reason"] for s in skipped)
+
+
+def test_nothing_to_provision_still_lists_what_was_skipped(capsys):
+    only_predicted = {
+        "schema_version": "0.2.0",
+        "org": {"kind": "team"},
+        "functions": [
+            {"name": "f", "members": [{"user_id": ME}], "practices": [{"name": "later", "status": "predicted"}]}
+        ],
+    }
+    code = pp._provision_from_org_map(
+        _args(output="human"), provision=lambda a: 0, fetch=lambda args: (only_predicted, ME, None)
+    )
+    out = capsys.readouterr().out
+    assert code == 0 and "later" in out and "predicted" in out
+
+
+def test_from_protocol_and_from_org_map_together_are_refused(capsys):
+    code = pp.handle_provision_practice_command(_args(from_protocol="p.yaml"))
+    assert code == 1 and "one of NAME, --from-protocol or --from-org-map" in capsys.readouterr().out

@@ -757,10 +757,10 @@ def _initial_commit_step(proj_dir: Path, dry_run: bool) -> dict:
 
 def handle_provision_practice_command(args) -> int:
     """``empirica provision-practice <name> [options]``, or ``--from-protocol FILE`` for each practice a protocol lists."""
+    if getattr(args, "from_org_map", False):  # first, so its refusal of a second source fires (1.17.21 sweep)
+        return _provision_from_org_map(args)
     if getattr(args, "from_protocol", None):
         return _provision_from_protocol(args)
-    if getattr(args, "from_org_map", False):
-        return _provision_from_org_map(args)
     if not getattr(args, "name", None):
         output = getattr(args, "output", "human")
         msg = "name the practice (NAME) or give --from-protocol FILE"
@@ -1193,8 +1193,8 @@ def _org_map_problems(org_map: dict) -> list[str]:
 def _org_map_practices(org_map: dict, user_id: str | None) -> tuple[list[dict], list[dict]]:
     """(practices to provision, skipped with the reason) from an org map: each of the member's functions' practices, then
     the org's shared practices, once each by name. A template gives type, domain and skills; the harness comes from the
-    practice, else its function, else the org. Predicted practices are not provisioned, and neither is a function whose
-    seat for this member is cloud (it runs on Cortex, not here)."""
+    practice, else its function, else the org. Predicted practices are not provisioned, nor a function whose seat for this
+    member is cloud (it runs on Cortex, not here), nor a function the member is not in (an admin's map holds them all)."""
     from empirica.core.practice_templates import templates
 
     catalog = templates()
@@ -1228,13 +1228,22 @@ def _org_map_practices(org_map: dict, user_id: str | None) -> tuple[list[dict], 
             }
         )
 
+    not_mine: list[tuple[str, dict]] = []
     for function in org_map.get("functions") or []:
-        mine = next((m for m in function.get("members") or [] if m.get("user_id") == user_id), {})
+        mine = next((m for m in function.get("members") or [] if m.get("user_id") == user_id), None)
+        if mine is None:  # an admin's map holds every function; only the member's own provision here (1.17.21 sweep)
+            not_mine += [(function.get("name") or "?", practice) for practice in function.get("practices") or []]
+            continue
         seat = mine.get("seat_mode") or function.get("seat_mode") or org.get("default_seat_mode")
         for practice in function.get("practices") or []:
             add(practice, function.get("harness"), seat)
     for practice in org_map.get("shared_practices") or []:
         add(practice, None, org.get("default_seat_mode"))
+    for function_name, practice in not_mine:
+        name = practice.get("name")
+        if name and name not in seen:
+            seen.add(name)
+            skipped.append({"name": name, "reason": f"in the {function_name} function, which you are not a member of"})
     return chosen, skipped
 
 
@@ -1259,11 +1268,12 @@ def _provision_from_org_map(args, provision=None, fetch=None) -> int:
     chosen = [p for p in practices if not only or p["name"] in only]
     source = {"org_map": org_map.get("schema_version"), "skipped": skipped}
     if not chosen:
-        print(
-            json.dumps({"ok": True, **source, "practices": []})
-            if output == "json"
-            else "✅ your org map gives you no practice to provision here"
-        )
+        if output == "json":
+            print(json.dumps({"ok": True, **source, "practices": []}))
+        else:
+            print("✅ your org map gives you no practice to provision here")
+            for s in skipped:
+                print(f"   skipped {s['name']}: {s['reason']}")
         return 0
     return _provision_listed(args, chosen, provision or _provision_one, source)
 
