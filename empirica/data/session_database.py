@@ -104,7 +104,8 @@ class SessionDatabase:
                 db_path = str(get_session_db_path())
 
             self.db_path = Path(db_path)
-            self.adapter = DatabaseAdapter.create(db_type="sqlite", db_path=str(self.db_path))
+            # Any, as conn below: callers use adapter.conn directly, and with only SQLite left inference narrowed it.
+            self.adapter: Any = DatabaseAdapter.create(db_type="sqlite", db_path=str(self.db_path))
             logger.info(f"📊 Session Database initialized (SQLite): {self.db_path}")
 
         elif db_type == "postgresql":
