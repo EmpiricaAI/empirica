@@ -1615,6 +1615,7 @@ def build_statusline_data(
             "open": open_counts.get("open_unknowns", 0) if open_counts else 0,
             "blockers": open_counts.get("goal_linked_unknowns", 0) if open_counts else 0,
         },
+        "unreadable_counts": list(open_counts.get("unreadable") or []) if open_counts else [],
         "gate": {
             "decision": gate_decision,
         },

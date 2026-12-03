@@ -1130,3 +1130,27 @@ def test_a_registry_row_for_a_folder_inside_a_claimed_clone_keeps_its_id(tmp_pat
     row = {"id": THIRD, "trajectory_path": str(nested / ".empirica")}
     assert yaml_cache.own_copy_row(row) == row
     assert yaml_cache.own_copy_row({"id": DAVID, "trajectory_path": str(root / ".empirica")})["id"] == FRANCISCO
+
+
+def test_a_hand_edited_owners_value_does_not_make_the_correction_raise(tmp_path):
+    """Sweep 2: set(owners.values()) raised on a list value, and get_session calls the correction without a try."""
+    root = _clone(tmp_path, SHARED | {"owners": {"david": DAVID, "francisco": FRANCISCO, "bob": ["a", "b"]}})
+    db = _session_store(root, "s1", DAVID)
+    assert yaml_cache.correct_session_row(db.conn, "s1") == FRANCISCO
+
+
+def test_an_unreadable_shared_yaml_answers_nothing_and_writes_nothing(tmp_path):
+    """Sweep 2: with conflict markers the yaml reads as {}, every id looked pinned, and the stale tracked id came back.
+    It must fail closed: answer None and leave the row as it is until the yaml is fixed."""
+    root = _claimed(tmp_path)
+    y = root / ".empirica" / "project.yaml"
+    y.write_text(y.read_text() + "<<<<<<< HEAD\n  x: 1\n=======\n  y: 2\n>>>>>>> b\n")
+    yaml_cache.clear_cache()
+    db = _session_store(root, "s1", DAVID)
+    assert yaml_cache.correct_session_row(db.conn, "s1") is None
+    assert [r[0] for r in db.conn.execute("SELECT project_id FROM sessions")] == [DAVID]
+
+
+def test_a_registry_path_with_a_trailing_slash_is_still_its_practice(tmp_path):
+    root = _claimed(tmp_path / "clone")
+    assert yaml_cache.own_copy_row({"id": DAVID, "trajectory_path": str(root / ".empirica") + "/"})["id"] == FRANCISCO

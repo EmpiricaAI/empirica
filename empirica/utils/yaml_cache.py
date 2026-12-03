@@ -325,17 +325,20 @@ def own_copy_for_store(db_path: str | Path | None, project_id: str | None) -> tu
     return (True, own) if applies else (False, project_id)
 
 
-def _bindable_by_mistake(db_file) -> set[str]:
+def _bindable_by_mistake(db_file) -> set[str] | None:
     """The ids a shared clone's session row could name by mistake: the tracked id (bound before a claim) and the owners
-    entries (another member's copy). Any other id was chosen with --project-id. Empty when the yaml cannot be read."""
+    entries (another member's copy). Any other id was chosen with --project-id. None when the yaml cannot be read
+    (conflict markers, a broken edit): then nothing can be told, and the caller fails closed (sweep 2)."""
     try:
         tracked = load_yaml_cached(Path(str(db_file)).parent.parent / "project.yaml")
     except Exception:
-        return set()
+        return None
+    if not tracked:
+        return None
     ids = {tracked.get("project_id")}
     owners = tracked.get("owners")
     if isinstance(owners, dict):
-        ids |= set(owners.values())
+        ids |= {v for v in owners.values() if isinstance(v, str)}  # a hand-edited list or map must not raise
     return {i for i in ids if isinstance(i, str) and i}
 
 
@@ -367,8 +370,12 @@ def correct_session_row(conn, session_id: str | None) -> str | None:
     except Exception:
         return None
     applies, own = own_copy_for_store(db_file, current)
-    if applies and own != current and current and current not in _bindable_by_mistake(db_file):
-        return current  # pinned with --project-id to a third practice: chosen, not stale (1.17.21 sweep)
+    if applies and own != current and current:
+        bindable = _bindable_by_mistake(db_file)
+        if bindable is None:
+            return None  # the shared yaml cannot be read: answer nothing, write nothing, until it is fixed (sweep 2)
+        if current not in bindable:
+            return current  # pinned with --project-id to a third practice: chosen, not stale (1.17.21 sweep)
     if applies and own != current:
         try:
             # Inside a caller's open transaction the UPDATE joins it, and the caller commits or rolls back: committing
@@ -386,7 +393,7 @@ def correct_session_row(conn, session_id: str | None) -> str | None:
 def own_copy_row(row: dict[str, Any], id_key: str = "id", path_key: str = "trajectory_path") -> dict[str, Any] | None:
     """A registry row (workspace.db global_projects and the like) as this machine's clone sees it: in a shared practice
     its own copy's id, or None before it has one; the row's id may be another member's from before (goal c4714d29)."""
-    path = str(row.get(path_key) or "")
+    path = str(row.get(path_key) or "").rstrip("/")  # '<root>/.empirica/' is the same practice (sweep 2)
     root = path[: -len("/.empirica")] if path.endswith("/.empirica") else path
     if not root:
         return row
