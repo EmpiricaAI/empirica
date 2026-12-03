@@ -47,8 +47,8 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
 - **`no_pane`**: no artifacts pane runs. **Ask** before opening one, because it changes their tmux layout. On yes, rerun
   with `--create-pane`; otherwise offer `--to browser`.
 - **`local` with `--to phone`**: a local item has not reached Cortex. Show it here (`--to pane` or `--to browser` never
-  leave the machine). Sending it to the phone uploads it for them alone and deletes it after 24 hours, and only because
-  they asked: say that before doing it. Never change its visibility on your own.
+  leave the machine). Sending a local item to the phone (an upload for them alone, deleted after 24 hours) is being
+  built; until `source-show` does it, say so rather than working around it. Never change its visibility on your own.
 - **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work.
 - **`unreachable`**: they look away and the item cannot reach the phone. Say so; do not retry.
 - **"not available to you"**: their access does not cover it. Say exactly that, never "not found".
