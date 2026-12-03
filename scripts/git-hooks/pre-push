@@ -25,7 +25,17 @@ cd "$REPO_ROOT"
 # to the beads hook below, which used to receive this hook's stdin through exec.
 PUSH_REFS=$(cat)
 
-if command -v ruff >/dev/null 2>&1; then
+ZERO=0000000000000000000000000000000000000000
+# Only a push to a branch (remote ref refs/heads/*) is gated, by ruff, pyright and the suite: tags and git notes
+# (sync-push pushes refs/notes/empirica/*, whose commits are never HEAD) are not code. 1.17.21 sweep: notes pushes were
+# refused as not-HEAD, then by ruff on a half-edited file.
+PUSHES_BRANCH=$(printf '%s\n' "$PUSH_REFS" | while read -r _lref lsha rref _rsha; do
+    case "$rref" in refs/heads/*) [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && echo yes ;; esac
+done | head -1)
+
+if [ -z "$PUSHES_BRANCH" ]; then
+    echo "pre-push: no branch in this push (tags or notes only) — no code gates." >&2
+elif command -v ruff >/dev/null 2>&1; then
     echo "pre-push: CI-parity ruff gate (ruff check + format --check)…" >&2
     if ! make format-check lint >&2; then
         echo "" >&2
@@ -39,7 +49,6 @@ else
 fi
 
 # pyright on the pushed .py files that still exist. A new branch (remote sha all zeros) is compared with origin/develop.
-ZERO=0000000000000000000000000000000000000000
 PY_FILES=$(printf '%s\n' "$PUSH_REFS" | while read -r _lref lsha _rref rsha; do
     [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] || continue
     if [ "$rsha" = "$ZERO" ]; then base=$(git merge-base "$lsha" origin/develop 2>/dev/null || true); else base=$rsha; fi
@@ -69,11 +78,6 @@ fi
 # test the commit forgot), refuse the push first. Pushing only tags or notes skips the suite; EMPIRICA_PREPUSH_SUITE=0 skips it too
 # (release.py --publish sets it: --prepare just ran the suite on that commit). EMPIRICA_PREPUSH_SUITE_CMD replaces the suite
 # command, for this hook's own tests. `git push --no-verify` skips the whole hook.
-# Only a push to a branch (remote ref refs/heads/*) is gated: tags and git notes (sync-push pushes refs/notes/empirica/*,
-# whose commits are never HEAD) are not code the suite tests (1.17.21 sweep: notes pushes were refused as not-HEAD).
-PUSHES_BRANCH=$(printf '%s\n' "$PUSH_REFS" | while read -r _lref lsha rref _rsha; do
-    case "$rref" in refs/heads/*) [ -n "$lsha" ] && [ "$lsha" != "$ZERO" ] && echo yes ;; esac
-done | head -1)
 if [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ] && [ -n "$PUSHES_BRANCH" ]; then
     NEW_PY=$(git ls-files --others --exclude-standard -- 'empirica/*.py' 'tests/*.py')
     if [ -n "$NEW_PY" ]; then

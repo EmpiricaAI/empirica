@@ -120,3 +120,18 @@ def test_a_branch_pushed_with_notes_still_runs_the_suite_on_the_branch(repo):
     assert (
         r.returncode == 1 and "the suite failed" in r.stderr
     )  # the branch is gated; the notes ref did not trip not-HEAD
+
+
+def test_a_notes_only_push_runs_no_lint_gate_either(repo, tmp_path):
+    """Sweep 2 (N-3): the suite was skipped for notes, but `make format-check lint` still ran on every push, so sync-push
+    failed whenever a half-edited file was unformatted."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, code in (("ruff", 0), ("make", 1)):
+        (bin_dir / name).write_text(f"#!/bin/sh\nexit {code}\n")
+        (bin_dir / name).chmod(0o755)
+    r = _push(repo, suite="false", lref="refs/notes/empirica/messages", sha=_notes_sha(repo),
+              extra_env={"PATH": f"{bin_dir}:/usr/bin:/bin"})  # fmt: skip
+    assert r.returncode == 0 and "ruff gate failed" not in r.stderr
+    r = _push(repo, suite="true", extra_env={"PATH": f"{bin_dir}:/usr/bin:/bin"})  # a branch push is still linted
+    assert r.returncode == 1 and "ruff gate failed" in r.stderr
