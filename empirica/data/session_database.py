@@ -74,7 +74,7 @@ def _coverage_entry(shown: int, total: int | None, truncated: bool, source: str)
 
 
 class SessionDatabase:
-    """Central database for all session data (supports SQLite and PostgreSQL)"""
+    """Central database for all session data. SQLite; PostgreSQL is refused until its schema is brought level."""
 
     def __init__(self, db_path: str | None = None, db_type: str | None = None):
         """
@@ -82,7 +82,7 @@ class SessionDatabase:
 
         Args:
             db_path: Path to database (SQLite only, ignored for PostgreSQL)
-            db_type: "sqlite" or "postgresql" (defaults to config or "sqlite")
+            db_type: "sqlite" (defaults to config or "sqlite"); "postgresql" is refused (not maintained)
         """
         # Import adapter layer
         from empirica.config.database_config import get_database_config
@@ -108,16 +108,21 @@ class SessionDatabase:
             logger.info(f"📊 Session Database initialized (SQLite): {self.db_path}")
 
         elif db_type == "postgresql":
-            pg_config = db_config.get("postgresql", {})
-            self.adapter = DatabaseAdapter.create(db_type="postgresql", **pg_config)
-            self.db_path = None  # N/A for PostgreSQL
-            logger.info("📊 Session Database initialized (PostgreSQL)")
+            # Refused, not left to fail on the first write (David 2026-12-03): a PostgreSQL store is built from the schema
+            # modules only, since migrations run on SQLite, and measured that day it lacked 7 tables and 78 columns.
+            # Nothing uses it, and one shared store conflicts with per-member copies. The adapter stays: a hosted
+            # practice that needs it would bring the schema level with the migrations first.
+            raise ValueError(
+                "PostgreSQL is not maintained: its schema is behind SQLite's migrations (7 tables, 78 columns on "
+                "2026-12-03), so writes would fail. Use SQLite, the default (unset EMPIRICA_DB_TYPE / DATABASE_URL)."
+            )
 
         else:
             raise ValueError(f"Unsupported database type: {db_type}")
 
         # Expose raw connection for backward compatibility with repositories
-        self.conn = self.adapter.conn
+        # Any: the adapter types its connection loosely; with only SQLite left the inference narrowed to Optional.
+        self.conn: Any = self.adapter.conn
 
         # Initialize retry policy for resilience
         from empirica.data.connection_pool import RetryPolicy

@@ -4,7 +4,8 @@ Database Adapter Layer - Abstract interface for multiple database backends
 
 Supports:
 - SQLite (default, embedded, zero-ops)
-- PostgreSQL (production, multi-agent, enterprise)
+- PostgreSQL: not maintained. SessionDatabase refuses it (2026-12-03): built from the schema modules only, its schema
+  is behind SQLite's migrations. Kept for a future hosted practice, which would bring the schema level first.
 
 Design:
 - Clean adapter pattern

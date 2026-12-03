@@ -12,7 +12,7 @@ This document lists all environment variables that control Empirica's behavior.
 
 | Variable | Purpose | Default | Required |
 |----------|---------|---------|----------|
-| `EMPIRICA_DB_TYPE` | Database backend | `sqlite` | No |
+| `EMPIRICA_DB_TYPE` | Database backend. Only `sqlite` is supported: `postgresql` is refused at start (not maintained) | `sqlite` | No |
 | `EMPIRICA_DB_HOST` | PostgreSQL hostname | `localhost` | If PostgreSQL |
 | `EMPIRICA_DB_PORT` | PostgreSQL port | `5432` | If PostgreSQL |
 | `EMPIRICA_DB_NAME` | PostgreSQL database name | `empirica` | If PostgreSQL |
@@ -195,13 +195,6 @@ export EMPIRICA_DB_TYPE=sqlite
 ### Production Setup
 
 ```bash
-# PostgreSQL
-export EMPIRICA_DB_TYPE=postgresql
-export EMPIRICA_DB_HOST=db.example.com
-export EMPIRICA_DB_NAME=empirica_prod
-export EMPIRICA_DB_USER=empirica
-export EMPIRICA_DB_PASSWORD=secret
-
 # Embeddings with Qdrant
 export EMPIRICA_ENABLE_EMBEDDINGS=true
 export EMPIRICA_QDRANT_URL=http://qdrant:6333

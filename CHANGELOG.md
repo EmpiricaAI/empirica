@@ -11,6 +11,10 @@ Changes how a team practice works for every member: after upgrading, each member
 
 ### Changed
 
+- **PostgreSQL is refused at start** with a plain message instead of failing on the first write. Its schema is built
+  from the schema modules only (migrations run on SQLite) and was 7 tables and 78 columns behind; nothing used it.
+  SQLite is the supported store; the adapter stays for a future hosted practice.
+
 - **Every member of a team practice owns their own copy of it**, replacing 1.17.19's join. A repo whose tracked `.empirica/project.yaml` says `seats: per-clone` records each member's copy in `owners: {<tenant_slug>: <project_id>}`, and each clone's untracked `project.local.yaml` keeps its `tenant_slug` and `own_copy_id` (a git worktree reads the main clone's). A clone acts only as its own copy: its `owners` entry, else its `own_copy_id`, else nothing. A team practice without either reads its top-level id, as before.
 - **`empirica project-register` settles a member's copy with Cortex.** In a clone with no `owners` entry it posts the tracked id under your sign-in: if Cortex registers it, it is yours; if Cortex refuses it, a new id is minted and registered (or your existing copy, if you already have one). It needs a team Cortex sign-in, the team's `org_id` in the tracked file, and a sign-in tenant equal to your `tenant_slug`, and it refuses inside an open transaction unless `--force` is passed. A refusal records nothing. The `owners` entry is a one-line edit: commit it.
 - **Your earlier work in the clone moves to your copy**, by provenance: only rows from this clone's own sessions, including sessions left unbound and artifacts filed as unresolved while it had no copy. Rows synced in from other members never move.

@@ -8,7 +8,7 @@
 > what a live db holds beyond the registry, `python3 scripts/gen_schema_doc.py --diff-db <sessions.db>`.
 
 **Total Tables:** see the generated inventory below
-**Database Type:** SQLite (with PostgreSQL adapter support)
+**Database Type:** SQLite. A PostgreSQL adapter exists but is refused at start: its schema is behind SQLite's migrations (2026-12-03).
 **Architecture:** Modular with unified goal/task system, transaction-first tracking
 **Every project (mapped to git repo) has its own SQLite database**
 **Hand-authored sections last reviewed:** 2026-09-18 (generated inventory: see `git log` on this file)

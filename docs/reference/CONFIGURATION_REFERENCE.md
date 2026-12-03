@@ -179,7 +179,7 @@ env_overrides: [EMPIRICA_DATA_DIR, EMPIRICA_SESSION_DB]
 
 Only `root` of those is read back (`paths`, `settings` and `env_overrides` are written as a record and have no reader). Sections that do have readers:
 
-- **`database`** (`database_config.get_database_config`). SQLite is the default. For PostgreSQL, in priority order: `DATABASE_URL` (a `postgresql...` URL), then `EMPIRICA_DB_TYPE=postgresql` with `EMPIRICA_DB_HOST`, `EMPIRICA_DB_PORT` (5432), `EMPIRICA_DB_NAME` (`empirica`), `EMPIRICA_DB_USER` (`empirica`), `EMPIRICA_DB_PASSWORD`, then a `database:` block here with `type: sqlite|postgresql`, `sqlite.path`, `postgresql.{host,port,database,user,password}`; a value written `${VAR}` is replaced from the environment.
+- **`database`** (`database_config.get_database_config`). SQLite is the default and the only supported store: PostgreSQL is not maintained and is refused at start (2026-12-03): its schema is behind SQLite's migrations. The settings it reads, in priority order: `DATABASE_URL` (a `postgresql...` URL), then `EMPIRICA_DB_TYPE=postgresql` with `EMPIRICA_DB_HOST`, `EMPIRICA_DB_PORT` (5432), `EMPIRICA_DB_NAME` (`empirica`), `EMPIRICA_DB_USER` (`empirica`), `EMPIRICA_DB_PASSWORD`, then a `database:` block here with `type: sqlite|postgresql`, `sqlite.path`, `postgresql.{host,port,database,user,password}`; a value written `${VAR}` is replaced from the environment.
 - **`sync`** is read and written by the sync commands.
 - **`integrations.beads`** configures the BEADS integration.
 
