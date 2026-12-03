@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex."
-version: 1.1.1
+version: 1.2.0
 ---
 
 # Showing a source or artifact
@@ -46,9 +46,10 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
 
 - **`no_pane`**: no artifacts pane runs. **Ask** before opening one, because it changes their tmux layout. On yes, rerun
   with `--create-pane`; otherwise offer `--to browser`.
-- **`local` with `--to phone`**: a local item has not reached Cortex. Show it here (`--to pane` or `--to browser` never
-  leave the machine). Sending a local item to the phone (an upload for them alone, deleted after 24 hours) is being
-  built; until `source-show` does it, say so rather than working around it. Never change its visibility on your own.
+- **A local item to the phone**: before sending, tell them it leaves the machine for them alone, as a copy Cortex
+  deletes after 24 hours (the item stays local, and out of Cortex's catalogue). `--to pane` and `--to browser` never
+  leave the machine. After it is sent, offer to share it with their organisation (the answer carries `suggest_share`);
+  never change its visibility on your own. `too_large` or `limit_reached`: say so and offer the browser.
 - **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work.
 - **`unreachable`**: they look away and the item cannot reach the phone. Say so; do not retry.
 - **"not available to you"**: Cortex cannot show it to them: their access does not cover it, or a shared item has not
@@ -56,7 +57,8 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
 
 ## Rules
 
-- The phone link is read-only and valid 24 hours. The notification carries no title, because a title can name a client.
+- The phone link is read-only, valid 24 hours, and opens without a sign-in: say plainly that anyone they forward it to
+  can see the item. The notification carries no title, because a title can name a client.
 - A web address opens directly on the phone; a file Cortex does not hold shows an honest page with the original link.
 - Showing is not sharing. Lasting access for someone else changes the item's visibility or a practice's membership, and
   is not done through a show.

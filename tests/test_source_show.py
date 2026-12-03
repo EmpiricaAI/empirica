@@ -77,9 +77,47 @@ def test_an_artifact_is_sent_as_an_artifact(db, monkeypatch, capsys):
     assert code == 0 and sent == [("https://c/v1/show", {"kind": "artifact", "ref": FND})]
 
 
-def test_a_local_item_is_not_sent(db, monkeypatch, capsys):
-    code, out, sent = _run(db, "5c000000-0000-4000-8000-000000000002", monkeypatch, capsys)
-    assert code == 1 and sent == [] and out["error"] == "local"
+def test_a_local_item_is_uploaded_for_the_person_alone(db, monkeypatch, capsys, tmp_path):
+    """David 2026-12-03: a local item goes to the phone as an upload for the person alone (deleted after 24 h), never via
+    /v1/show; the answer says so and suggests moving it to shared."""
+    uploads = []
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: __import__("types").SimpleNamespace(
+            conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+        ),
+    )
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_json", lambda *a: pytest.fail("a local item must not go through /v1/show"))
+
+    def upload(url, bearer, body, headers):
+        uploads.append((url, body, headers))
+        return 200, {"ok": True, "kind": "source", "ref": "local_x", "sent": True, "link_expires_at": 1.0}
+
+    monkeypatch.setattr(ss, "_post_bytes", upload)
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["ok"] is True and out["uploaded"] is True
+    url, body, headers = uploads[0]
+    assert url == "https://c/v1/show/upload" and headers["X-Show-Local-Id"].endswith("0002")
+    assert headers["X-Show-Title"] == "Mine" and body  # the item's text when it has no file
+    assert "24 h" in out["note"] and "anyone" in out["note"] and "update-artifacts" in out["suggest_share"]
+
+
+def test_a_too_large_local_item_says_so(db, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: __import__("types").SimpleNamespace(
+            conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+        ),
+    )
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a: (413, {"error": "too_large", "limit_bytes": 10}))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "too_large" and "--to browser" in out["hint"]
 
 
 def test_an_unknown_id_is_not_sent(db, monkeypatch, capsys):
@@ -104,7 +142,7 @@ def test_cortex_refusal_reads_not_available_to_you(db, monkeypatch, capsys):
         (False, None, False, True, "browser"),
         (True, False, True, False, "phone"),  # away, on Cortex
         (False, False, True, False, "phone"),
-        (False, False, True, True, None),  # away, local: nowhere reaches the person
+        (False, False, True, True, "phone"),  # away, local: uploaded for the person alone (David 2026-12-03)
         (False, False, False, False, None),  # away, no Cortex
     ],
 )

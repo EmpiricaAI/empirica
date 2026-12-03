@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a Claude Doc prints the `source-add ... --praxic` command, and POSTFLIGHT refuses while a produced document is
   neither registered nor listed under `source_exemptions` with a reason. Logging is never blocked.
 
+- **`source-show --to phone` sends a local item too, for you alone**: a copy Cortex holds for 24 hours and then
+  deletes, while the item stays local and out of Cortex's catalogue; it then suggests sharing it with your
+  organisation. Every phone send now says the link opens without a sign-in, so anyone it is forwarded to can see it.
+
 ## [1.17.21] - 2026-12-03
 
 Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry it writes.

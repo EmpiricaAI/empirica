@@ -66,6 +66,94 @@ def _post_json(url: str, bearer: str, payload: dict, timeout: float = 30.0) -> t
         return 0, {"error": f"{type(e).__name__}: {e}"}
 
 
+def _post_bytes(url: str, bearer: str, body: bytes, headers: dict, timeout: float = 120.0) -> tuple[int, dict]:
+    """POST raw bytes (Cortex's /v1/show/upload); (status, json body), never raises."""
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(
+        url, data=body, method="POST", headers={"Authorization": f"Bearer {bearer}", **headers}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        except Exception:
+            return e.code, {"error": f"HTTP {e.code}"}
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        return 0, {"error": f"{type(e).__name__}: {e}"}
+
+
+#: Said with every phone send (David 2026-12-03): the link opens without sign-in.
+LINK_WARNING = "The link opens without a sign-in: anyone you forward it to can see the item until it expires."
+
+
+def _local_body(item: dict) -> tuple[bytes, str, str] | None:
+    """(bytes, MIME type, title) of a local item for an upload: a source's file, else its text (an artifact, or a
+    source without a file here: its title, description and address)."""
+    import mimetypes
+
+    from empirica.core import source_view
+
+    db = _open_db()
+    try:
+        view = source_view.load(db.conn, item, _root_of(db))
+    finally:
+        db.close()
+    if not view:
+        return None
+    title = str(view.get("title") or item["id"])[:200]
+    path = view.get("path")
+    if path:
+        try:
+            data = Path(path).read_bytes()
+            return data, (mimetypes.guess_type(path)[0] or "application/octet-stream"), title
+        except OSError:
+            pass
+    text = source_view.render_terminal(view)
+    return text.encode("utf-8"), "text/plain; charset=utf-8", title
+
+
+def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
+    """A local item to the phone, for the person alone (David 2026-12-03): Cortex stores the copy for them only and
+    deletes it after 24 h; the item stays local here and is not in Cortex's catalogue."""
+    from urllib.parse import quote
+
+    body = _local_body(item)
+    if body is None:
+        return done({"ok": False, "error": "not_loaded"}, "❌ the item could not be read")
+    data, mime, title = body
+    headers = {"Content-Type": mime, "X-Show-Title": quote(title, safe=""), "X-Show-Local-Id": item["id"]}
+    if getattr(args, "practice", None):
+        headers["X-Show-Practice"] = args.practice
+    status, reply = _post_bytes(f"{cortex_url.rstrip('/')}/v1/show/upload", bearer, data, headers)
+    if status == 413:
+        limit = reply.get("limit_bytes")
+        hint = f"too large for the phone ({len(data)} bytes; Cortex takes up to {limit}); use --to browser or --to pane"
+        return done({"ok": False, "error": "too_large", "limit_bytes": limit, "hint": hint}, f"❌ {hint}")
+    if status == 429:
+        hint = "the hourly limit for sending to the phone is reached; try later, or use --to browser"
+        return done({"ok": False, "error": "limit_reached", "hint": hint}, f"❌ {hint}")
+    if not (status == 200 and reply.get("ok")):
+        error = reply.get("error") or f"HTTP {status}"
+        return done({"ok": False, "error": error, "status": status}, f"❌ {error}")
+    kind = "artifact" if item["kind"] == "artifact" else "source"
+    share = f"empirica update-artifacts (type {kind}, id {item['id']}, visibility shared)"
+    note = (
+        "Sent for you alone: a copy is held on Cortex for 24 h, then deleted; the item stays local here. "
+        + LINK_WARNING
+    )
+    result = {
+        "ok": True, "to": "phone", "uploaded": True, "kind": reply.get("kind"), "ref": reply.get("ref"),
+        "sent": reply.get("sent"), "link_expires_at": reply.get("link_expires_at"), "note": note,
+        "suggest_share": f"To share it with your organisation from now on: {share}",
+    }  # fmt: skip
+    human = f"📱 {note}\n   Want it shared with your organisation? {share}"
+    return done(result, human)
+
+
 def _one(conn, sql: str, ref: str) -> tuple | None:
     """The single row whose id is ``ref`` or starts with it (8 characters at least); None when none or several match."""
     try:
@@ -317,7 +405,8 @@ def choose_target(*, pane: bool, at_machine: bool | None, cortex: bool, local: b
     here = at_machine is not False
     if here:
         return "pane" if pane else "browser"
-    return "phone" if cortex and not local else None
+    del local  # a local item reaches the phone too, uploaded for the person alone (David 2026-12-03)
+    return "phone" if cortex else None
 
 
 def _show_dir() -> Path:
@@ -360,28 +449,25 @@ def _root_of(db) -> str:
 
 
 def _to_phone(args, item: dict, done) -> int:
-    if item["visibility"] == "local":
-        hint = (
-            "a local item is not on Cortex, so it cannot go to the phone yet (how local items reach the phone is being "
-            "designed, goal 30306836). Show it here with --to pane or --to browser, or share it first."
-        )
-        return done({"ok": False, "error": "local", "kind": item["kind"], "id": item["id"], "hint": hint}, f"❌ {hint}")
     cortex_url, bearer = _cortex(args)
     if not (cortex_url and bearer):
         hint = (
             "Cortex is not configured here (`empirica auth login`); --to pane or --to browser show it on this machine"
         )
         return done({"ok": False, "error": "no_cortex", "hint": hint}, f"❌ {hint}")
+    if item["visibility"] == "local":
+        return _upload_local(args, item, cortex_url, bearer, done)
     payload: dict[str, Any] = {"kind": item["kind"], "ref": item["ref"]}
     if getattr(args, "practice", None):
         payload["practice"] = args.practice
     status, body = _post_json(f"{cortex_url.rstrip('/')}/v1/show", bearer, payload)
     if status == 200 and body.get("ok"):
         keys = ("kind", "ref", "practice", "sent", "link_expires_at")
-        result = {"ok": True, "to": "phone", **{k: body.get(k) for k in keys}}
+        result = {"ok": True, "to": "phone", **{k: body.get(k) for k in keys}, "note": LINK_WARNING}
         return done(
             result,
-            f"📱 sent to your phone: {item['kind']} {item['id'][:8]} (link valid until {_when(body.get('link_expires_at'))})",
+            f"📱 sent to your phone: {item['kind']} {item['id'][:8]} (link valid until "
+            f"{_when(body.get('link_expires_at'))}). {LINK_WARNING}",
         )
     error = body.get("error") or f"HTTP {status}"
     return done({"ok": False, "error": error, "status": status}, f"❌ {error}")
@@ -514,8 +600,8 @@ def handle_source_show_command(args) -> int:
         )
         if to is None:
             hint = (
-                "you seem to be away from this machine, and the item cannot reach your phone (it is local, or Cortex "
-                "is not configured); show it later with --to pane or --to browser"
+                "you seem to be away from this machine, and nothing reaches your phone from here (Cortex is not "
+                "configured); show it later with --to pane or --to browser"
             )
             return done({"ok": False, "error": "unreachable", "hint": hint}, f"❌ {hint}")
     if to == "phone":
