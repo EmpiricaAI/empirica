@@ -69,6 +69,12 @@ _SMALL_BODY_THRESHOLD = _default_threshold()
 _learned_limit: int | None = None
 
 
+def _upload_timeout(size: int) -> float:
+    """Seconds for one body upload: urlopen's timeout bounds the whole send, so it grows with the body (30 s, plus a
+    second per 256 KiB, about 2 Mbit/s): a 50 MB body gets ~230 s instead of needing 14 Mbit/s (sweep 3)."""
+    return 30.0 + max(0, size) / (256 * 1024) if size > 256 * 1024 else 30.0
+
+
 def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: bytes, mime_type: str | None) -> dict:
     """Best-effort POST /v1/sources/{id}/body — upload a small source body so a
     remote peer can fetch it (P2 sync-when-small). Idempotent cortex-side
@@ -83,7 +89,7 @@ def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: 
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=30.0) as resp:
+        with urllib.request.urlopen(req, timeout=_upload_timeout(len(content))) as resp:
             return {"pushed": True, "status": resp.status, "size_bytes": len(content)}
     except urllib.error.HTTPError as e:
         if e.code in (413, 415):  # too_large carries limit_bytes; pointer_only for audio and video (cortex 2cd39c22)

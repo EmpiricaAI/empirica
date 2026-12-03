@@ -135,3 +135,22 @@ def test_a_notes_only_push_runs_no_lint_gate_either(repo, tmp_path):
     assert r.returncode == 0 and "ruff gate failed" not in r.stderr
     r = _push(repo, suite="true", extra_env={"PATH": f"{bin_dir}:/usr/bin:/bin"})  # a branch push is still linted
     assert r.returncode == 1 and "ruff gate failed" in r.stderr
+
+
+def test_a_tag_push_runs_no_pyright_even_on_a_commit_that_changed_python(repo, tmp_path):
+    """Sweep 3: the pyright step listed .py files from every pushed ref, so a tag on a commit that changed Python was
+    type-checked (and refused) though the hook said 'no code gates'."""
+    (repo / "empirica" / "mod.py").write_text("x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "py")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "pyright").write_text("#!/bin/sh\nexit 1\n")
+    (bin_dir / "pyright").chmod(0o755)
+    head, parent = _git(repo, "rev-parse", "HEAD"), _git(repo, "rev-parse", "HEAD~1")
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(repo.parent), "EMPIRICA_PREPUSH_SUITE_CMD": "false"}
+    stdin = f"refs/tags/v9.9.8 {head} refs/tags/v9.9.8 {parent}\n"  # the remote holds the parent: mod.py is new
+    r = subprocess.run(
+        ["sh", str(HOOK), "origin", "url"], cwd=repo, input=stdin, capture_output=True, text=True, env=env
+    )
+    assert r.returncode == 0 and "pyright found errors" not in r.stderr

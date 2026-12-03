@@ -117,3 +117,9 @@ def test_a_413_teaches_the_limit_for_the_rest_of_the_run(tmp_path, monkeypatch):
         mock.assert_not_called()
     with patch.object(rc, "_push_source_body_to_cortex", return_value={"pushed": True, "status": 200}):
         assert rc._maybe_push_small_body("http://c", "k", "cx3", _row(100, str(small)))["pushed"] is True
+
+
+def test_the_upload_timeout_grows_with_the_body():
+    """Sweep 3: urlopen's timeout bounds the whole send; 30 s made a 50 MB body need ~14 Mbit/s of upload."""
+    assert rc._upload_timeout(1024) == 30.0
+    assert rc._upload_timeout(50 * 1024 * 1024) >= 50 * 1024 * 1024 / (256 * 1024)

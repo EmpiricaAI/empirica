@@ -274,9 +274,22 @@ def test_create_pane_means_the_pane_even_under_auto(db, monkeypatch, capsys, tmp
     assert code == 0 and json.loads(capsys.readouterr().out)["to"] == "pane"
 
 
-def test_a_tmux_server_with_no_client_attached_means_away(monkeypatch):
+def test_a_tmux_server_with_no_client_attached_cannot_tell(monkeypatch):
+    """Sweep 3 reverses sweep 2: the cockpit keeps a tmux server as a service, so no client attached is normal for a
+    person working in a terminal outside tmux. It reads as 'cannot tell' (assume here), not away."""
     monkeypatch.setattr(ss, "_tmux", lambda *a: "")
-    assert ss.at_machine() is False
+    assert ss.at_machine() is None
+
+
+def test_the_pane_runs_the_viewer_with_exec_so_tmux_reports_it(monkeypatch):
+    """Sweep 3: tmux runs a pane command as `<default-shell> -c ...`; fish and dash keep the shell as the pane's command,
+    which find_pane reads as no viewer. exec makes the viewer the pane's process under any shell."""
+    calls = []
+    monkeypatch.delenv("TMUX", raising=False)
+    monkeypatch.setattr(ss, "_tmux", lambda *a: calls.append(a) or ("main\n" if a[0] == "list-sessions" else "%5\n"))
+    assert ss.create_pane() == "%5"
+    command = next(a for a in calls if a[0] == "new-window")[-1]
+    assert command.startswith("exec ")
 
 
 def test_a_role_tag_left_on_a_shell_is_not_a_running_pane(monkeypatch):

@@ -182,7 +182,7 @@ def search(conn, query: str, limit: int = 200) -> list[dict]:
 
     def rows_for(match_all: bool) -> list[dict]:
         joiner = " AND " if match_all else " OR "
-        cap = "" if match_all else f" LIMIT {int(limit)}"  # all-words matches are few; the any-word fallback is capped
+        cap = f" LIMIT {int(limit) * (5 if match_all else 1)}"  # all-words matches are few; both stay bounded
         found: list[dict] = []
         source_clause = joiner.join(["(lower(title) LIKE ? OR lower(description) LIKE ?)"] * len(words))
         try:
@@ -268,7 +268,9 @@ def at_machine(away_after: float = AWAY_AFTER_SECONDS) -> bool | None:
     if out is None:
         return None  # no tmux here: nobody can tell
     if not out.strip():
-        return False  # a tmux server with no client attached: the person detached, i.e. away (sweep 2)
+        # No client attached cannot tell: the cockpit keeps a tmux server as a service, and a person may be working in a
+        # terminal outside tmux (sweep 3, reversing sweep 2). Cortex's presence signal would tell; it is not read yet.
+        return None
     latest = 0.0
     for line in out.splitlines():
         try:
@@ -293,7 +295,9 @@ def create_pane() -> str | None:
     tmux. The viewer tags its own pane, so find_pane sees it from then on."""
     import os
 
-    command = "empirica source-show --watch"
+    # exec: tmux runs this as `<default-shell> -c ...`; under fish or dash the shell stays the pane's command, and
+    # find_pane would never see the viewer (sweep 3).
+    command = "exec empirica source-show --watch"
     if os.environ.get("TMUX"):
         out = _tmux("split-window", "-h", "-l", "40%", "-d", "-P", "-F", "#{pane_id}", command)
     else:
