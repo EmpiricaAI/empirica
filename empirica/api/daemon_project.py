@@ -278,15 +278,19 @@ _cached_signature: tuple | None = None
 
 
 def _project_signature(project: dict | None) -> tuple | None:
-    """(mtime_ns, size) of the project's project.yaml and its clone's per-person file: what decides which copy it is."""
+    """(mtime_ns, size) of the project's project.yaml and the per-person files the read merges (this clone's, and the main
+    clone's for a worktree): what decides which copy it is."""
     if not project or not project.get("project_path"):
         return None
     try:
-        from empirica.utils.yaml_cache import local_file
+        from empirica.utils.yaml_cache import _main_worktree_local
 
         emp = Path(project["project_path"]) / ".empirica"
         sig = []
-        for f in (emp / "project.yaml", local_file(emp)):
+        # Every file the read merges: a worktree with an older file of its own still takes the main clone's own_copy_id,
+        # so a claim recorded there must change the signature too (1.17.21 sweep A2).
+        main_local = _main_worktree_local(emp)
+        for f in (emp / "project.yaml", emp / "project.local.yaml", *([main_local] if main_local else [])):
             try:
                 st = f.stat()
                 sig.append((str(f), st.st_mtime_ns, st.st_size))

@@ -1100,3 +1100,22 @@ def test_the_correction_never_commits_a_callers_open_transaction(tmp_path):
     db2 = _session_store(_claimed(tmp_path / "again"), "s2", DAVID)
     assert yaml_cache.correct_session_row(db2.conn, "s2") == FRANCISCO  # alone, it commits its own correction
     assert not db2.conn.in_transaction
+
+
+def test_the_daemon_notices_a_claim_recorded_in_the_main_clones_file(tmp_path):
+    """1.17.21 sweep A2: a worktree with its own older per-person file reads the main clone's own_copy_id, so the daemon's
+    signature must watch the main clone's file too, or a claim run from the main clone is never seen until a restart."""
+    from empirica.api import daemon_project
+
+    main = _recorded(tmp_path / "main")
+    (main / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    (main / ".git" / "worktrees" / "wt" / "commondir").write_text("../..\n")
+    wt = tmp_path / "wt"
+    (wt / ".empirica").mkdir(parents=True)
+    (wt / ".empirica" / "project.yaml").write_text((main / ".empirica" / "project.yaml").read_text())
+    (wt / ".empirica" / "project.local.yaml").write_text("tenant_slug: francisco\n")
+    (wt / ".git").write_text(f"gitdir: {main / '.git' / 'worktrees' / 'wt'}\n")
+    before = daemon_project._project_signature({"project_path": str(wt)})
+    local = main / ".empirica" / "project.local.yaml"
+    local.write_text(local.read_text() + "# claimed again\n")
+    assert daemon_project._project_signature({"project_path": str(wt)}) != before
