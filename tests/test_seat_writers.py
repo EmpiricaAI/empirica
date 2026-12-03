@@ -1083,3 +1083,20 @@ def test_an_unreadable_yaml_with_a_longer_seats_value_is_not_shared(tmp_path, va
     (root / ".empirica" / "project.yaml").write_text("name: p\nseats: 'per-clone'  # shared\n<<<<<<< HEAD\n")
     yaml_cache.clear_cache()
     assert yaml_cache.unreadable_shared(root / ".empirica") is True
+
+
+def test_the_correction_never_commits_a_callers_open_transaction(tmp_path):
+    """1.17.21 sweep B3: correct_session_row runs inside readers; with the caller mid-write it must not commit the
+    caller's pending rows. Its own UPDATE joins the caller's transaction, which the caller commits or rolls back."""
+    claimed = _claimed(tmp_path)
+    db = _session_store(claimed, "s1", DAVID)
+    db.conn.execute("CREATE TABLE pending (x TEXT)")
+    db.conn.commit()
+    db.conn.execute("INSERT INTO pending VALUES ('uncommitted')")  # the caller's write, not yet committed
+    assert db.conn.in_transaction
+    assert yaml_cache.correct_session_row(db.conn, "s1") == FRANCISCO
+    db.conn.rollback()  # the caller abandons its work
+    assert list(db.conn.execute("SELECT x FROM pending")) == []
+    db2 = _session_store(_claimed(tmp_path / "again"), "s2", DAVID)
+    assert yaml_cache.correct_session_row(db2.conn, "s2") == FRANCISCO  # alone, it commits its own correction
+    assert not db2.conn.in_transaction

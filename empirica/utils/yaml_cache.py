@@ -371,8 +371,12 @@ def correct_session_row(conn, session_id: str | None) -> str | None:
         return current  # pinned with --project-id to a third practice: chosen, not stale (1.17.21 sweep)
     if applies and own != current:
         try:
+            # Inside a caller's open transaction the UPDATE joins it, and the caller commits or rolls back: committing
+            # here would commit the caller's pending writes from inside a read (1.17.21 sweep B3).
+            owned = not getattr(conn, "in_transaction", False)
             conn.execute("UPDATE sessions SET project_id = ? WHERE session_id = ?", (own, session_id))
-            conn.commit()
+            if owned:
+                conn.commit()
         except Exception:
             return own
         return own
