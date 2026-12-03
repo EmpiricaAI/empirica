@@ -236,3 +236,25 @@ def test_a_write_that_keeps_failing_stops_forcing_full_exports(practice, monkeyp
     finally:
         db.close()
     assert len(flat_reads) == 4  # the first export, then three full retries
+
+
+@pytest.mark.parametrize("peer", ["aa-000001", "zz-000001"])
+def test_an_exact_tie_with_a_peer_never_reads_as_this_checkouts_flat_entry(practice, monkeypatch, peer):
+    """Sweep 2 (N-2): on an exact tie (same tier, same time) the first namespace read won, so whether this checkout's
+    flat entry counted as the winner (and was overridden) depended on how the peer's writer id sorted. A peer holding the
+    same share is a real share: the flat entry never wins a tie, and the outcome no longer depends on the order."""
+    monkeypatch.setattr(gx, "writer_id", lambda root: "mm-abc123")
+    db = SessionDatabase()
+    try:
+        fid = _finding(db, "local", "ab000000-0000-0000-0000-000000000026")
+        gx._write_note(
+            str(practice), f"{gx.VISIBILITY_PREFIX}/ab", {"tiers": {fid: "shared"}}
+        )  # this checkout's 1.17.14 note
+        gx._save_watermark(str(practice), "visibility", {"ab": "1.17.14"})
+        gx._write_note(
+            str(practice), f"{gx.VISIBILITY_PREFIX}/{peer}/ab", {"machine": peer, "tiers": {fid: ["shared", 0.0]}}
+        )
+        gx.export_visibility_notes(db.conn, str(practice))
+    finally:
+        db.close()
+    assert gx.discover_visibility_notes(str(practice))[fid] == "shared"

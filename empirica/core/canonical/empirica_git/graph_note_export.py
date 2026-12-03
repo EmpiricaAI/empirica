@@ -837,7 +837,11 @@ def _shard_winners(root: str, shard: str, namespaces: list[str]) -> dict[str, tu
     best: dict[str, tuple[str, float, str]] = {}
     for namespace in namespaces:
         for artifact_id, (tier, when) in _read_shard(root, f"{namespace}/{shard}" if namespace else shard).items():
-            if artifact_id not in best or _beats((tier, when), best[artifact_id]):
+            held = best.get(artifact_id)
+            # An exact tie (same tier, same time) goes to a writer's namespace over the 1.17.14 flat one, so whether the
+            # flat entry counts as the winner never depends on the order the refs are read in (sweep 2, N-2).
+            tie_to_writer = held is not None and (tier, when) == held[:2] and held[2] == "" and namespace != ""
+            if held is None or _beats((tier, when), held) or tie_to_writer:
                 best[artifact_id] = (tier, when, namespace)
     return best
 
