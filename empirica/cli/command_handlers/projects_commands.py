@@ -2588,7 +2588,9 @@ def _settle_own_work(project_path: Path) -> dict:
     tracked = load_yaml_cached(Path(project_path) / ".empirica" / "project.yaml")
     top = tracked.get("project_id")
     seat = seat_project_id(project_path)
-    if not (is_shared_repo(tracked) and isinstance(top, str) and top and seat and seat != top):
+    # The tracked id's own owner (seat == top) has nothing to re-key, but may still have an unclaimed window to adopt: a
+    # teammate's claim committed without its entry left it bound to nothing for a while (1.17.21 sweep).
+    if not (is_shared_repo(tracked) and isinstance(top, str) and top and seat):
         return {}
     owners = tracked.get("owners")
     holders = [k for k, v in owners.items() if v == seat] if isinstance(owners, dict) else []
@@ -2597,7 +2599,7 @@ def _settle_own_work(project_path: Path) -> dict:
     from empirica.cli.command_handlers.artifact_log_commands import UNRESOLVED_PROJECT_ID
     from empirica.core.identity_migration import adopt_unbound_own_rows, adopt_unbound_own_sessions
 
-    report = rekey_own_work(project_path, top, seat)
+    report = rekey_own_work(project_path, top, seat) if seat != top else {}
     # Work done while this clone had no copy: its sessions were bound to nothing and its artifacts filed as
     # unresolved; both are this clone's own (by session), so they come along (goal c4714d29).
     bound = adopt_unbound_own_sessions(project_path, seat)

@@ -1035,3 +1035,25 @@ def test_a_worktree_claim_records_the_copy_in_the_main_clones_file(tmp_path):
     pc._set_local_keys(wt, {"own_copy_id": FRANCISCO})
     yaml_cache.clear_cache()
     assert _local(main)["own_copy_id"] == FRANCISCO and yaml_cache.seat_project_id(wt) == FRANCISCO
+
+
+# --- 1.17.21 sweep: the original owner, confirmed on its tracked id, still adopts its unclaimed window ----------------
+
+
+def test_the_original_owner_adopts_its_unclaimed_windows_work(tmp_path):
+    """A teammate claimed first and committed only their own entry, so this clone (the tracked id's owner) was unclaimed
+    for a while; Cortex then confirms the tracked id as its copy. The rekey is a no-op, but the adoption must still run."""
+    root = _clone(tmp_path, SHARED, tenant="david")
+    sessions = root / ".empirica" / "sessions"
+    sessions.mkdir(parents=True)
+    conn = sqlite3.connect(sessions / "sessions.db")
+    conn.execute("CREATE TABLE sessions (session_id TEXT, ai_id TEXT, project_id TEXT)")
+    conn.execute("CREATE TABLE project_findings (id TEXT, project_id TEXT, session_id TEXT)")
+    conn.execute("INSERT INTO sessions VALUES ('w', 'empirica-consult', NULL)")
+    conn.execute("INSERT INTO project_findings VALUES ('f', 'unresolved-project', 'w')")
+    conn.execute("INSERT INTO project_findings VALUES ('g', 'unresolved-project', 'elsewhere')")
+    conn.commit()
+    conn.close()
+    pc._settle_own_work(root)
+    assert dict(_rows(root, "SELECT session_id, project_id FROM sessions")) == {"w": DAVID}
+    assert dict(_rows(root, "SELECT id, project_id FROM project_findings")) == {"f": DAVID, "g": "unresolved-project"}
