@@ -154,3 +154,15 @@ def test_a_tag_push_runs_no_pyright_even_on_a_commit_that_changed_python(repo, t
         ["sh", str(HOOK), "origin", "url"], cwd=repo, input=stdin, capture_output=True, text=True, env=env
     )
     assert r.returncode == 0 and "pyright found errors" not in r.stderr
+
+
+def test_a_commit_made_while_the_suite_runs_refuses_the_push(repo):
+    """2026-12-03: b105dab07 was committed while a push's suite ran on the tree before it, and the push carried it to
+    develop untested. After the suite the hook checks that HEAD and the pushed tip are still the commit it tested."""
+    r = _push(repo, suite="git commit -q --allow-empty -m during-suite")
+    assert r.returncode == 1 and "changed while the suite ran" in r.stderr
+
+
+def test_an_unchanged_tree_still_passes_after_the_suite(repo):
+    r = _push(repo, suite="true")
+    assert r.returncode == 0

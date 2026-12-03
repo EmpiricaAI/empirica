@@ -114,6 +114,21 @@ if [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ] && [ -n "$PUSHES_BRANCH" ]; then
         echo "❌ pre-push: the suite failed — push aborted. (Skip only on purpose: git push --no-verify.)" >&2
         exit 1
     fi
+    # The suite tested HEAD_SHA's tree. A commit made while it ran is not what was tested, and git can carry the moved
+    # tip in this push (2026-12-03: b105dab07 reached develop that way): refuse when HEAD, a pushed branch tip or the
+    # tracked files moved during the run.
+    MOVED=""
+    [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ] && MOVED="HEAD"
+    for lref in $(printf '%s\n' "$PUSH_REFS" | while read -r l _ls r _rs; do case "$r" in refs/heads/*) echo "$l" ;; esac; done); do
+        case "$lref" in refs/*) [ "$(git rev-parse "$lref" 2>/dev/null)" != "$HEAD_SHA" ] && MOVED="$lref" ;; esac
+    done
+    [ -n "$(git status --porcelain --untracked-files=no)" ] && MOVED="${MOVED:-the working tree}"
+    if [ -n "$MOVED" ]; then
+        echo "" >&2
+        echo "❌ pre-push: $MOVED changed while the suite ran, so what would be pushed is not what was tested — push aborted." >&2
+        echo "   Push again (the suite reruns on the current commit); do not commit while a push is running." >&2
+        exit 1
+    fi
     echo "✓ pre-push: suite green in $(( $(date +%s) - START ))s." >&2
 fi
 
