@@ -75,3 +75,11 @@ def test_the_html_escapes_content_and_embeds_by_class(conn, tmp_path):
 def test_the_terminal_rendering_is_plain_text(conn, tmp_path):
     out = sv.render_terminal(sv.load(conn, {"kind": "source", "id": "s-web"}, str(tmp_path)))
     assert "https://example.com/a" in out and "Post" in out
+
+
+def test_terminal_output_carries_no_control_sequences(conn, tmp_path):
+    """Sweep 2: a title or file text with escape sequences (OSC 52 writes the clipboard) was printed raw into the pane."""
+    view = {"title": "x\x1b]52;c;ZXZpbA==\x07y", "type": "t", "display": "text", "visibility": "local", "id": "i",
+            "text": "line\x1b[2Jone\nline two\ttab"}  # fmt: skip
+    out = sv.render_terminal(view)
+    assert "\x1b" not in out and "\x07" not in out and "line two\ttab" in out

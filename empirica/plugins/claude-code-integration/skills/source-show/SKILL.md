@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex."
-version: 1.1.0
+version: 1.1.1
 ---
 
 # Showing a source or artifact
@@ -51,7 +51,8 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
   built; until `source-show` does it, say so rather than working around it. Never change its visibility on your own.
 - **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work.
 - **`unreachable`**: they look away and the item cannot reach the phone. Say so; do not retry.
-- **"not available to you"**: their access does not cover it. Say exactly that, never "not found".
+- **"not available to you"**: Cortex cannot show it to them: their access does not cover it, or a shared item has not
+  reached Cortex yet (a sync-push sends it). Say exactly that, never "not found"; offer the pane or the browser here.
 
 ## Rules
 

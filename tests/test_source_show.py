@@ -124,9 +124,9 @@ def test_at_machine_reads_the_latest_tmux_client_activity(monkeypatch):
 
 
 def test_the_pane_is_found_by_its_role(monkeypatch):
-    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1 \n%7 artifacts\n")
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1  bash\n%7 artifacts empirica\n")
     assert ss.find_pane() == "%7"
-    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1 \n")
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1  bash\n")
     assert ss.find_pane() is None
 
 
@@ -228,3 +228,79 @@ def test_a_source_title_outranks_an_artifact_that_only_mentions_the_words(words_
     )
     found = ss.search(words_db.conn, "consult pricing model")
     assert found[0]["kind"] == "source" and ss.is_clear(found)
+
+
+# --- second sweep pass (2026-12-03) ------------------------------------------------------------------------------------
+
+
+def test_stop_words_do_not_rank_and_every_content_word_must_match(words_db):
+    words_db.conn.execute(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, confidence, epistemic_layer, visibility, "
+        "discovered_at) VALUES ('5c000000-0000-4000-8000-0000000000b7', 'p', 'document', 'The roadmap doc for the team', "
+        "0.7, 'noetic', 'shared', 0)"
+    )
+    found = ss.search(words_db.conn, "open the pricing doc")
+    assert found and "Pricing" in found[0]["title"]
+    assert all("roadmap" not in c["title"].lower() for c in found)
+
+
+def test_many_partial_matches_do_not_crowd_out_the_named_item(words_db):
+    for i in range(250):
+        words_db.conn.execute(
+            "INSERT INTO epistemic_sources (id, project_id, source_type, title, confidence, epistemic_layer, visibility, "
+            "discovered_at) VALUES (?, 'p', 'document', ?, 0.7, 'noetic', 'shared', 0)",
+            (f"5d000000-0000-4000-8000-{i:012d}", f"notes on the model {i}"),
+        )
+    found = ss.search(words_db.conn, "consult pricing model")
+    assert found[0]["id"].endswith("a1")
+
+
+def test_create_pane_means_the_pane_even_under_auto(db, monkeypatch, capsys, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: SimpleNamespace(
+            conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+        ),
+    )
+    monkeypatch.setattr(ss, "find_pane", lambda: None)
+    monkeypatch.setattr(ss, "_show_dir", lambda: tmp_path)
+    monkeypatch.setattr(ss, "create_pane", lambda: "%9")
+    monkeypatch.setattr(ss, "at_machine", lambda: True)
+    monkeypatch.setattr(ss, "_cortex", lambda args: (None, None))
+    code = ss.handle_source_show_command(_args(SRC, to="auto", create_pane=True))
+    assert code == 0 and json.loads(capsys.readouterr().out)["to"] == "pane"
+
+
+def test_a_tmux_server_with_no_client_attached_means_away(monkeypatch):
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "")
+    assert ss.at_machine() is False
+
+
+def test_a_role_tag_left_on_a_shell_is_not_a_running_pane(monkeypatch):
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "%1  bash\n%7 artifacts bash\n%8 artifacts python3\n")
+    assert ss.find_pane() == "%8"
+    monkeypatch.setattr(ss, "_tmux", lambda *a: "%7 artifacts zsh\n")
+    assert ss.find_pane() is None
+
+
+def test_a_wildcard_ref_is_not_a_prefix(db):
+    assert ss.resolve(db.conn, "________") is None
+    assert ss.resolve(db.conn, "%%%%%%%%") is None
+
+
+def test_a_prefix_shared_by_a_source_and_an_artifact_resolves_nothing(db):
+    db.conn.execute(
+        "INSERT INTO project_findings (id, project_id, session_id, finding, created_timestamp, finding_data, visibility) "
+        "VALUES ('5c000000-0000-4000-8000-0000000000ff', 'p', 's', 'y', 0, '{}', 'shared')"
+    )
+    assert ss.resolve(db.conn, "5c000000-0000-4000-8000-00000000000") is None
+
+
+def test_the_practice_root_is_the_store_that_was_opened(tmp_path):
+    from types import SimpleNamespace
+
+    store = tmp_path / "acme" / ".empirica" / "sessions" / "sessions.db"
+    assert ss._root_of(SimpleNamespace(db_path=str(store))) == str(tmp_path / "acme")

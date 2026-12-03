@@ -28,3 +28,14 @@ def test_a_source_node_gets_the_visibility_it_names_or_local(db, given, expected
     data = {"title": "Spec", "source_type": "document", **({"visibility": given} if given else {})}
     sid = gc._create_node(db, {"type": "source", "data": data}, {"session_id": "s", "project_id": "p"})
     assert sid and _visibility(db, sid) == expected
+
+
+@pytest.mark.parametrize(
+    "given, expected", [("LOCAL", "local"), (" local", "local"), ("private", "local"), ("Shared", "shared")]
+)
+def test_a_source_nodes_visibility_is_normalised_like_every_other_writer(db, given, expected):
+    """Sweep 2: stored as given, 'LOCAL' or 'private' failed the != 'local' checks and read as shareable."""
+    sid = gc._create_node(
+        db, {"type": "source", "data": {"title": "x", "visibility": given}}, {"session_id": "s", "project_id": "p"}
+    )
+    assert _visibility(db, sid) == expected

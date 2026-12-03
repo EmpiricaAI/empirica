@@ -826,6 +826,8 @@ class BreadcrumbRepository(BaseRepository):
         """
         import os.path
 
+        from empirica.data.visibility import normalize_visibility
+
         doc_id = str(uuid.uuid4())
         basename = os.path.basename(doc_path) if doc_path else ""
         title = basename or doc_path or "refdoc"
@@ -862,7 +864,7 @@ class BreadcrumbRepository(BaseRepository):
                 json.dumps(source_metadata),
                 # Named, never the column default: migration 049 made that 'shared', so an unnamed source became eligible
                 # for Cortex without anyone choosing it (goal 30306836).
-                visibility or "local",
+                normalize_visibility(visibility),  # as every sibling writer: 'LOCAL' or 'private' is local (sweep 2)
             ),
         )
 

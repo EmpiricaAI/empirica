@@ -70,8 +70,8 @@ def _one(conn, sql: str, ref: str) -> tuple | None:
     """The single row whose id is ``ref`` or starts with it (8 characters at least); None when none or several match."""
     try:
         rows = conn.execute(sql + " = ?", (ref,)).fetchall()
-        if not rows and len(ref) >= 8:
-            prefix = ref.replace("%", "").replace("_", "")  # ids are hex and dashes: a wildcard is never part of one
+        prefix = ref.replace("%", "").replace("_", "")  # ids are hex and dashes: a wildcard is never part of one
+        if not rows and len(prefix) >= 8:  # measured after stripping: "________" is no prefix (sweep 2)
             rows = conn.execute(sql + " LIKE ?", (prefix + "%",)).fetchall()
     except Exception:
         return None
@@ -79,17 +79,28 @@ def _one(conn, sql: str, ref: str) -> tuple | None:
 
 
 def resolve(conn, ref: str) -> dict | None:
-    """{kind, ref, visibility, id} for an id held here: a source (by id, then cortex_uuid), else an artifact."""
+    """{kind, ref, visibility, id} for an id held here: a source (by id, then cortex_uuid), else an artifact. A prefix
+    must be unique across all of them: one that matches a source and an artifact resolves nothing (sweep 2)."""
+    from empirica.data.visibility import normalize_visibility
+
+    matches: list[dict] = []
     row = _one(conn, "SELECT id, visibility, cortex_uuid FROM epistemic_sources WHERE id", ref) or _one(
         conn, "SELECT id, visibility, cortex_uuid FROM epistemic_sources WHERE cortex_uuid", ref
     )
     if row:
-        return {"kind": "source", "id": row[0], "ref": row[2] or row[0], "visibility": row[1] or "local"}
+        matches.append(
+            {"kind": "source", "id": row[0], "ref": row[2] or row[0], "visibility": normalize_visibility(row[1])}
+        )
     for table in ARTIFACT_TABLES:
         row = _one(conn, f"SELECT id, visibility FROM {table} WHERE id", ref)
         if row:
-            return {"kind": "artifact", "id": row[0], "ref": row[0], "visibility": row[1] or "local"}
-    return None
+            matches.append(
+                {"kind": "artifact", "id": row[0], "ref": row[0], "visibility": normalize_visibility(row[1])}
+            )
+    exact = [m for m in matches if ref in (m["id"], m["ref"])]
+    if exact:
+        return exact[0]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _words(text: str) -> list[str]:
@@ -98,54 +109,116 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) >= 2]
 
 
-def search(conn, query: str, limit: int = 200) -> list[dict]:
-    """Sources and artifacts here matching the words, best first: a word in a source's title scores 3, in an artifact's
-    text 2 (its whole text stands as its title, so it matches more by chance), in a description or address 1. Archived sources are left out. Lexical on purpose: it runs without Qdrant, and a person names what they
-    remember of a title."""
-    from empirica.core.source_view import ARTIFACT_TYPES
+#: Words that say nothing about which item is meant ("open the pricing doc"): not matched, not scored (sweep 2).
+_STOP_WORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "can",
+        "doc",
+        "docs",
+        "document",
+        "file",
+        "for",
+        "from",
+        "get",
+        "give",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "let",
+        "me",
+        "my",
+        "of",
+        "on",
+        "open",
+        "or",
+        "please",
+        "pull",
+        "put",
+        "send",
+        "show",
+        "that",
+        "the",
+        "their",
+        "this",
+        "to",
+        "up",
+        "us",
+        "we",
+        "what",
+        "which",
+        "with",
+        "you",
+        "your",
+    ]
+)
 
-    words = _words(query)
+
+def search(conn, query: str, limit: int = 200) -> list[dict]:
+    """Sources and artifacts here matching the words, best first. Common words are dropped; every remaining word must
+    match (in a source's title or description, or an artifact's text), else any of them. A word in a source's title
+    scores 3, in an artifact's text 2 (its whole text stands as its title, so it matches more by chance), in a
+    description or address 1. Archived sources are left out. Lexical on purpose: it runs without Qdrant, and a person
+    names what they remember of a title."""
+    from empirica.core.source_view import ARTIFACT_TYPES
+    from empirica.data.visibility import normalize_visibility
+
+    words = [w for w in _words(query) if w not in _STOP_WORDS] or _words(query)
     if not words:
         return []
-    like = " OR ".join(["lower({col}) LIKE ?"] * len(words))
-    args = tuple(f"%{w}%" for w in words)
-    found: list[dict] = []
 
     def score(title: str, other: str = "", in_title: int = 3) -> int:
         t, o = set(_words(title)), set(_words(other))
         return sum(in_title if w in t else 1 if w in o else 0 for w in words)
 
-    try:
-        rows = conn.execute(
-            "SELECT id, title, description, source_url, visibility, cortex_uuid FROM epistemic_sources "
-            f"WHERE coalesce(archived, 0) = 0 AND ({like.format(col='title')} OR {like.format(col='description')}) "
-            f"LIMIT {int(limit)}",
-            args + args,
-        ).fetchall()
-    except Exception:
-        rows = []
-    for r in rows:
-        found.append(
-            {
-                "kind": "source", "id": r[0], "ref": r[5] or r[0], "visibility": r[4] or "local", "type": "source",
-                "title": r[1] or r[3] or r[0], "score": score(r[1] or "", f"{r[2] or ''} {r[3] or ''}"),
-            }
-        )  # fmt: skip
-    for table, (atype, field) in ARTIFACT_TYPES.items():
+    def rows_for(match_all: bool) -> list[dict]:
+        joiner = " AND " if match_all else " OR "
+        cap = "" if match_all else f" LIMIT {int(limit)}"  # all-words matches are few; the any-word fallback is capped
+        found: list[dict] = []
+        source_clause = joiner.join(["(lower(title) LIKE ? OR lower(description) LIKE ?)"] * len(words))
         try:
             rows = conn.execute(
-                f"SELECT id, {field}, visibility FROM {table} WHERE {like.format(col=field)} LIMIT {int(limit)}", args
+                "SELECT id, title, description, source_url, visibility, cortex_uuid FROM epistemic_sources "
+                f"WHERE coalesce(archived, 0) = 0 AND ({source_clause}){cap}",
+                tuple(a for w in words for a in (f"%{w}%", f"%{w}%")),
             ).fetchall()
         except Exception:
-            continue
+            rows = []
         for r in rows:
             found.append(
                 {
-                    "kind": "artifact", "id": r[0], "ref": r[0], "visibility": r[2] or "local", "type": atype,
-                    "title": str(r[1] or r[0]), "score": score(str(r[1] or ""), in_title=2),
+                    "kind": "source", "id": r[0], "ref": r[5] or r[0], "visibility": normalize_visibility(r[4]),
+                    "type": "source", "title": r[1] or r[3] or r[0],
+                    "score": score(r[1] or "", f"{r[2] or ''} {r[3] or ''}"),
                 }
             )  # fmt: skip
-    found = [f for f in found if f["score"] > 0]
+        for table, (atype, field) in ARTIFACT_TYPES.items():
+            clause = joiner.join([f"lower({field}) LIKE ?"] * len(words))
+            try:
+                rows = conn.execute(
+                    f"SELECT id, {field}, visibility FROM {table} WHERE {clause}{cap}", tuple(f"%{w}%" for w in words)
+                ).fetchall()
+            except Exception:
+                continue
+            for r in rows:
+                found.append(
+                    {
+                        "kind": "artifact", "id": r[0], "ref": r[0], "visibility": normalize_visibility(r[2]),
+                        "type": atype, "title": str(r[1] or r[0]), "score": score(str(r[1] or ""), in_title=2),
+                    }
+                )  # fmt: skip
+        return [f for f in found if f["score"] > 0]
+
+    found = rows_for(match_all=True) or rows_for(match_all=False)
     found.sort(key=lambda f: (-f["score"], f["kind"] != "source"))
     return found
 
@@ -171,6 +244,7 @@ def _when(value) -> str:
 
 AWAY_AFTER_SECONDS = 600
 PANE_ROLE = "artifacts"
+_SHELLS = {"bash", "zsh", "sh", "fish", "dash", "ksh", "tcsh", "csh", "nu", "tmux"}
 
 
 def _tmux(*argv: str) -> str | None:
@@ -191,8 +265,10 @@ def at_machine(away_after: float = AWAY_AFTER_SECONDS) -> bool | None:
     """True when a tmux client had a keypress within ``away_after`` seconds, False when none did, None when no client
     can be read (no tmux): then nobody can tell, and the caller assumes the person is here."""
     out = _tmux("list-clients", "-F", "#{client_name} #{client_activity}")
-    if not out or not out.strip():
-        return None
+    if out is None:
+        return None  # no tmux here: nobody can tell
+    if not out.strip():
+        return False  # a tmux server with no client attached: the person detached, i.e. away (sweep 2)
     latest = 0.0
     for line in out.splitlines():
         try:
@@ -204,11 +280,11 @@ def at_machine(away_after: float = AWAY_AFTER_SECONDS) -> bool | None:
 
 def find_pane() -> str | None:
     """The tmux pane running the artifacts viewer (it tags itself with @empirica_role=artifacts), if any."""
-    out = _tmux("list-panes", "-a", "-F", "#{pane_id} #{@empirica_role}")
+    out = _tmux("list-panes", "-a", "-F", "#{pane_id} #{@empirica_role} #{pane_current_command}")
     for line in (out or "").splitlines():
-        pane_id, _, role = line.partition(" ")
-        if role.strip() == PANE_ROLE:
-            return pane_id
+        parts = line.split(" ")
+        if len(parts) >= 3 and parts[1] == PANE_ROLE and parts[2] not in _SHELLS:
+            return parts[0]  # a tag left on a pane whose viewer exited (back at a shell) is not a pane (sweep 2)
     return None
 
 
@@ -268,7 +344,12 @@ def _open_browser(uri: str) -> bool:
         return False
 
 
-def _practice_root() -> str:
+def _root_of(db) -> str:
+    """The practice whose store was opened: <root>/.empirica/sessions/sessions.db. SessionDatabase picks the practice from
+    the session context, not the working directory, so the root must come from the store, not from cwd (sweep 2)."""
+    path = Path(str(getattr(db, "db_path", "") or ""))
+    if path.name == "sessions.db" and path.parent.name == "sessions" and path.parent.parent.name == ".empirica":
+        return str(path.parent.parent.parent)
     from empirica.utils.yaml_cache import _practice_root as root_of
 
     return str(root_of(Path.cwd()) or Path.cwd())
@@ -307,7 +388,7 @@ def _to_browser(item: dict, done) -> int:
 
     db = _open_db()
     try:
-        view = source_view.load(db.conn, item, _practice_root())
+        view = source_view.load(db.conn, item, _root_of(db))
     finally:
         db.close()
     if view is None:
@@ -333,7 +414,12 @@ def _to_pane(args, item: dict, done) -> int:
         if pane is None:
             hint = "no tmux here, so no pane can be opened; use --to browser"
             return done({"ok": False, "error": "no_tmux", "hint": hint}, f"❌ {hint}")
-    request = {"kind": item["kind"], "id": item["id"], "root": _practice_root(), "at": time.time()}
+    db = _open_db()
+    try:
+        root = _root_of(db)
+    finally:
+        db.close()
+    request = {"kind": item["kind"], "id": item["id"], "root": root, "at": time.time()}
     _private_write(_show_dir() / "request.json", json.dumps(request))
     return done(
         {"ok": True, "to": "pane", "pane": pane}, f"🖥  {item['kind']} {item['id'][:8]} shown in the artifacts pane"
@@ -374,6 +460,9 @@ def _watch() -> int:
             time.sleep(0.5)
     except KeyboardInterrupt:
         return 0
+    finally:
+        if os.environ.get("TMUX_PANE"):
+            _tmux("set-option", "-p", "-u", "-t", os.environ["TMUX_PANE"], "@empirica_role")
 
 
 def handle_source_show_command(args) -> int:
@@ -409,6 +498,8 @@ def handle_source_show_command(args) -> int:
         msg = f"{ref or 'no id'}: not in this practice (or the prefix matches several)"
         return done({"ok": False, "error": msg}, f"❌ {msg}")
     to = getattr(args, "to", None) or "auto"
+    if to == "auto" and getattr(args, "create_pane", False):
+        to = "pane"  # asking for a pane to be opened is asking for the pane (sweep 2)
     if to == "auto":
         cortex_url, bearer = _cortex(args)
         to = choose_target(

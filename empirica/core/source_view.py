@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -158,8 +159,17 @@ def render_html(view: dict) -> str:
     )
 
 
+_CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b.|[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def _plain(text) -> str:
+    """Text with terminal control sequences removed (OSC 52 writes the clipboard; CSI moves the cursor); newlines and
+    tabs stay. The HTML view escapes; the pane must strip (sweep 2)."""
+    return _CONTROL.sub("", str(text))
+
+
 def render_terminal(view: dict) -> str:
-    """Plain text for the cockpit pane; the pane program adds terminal rendering (markdown, images) where it can."""
+    """Plain text for the cockpit pane, control sequences stripped."""
     head = (
         f"{view.get('title')}\n{view.get('type')} · {view.get('display')} · {view.get('visibility')} · {view.get('id')}"
     )
@@ -172,7 +182,7 @@ def render_terminal(view: dict) -> str:
         parts.append(view["text"])
     elif view.get("path"):
         parts.append(f"file: {view['path']}")
-    return "\n".join(parts)
+    return _plain("\n".join(parts))
 
 
 def to_json(view: dict) -> str:
