@@ -5,24 +5,23 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.17.21] - 2026-12-03
 
 Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry it writes.
 
 ### Changed
 
-- **PostgreSQL is refused at start** with a plain message instead of failing on the first write. Its schema is built
-  from the schema modules only (migrations run on SQLite) and was 7 tables and 78 columns behind; nothing used it.
-  SQLite is the supported store; the adapter stays for a future hosted practice.
-
 - **Every member of a team practice owns their own copy of it**, replacing 1.17.19's join. A repo whose tracked `.empirica/project.yaml` says `seats: per-clone` records each member's copy in `owners: {<tenant_slug>: <project_id>}`, and each clone's untracked `project.local.yaml` keeps its `tenant_slug` and `own_copy_id` (a git worktree reads the main clone's). A clone acts only as its own copy: its `owners` entry, else its `own_copy_id`, else nothing. A team practice without either reads its top-level id, as before.
 - **`empirica project-register` settles a member's copy with Cortex.** In a clone with no `owners` entry it posts the tracked id under your sign-in: if Cortex registers it, it is yours; if Cortex refuses it, a new id is minted and registered (or your existing copy, if you already have one). It needs a team Cortex sign-in, the team's `org_id` in the tracked file, and a sign-in tenant equal to your `tenant_slug`, and it refuses inside an open transaction unless `--force` is passed. A refusal records nothing. The `owners` entry is a one-line edit: commit it.
 - **Your earlier work in the clone moves to your copy**, by provenance: only rows from this clone's own sessions, including sessions left unbound and artifacts filed as unresolved while it had no copy. Rows synced in from other members never move.
 - **An owner conflict no longer joins another member's project.** The hint points to `empirica setup-claude-code --shared-repo` for a team practice, or to forking with `empirica project-init --force --project-id <new uuid>`. `empirica mesh connect` stops at the conflict instead of importing into another member's copy.
-- **In a team practice**, `--reconcile` is not used; `project-init` refuses `--project-id`, refuses while your copy is not recorded, and refuses a `project.yaml` that does not parse; a `project.yaml` that does not parse (merge conflict markers, say) makes the clone act as no project until it is fixed; `--project-id <practice name>` and `projects-unregister` without an id name your own copy. `setup-claude-code --shared-repo` records no owner, and setup never writes `org_id` into a team practice: the owner sets it and commits it. A session bound before the `owners` map arrived is corrected to your own copy, or to nothing.
+- **In a team practice, `project-register --reconcile` is not used**; `project-init` refuses `--project-id`, refuses while your copy is not recorded, and refuses a `project.yaml` that does not parse; a `project.yaml` that does not parse (merge conflict markers, say) makes the clone act as no project until it is fixed; `--project-id <practice name>` and `projects-unregister` without an id name your own copy. `setup-claude-code --shared-repo` records no owner, and setup never writes `org_id` into a team practice: the owner sets it and commits it. A session bound before the `owners` map arrived is corrected to your own copy, or to nothing.
 - **Visibility notes are on by default.** Each artifact's sharing state is written as git notes, so a withdrawal travels between machines; `EMPIRICA_VISIBILITY_NOTES=0` turns them off.
 - **A newly provisioned practice adopts Cortex's id when registration diverges**: `provision-practice` registers a practice it has just created with `--reconcile`. An already registered practice is not re-keyed automatically.
 - **The pre-push hook runs the full test suite.** After ruff and pyright on the changed files, it refuses untracked `.py` files under `empirica/` or `tests/`, uncommitted changes, and pushing anything other than the checked-out commit, then runs the non-integration suite. `EMPIRICA_PREPUSH_SUITE=0` skips the suite (the release's publish step sets it). `release.py --prepare` refuses when the installed hook is missing or differs from the tracked one: run `make install-hooks`.
+- **PostgreSQL is refused at start** with a plain message instead of failing on the first write. Its schema is built
+  from the schema modules only (migrations run on SQLite) and was 7 tables and 78 columns behind; nothing used it.
+  SQLite is the supported store; the adapter stays for a future hosted practice.
 
 ### Added
 

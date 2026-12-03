@@ -22,9 +22,9 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.17.20
-**Generated:** 2026-12-01 16:40:44 UTC
-**Total commands:** 240 (across 23 categories)
+**Framework version:** 1.17.21
+**Generated:** 2026-12-03 18:44:32 UTC
+**Total commands:** 241 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
 `empirica <command> --help` — the generator extracts the same `help`
@@ -65,7 +65,7 @@ require `--session-id` (`project-bootstrap`, `sessions-show`,
 | [session](#session) | 8 | `session-create`, `sessions-list`, `sessions-show`, … |
 | [workflow](#workflow) | 4 | `preflight-submit`, `check`, `check-submit`, … |
 | [goals](#goals) | 16 | `goals-create`, `goals-list`, `goals-search`, … |
-| [logging](#logging) | 27 | `finding-log`, `finding-resolve`, `unknown-log`, … |
+| [logging](#logging) | 28 | `finding-log`, `finding-resolve`, `unknown-log`, … |
 | [project](#project) | 18 | `project-init`, `project-update`, `project-list`, … |
 | [workspace](#workspace) | 18 | `workspace-init`, `workspace-map`, `workspace-list`, … |
 | [checkpoint](#checkpoint) | 7 | `checkpoint-create`, `checkpoint-load`, `checkpoint-list`, … |
@@ -1123,6 +1123,33 @@ Download a media-bearing source's retained bytes from cortex to a local file. Fe
 - `--verbose` — optional · flag
   Verbose output
 
+#### `empirica source-show`
+
+Show one source or artifact where you are: in the cockpit's artifacts pane, in your browser, or on your phone (through Cortex: one notification whose link opens a read-only view for 24 h). --to auto (default) uses the pane when you are at the machine, the browser when no pane runs, the phone when you are away. The pane and the browser read this machine only, so local items show there; the phone needs Cortex and a shared item.
+
+**Arguments:**
+
+- `ref` — **required**
+  Source or artifact id (or a unique prefix, 8+ chars)
+- `--id` — optional
+  The same id, as a flag
+- `--query` — optional
+  Find it by words instead of an id: the best match is shown when it is clear; otherwise the ranked candidates come back (error ambiguous, the most likely first) for one question to the person
+- `--to` — optional · type=`choice` · choices={auto, pane, browser, phone} · default=`auto`
+  Where to show it (default auto: pane when at the machine, browser without a pane, phone when away)
+- `--create-pane` — optional · flag
+  Open the artifacts pane when none runs (a split beside this pane, or a window in your tmux session)
+- `--watch` — optional · flag
+  Run as the artifacts pane: render each show request as it arrives
+- `--practice` — optional
+  Narrow Cortex's search to one practice (canonical org.tenant.project), for --to phone
+- `--cortex-url` — optional
+  Cortex URL override (default: credentials.yaml)
+- `--api-key` — optional
+  Cortex bearer override (default: the OAuth sign-in from `empirica auth login`)
+- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
+  Output format
+
 #### `empirica source-list`
 
 List registered sources for a project. Filter by --type (document/code/web/api/…) or --direction (noetic/praxic/all). Useful for finding the source UUID to cite in a new artifact, or for auditing what external material has informed the project. Archived sources are hidden by default — pass --include-archived for forensics.
@@ -1174,7 +1201,7 @@ Match local sources against the central catalogue by content identity and adopt 
 - `--converge` — optional · flag
   With --apply: PK-swap local ids to the catalogue uuid (destructive one-uuid convergence + edge cascade). Default is a non-destructive alias adopt. Run `empirica rebuild` after --converge to re-point Qdrant.
 - `--push-bodies` — optional · flag
-  With --apply: also upload the BODY of each small adopted source (<= EMPIRICA_SMALL_BODY_THRESHOLD, default 1MB) to cortex via POST /v1/sources/{id}/body, so a remote peer can fetch it — sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash).
+  With --apply: also upload the BODY of each adopted source (<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; audio and video stay pointers) to cortex via POST /v1/sources/{id}/body, so a remote peer can fetch it — sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash).
 - `--project-id` — optional
   Project UUID (auto-derived from active session when omitted)
 - `--cortex-url` — optional

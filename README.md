@@ -439,21 +439,21 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.17.20
+## What's New in 1.17.21
 
-- `empirica history-import --from <old practice>` copies your local history into the practice you are in
-- Discipline mode allows six small acts per prompt outside a transaction
-- `empirica projects-unregister --local` removes a project from all three local stores
-- A cockpit profile rewritten during provisioning keeps who it is for
-- `empirica mesh connect` imports a practice you joined as a member
-- `empirica visibility list` and `visibility show` run outside a transaction
+- Every member of a team practice owns their own copy of it
+- `empirica project-register` settles a member's copy with Cortex
+- Your earlier work in the clone moves to your copy
+- An owner conflict no longer joins another member's project
+- In a team practice, `project-register --reconcile` is not used
+- Visibility notes are on by default
 
-The full entry is in the [CHANGELOG](CHANGELOG.md).
+Plus 15 more entries in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.17.20** — `empirica history-import --from <old practice>` copies your local history into the practice you are in
 - **1.17.19** — Breaking for any seat that still connects to Cortex with an api_key alone: run `empirica auth login` before or after upgrading.
-- **1.17.18** — Practices declare what they provide, and registering sends it
 
 ## What's Coming
 
@@ -463,7 +463,7 @@ Empirica's own forecast, made in 1.16.1 from its open work, the demand it has me
 |---|---|---|---|
 | **Planned work carries what brings it back**: At least half of the planned goals created between the 1.15.0 release and 2026-12-10 carry a due date or a release condition. | 40% (measured, planned) | Measured on this practice on 2026-11-12, two days after 1.15.0 added due dates, 3 of the 7 planned goals created since carry one. From 1.16.1 a goal can come back when a release is tagged, and the forecast pass proposes a date or a release for every planned goal it creates. | Count planned goals created after the 1.15.0 tag and before 2026-12-10 in this practice, and find that fewer than half have a due_at. |
 
-Forecast record: 13 shipped (0 of them not on the plan when predicted), 2 dropped, 0 retracted, 0 superseded so far.
+Forecast record: 14 shipped (0 of them not on the plan when predicted), 2 dropped, 0 retracted, 0 superseded so far.
 
 ## Privacy & Data
 

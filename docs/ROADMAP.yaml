@@ -330,5 +330,7 @@ items:
     falsifier: By the horizon release, the command that provisions practices does not accept an organisation map, or provisioning a member from a map produces practices whose type, domain or repository differ from what the map names.
     horizon: "1.17.24"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.17.21"
     made_in: "1.17.20"
+    reason: "Graded at 1.17.21: `empirica provision-practice --from-org-map` reads the member's map from Cortex (GET /v1/orgs/me/map, schema 0.2.0 vendored and checked), provisions the member's own functions' practices and the shared ones with their template's type, domain and skills, the map's repository, and its harness, and lists what it skips. Verified against the schema's sample map in tests; not yet run on a live organisation's map."
