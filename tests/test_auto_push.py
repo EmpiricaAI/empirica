@@ -208,3 +208,17 @@ def test_a_zero_exit_with_an_unmoved_ref_reports_NOT_pushed(repo, monkeypatch):
     assert out["pushed"] is False
     assert out["outcome"] == ap.UNVERIFIED
     assert "verified" in out["reason"]
+
+
+def test_a_repo_whose_pre_push_hook_runs_the_suite_is_not_pushed_from_postflight(repo, monkeypatch):
+    """1.17.21 sweep D7: POSTFLIGHT waits on auto-push, and empirica's pre-push hook runs the full suite (about two
+    minutes) under the push's 180 s timeout. Skipping the gate would push untested code; waiting blocks every POSTFLIGHT.
+    So auto-push says the push is gated and leaves it to a push by hand, at once."""
+    hook = repo / ".git" / "hooks" / "pre-push"
+    hook.write_text('#!/bin/sh\nif [ "${EMPIRICA_PREPUSH_SUITE:-1}" != "0" ]; then exit 1; fi\n')
+    hook.chmod(0o755)
+    out = ap.auto_push(repo, ON, "postflight")
+    assert out["pushed"] is False and out["outcome"] == ap.GATED and "git push" in out["reason"]
+    assert "auto-push did not push" in ap.render(out)
+    monkeypatch.setenv("EMPIRICA_PREPUSH_SUITE", "0")  # the gate switched off on purpose: the push goes ahead
+    assert ap.auto_push(repo, ON, "postflight")["outcome"] != ap.GATED

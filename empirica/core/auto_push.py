@@ -62,6 +62,7 @@ NOTHING_TO_PUSH = "nothing_to_push"
 DETACHED = "detached_head"
 FAILED = "push_failed"
 UNVERIFIED = "push_reported_success_but_ref_did_not_move"
+GATED = "gated_by_the_pre_push_suite"
 
 
 def _git(root: Path, *args: str, timeout: int = 60) -> tuple[int, str, str]:
@@ -157,6 +158,18 @@ def auto_push(root: Path, sync_config: dict[str, Any], trigger: str) -> dict[str
             "reason": f"{remote}/{branch} already at {local[:8]}",
         }
 
+    if _suite_gated(root):
+        return {
+            "outcome": GATED,
+            "pushed": False,
+            "remote": remote,
+            "branch": branch,
+            "reason": (
+                "this repo's pre-push hook runs the full test suite (minutes), which POSTFLIGHT would wait on and the "
+                f"push timeout would cut short; push by hand: `git push {remote} {branch}`"
+            ),
+        }
+
     rc, _, err = _git(root, "push", remote, branch, timeout=180)
     if rc != 0:
         return {
@@ -203,6 +216,24 @@ def _remotes(root: Path) -> set[str]:
 def _rev(root: Path, ref: str) -> str | None:
     rc, out, _ = _git(root, "rev-parse", ref)
     return out if rc == 0 and out else None
+
+
+def _suite_gated(root: Path) -> bool:
+    """True when the repo's pre-push hook is empirica's suite gate and it is on (1.17.21 sweep D7). Skipping it would push
+    untested code; waiting for it blocks POSTFLIGHT for minutes and the 180 s push timeout cuts it short anyway."""
+    import os
+
+    if os.environ.get("EMPIRICA_PREPUSH_SUITE", "1") == "0":
+        return False
+    rc, out, _ = _git(root, "rev-parse", "--git-path", "hooks/pre-push", timeout=10)
+    if rc != 0 or not out.strip():
+        return False
+    hook = Path(out.strip())
+    hook = hook if hook.is_absolute() else root / hook
+    try:
+        return "EMPIRICA_PREPUSH_SUITE" in hook.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
 
 
 def render(outcome: dict[str, Any]) -> str:
