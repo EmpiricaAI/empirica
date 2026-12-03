@@ -1119,3 +1119,14 @@ def test_the_daemon_notices_a_claim_recorded_in_the_main_clones_file(tmp_path):
     local = main / ".empirica" / "project.local.yaml"
     local.write_text(local.read_text() + "# claimed again\n")
     assert daemon_project._project_signature({"project_path": str(wt)}) != before
+
+
+def test_a_registry_row_for_a_folder_inside_a_claimed_clone_keeps_its_id(tmp_path):
+    """1.17.21 sweep A4: own_copy_row walked up from the row's path, so a row for a nested folder with no project.yaml of
+    its own (a stale nested practice, a plain subdirectory) was rewritten to the enclosing clone's copy id."""
+    root = _claimed(tmp_path / "clone")
+    nested = root / "vendor" / "old-practice"
+    nested.mkdir(parents=True)
+    row = {"id": THIRD, "trajectory_path": str(nested / ".empirica")}
+    assert yaml_cache.own_copy_row(row) == row
+    assert yaml_cache.own_copy_row({"id": DAVID, "trajectory_path": str(root / ".empirica")})["id"] == FRANCISCO

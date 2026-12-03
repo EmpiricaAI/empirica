@@ -390,6 +390,8 @@ def own_copy_row(row: dict[str, Any], id_key: str = "id", path_key: str = "traje
     root = path[: -len("/.empirica")] if path.endswith("/.empirica") else path
     if not root:
         return row
+    if not (Path(root) / ".empirica" / "project.yaml").is_file():
+        return row  # not a practice root: shared_seat would walk up to an enclosing clone (1.17.21 sweep A4)
     try:
         applies, own = shared_seat(root)
     except Exception:
