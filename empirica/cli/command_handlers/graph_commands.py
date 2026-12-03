@@ -587,6 +587,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 doc_path=data.get("title", ""),
                 doc_type=data.get("source_type"),
                 description=data.get("description"),
+                visibility=visibility,
             )
     except Exception as e:
         logger.warning(f"Failed to create {ntype} node '{node.get('ref')}': {e}")

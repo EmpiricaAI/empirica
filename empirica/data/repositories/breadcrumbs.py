@@ -808,7 +808,12 @@ class BreadcrumbRepository(BaseRepository):
         return dead_end_id
 
     def add_reference_doc(
-        self, project_id: str, doc_path: str, doc_type: str | None = None, description: str | None = None
+        self,
+        project_id: str,
+        doc_path: str,
+        doc_type: str | None = None,
+        description: str | None = None,
+        visibility: str | None = None,
     ) -> str:
         """Add a reference document to project.
 
@@ -841,8 +846,8 @@ class BreadcrumbRepository(BaseRepository):
                 confidence, epistemic_layer,
                 supports_vectors, related_findings,
                 discovered_by_ai, discovered_at,
-                source_metadata
-            ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)
+                source_metadata, visibility
+            ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?)
         """,
             (
                 doc_id,
@@ -855,6 +860,9 @@ class BreadcrumbRepository(BaseRepository):
                 "noetic",
                 datetime.now(),
                 json.dumps(source_metadata),
+                # Named, never the column default: migration 049 made that 'shared', so an unnamed source became eligible
+                # for Cortex without anyone choosing it (goal 30306836).
+                visibility or "local",
             ),
         )
 

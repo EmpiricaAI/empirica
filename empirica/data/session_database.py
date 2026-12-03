@@ -2775,10 +2775,15 @@ class SessionDatabase:
         )
 
     def add_reference_doc(
-        self, project_id: str, doc_path: str, doc_type: str | None = None, description: str | None = None
+        self,
+        project_id: str,
+        doc_path: str,
+        doc_type: str | None = None,
+        description: str | None = None,
+        visibility: str | None = None,
     ) -> str:
         """Add a reference document to project (delegates to BreadcrumbRepository)"""
-        return self.breadcrumbs.add_reference_doc(project_id, doc_path, doc_type, description)
+        return self.breadcrumbs.add_reference_doc(project_id, doc_path, doc_type, description, visibility)
 
     def get_project_findings(
         self,
