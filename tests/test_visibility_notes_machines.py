@@ -138,11 +138,29 @@ def test_a_share_withdrawn_while_the_flag_was_off_overrides_the_1_17_14_note(pra
         fid = _finding(db, "local", "ab000000-0000-0000-0000-000000000006")
         kept = _finding(db, "shared", "ab000000-0000-0000-0000-000000000007")
         gx._write_note(str(practice), f"{gx.VISIBILITY_PREFIX}/ab", {"tiers": {fid: "shared", kept: "shared"}})
+        gx._save_watermark(str(practice), "visibility", {"ab": "1.17.14"})  # this checkout wrote the flat notes
         gx.export_visibility_notes(db.conn, str(practice))
     finally:
         db.close()
     tiers = gx.discover_visibility_notes(str(practice))
     assert tiers[fid] == "local" and tiers[kept] == "shared"
+
+
+def test_flat_notes_another_machine_wrote_are_never_overridden(practice, monkeypatch):
+    """1.17.21 sweep C3: the 1.17.14 flat namespace counted as owned by every checkout, so a machine merely holding a row
+    local (never shared here) wrote local over a peer's flat share. Only a checkout whose 1.17.14 export record is here
+    wrote those notes."""
+    monkeypatch.setattr(gx, "writer_id", lambda root: "beta-def456")
+    db = SessionDatabase()
+    try:
+        fid = _finding(db, "local", "ab000000-0000-0000-0000-000000000016")
+        gx._write_note(
+            str(practice), f"{gx.VISIBILITY_PREFIX}/ab", {"tiers": {fid: "shared"}}
+        )  # a peer's 1.17.14 share
+        gx.export_visibility_notes(db.conn, str(practice))
+    finally:
+        db.close()
+    assert gx.discover_visibility_notes(str(practice))[fid] == "shared"
 
 
 def test_an_empty_export_record_is_not_a_first_export(practice, monkeypatch):
@@ -186,6 +204,7 @@ def test_a_shard_whose_first_write_failed_is_retried_by_the_next_incremental_exp
         fid = _finding(db, "local", "cd000000-0000-0000-0000-000000000009")
         _finding(db, "shared", "ef000000-0000-0000-0000-000000000010")  # so the record is not empty after the first run
         gx._write_note(str(practice), f"{gx.VISIBILITY_PREFIX}/cd", {"tiers": {fid: "shared"}})
+        gx._save_watermark(str(practice), "visibility", {"cd": "1.17.14"})  # this checkout wrote the flat notes
         real = gx._write_note
         monkeypatch.setattr(
             gx, "_write_note", lambda root, ref, payload: False if ref.endswith("/cd") else real(root, ref, payload)

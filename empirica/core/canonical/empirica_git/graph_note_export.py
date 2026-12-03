@@ -763,13 +763,18 @@ def _export_visibility_notes(conn, root: str, *, full: bool = False, unknown: se
 def _owned_legacy_overrides(
     conn, root: str, refs: dict, machine: str, marks: dict, shards: dict
 ) -> dict[str, set[str]]:
-    """{shard: ids} a full export writes as local: entries in this checkout's older namespaces (1.17.14's flat notes, and
-    the hostname namespace 1.17.15 and 1.17.16 wrote, when its export record is here) that are still the winner, shared or
+    """{shard: ids} a full export writes as local: entries in this checkout's older namespaces (1.17.14's flat notes and
+    the hostname namespace 1.17.15 and 1.17.16 wrote, each when its export record is here) that are still the winner, shared or
     public, for ids this database holds as local. They were this checkout's own tags, and a share withdrawn while the export
     was off or under another name is in no current note (1.17.15 second pass, goal 38510fdd). Another writer's entries are
     never overridden: a row merely never shared here is not a withdrawal."""
     old_name = machine_name()
-    owned = {""} | ({old_name} if old_name != machine and f"visibility:{old_name}" in marks else set())
+    # The flat namespace is this checkout's only when its 1.17.14 export record ("visibility") is here: in a repo several
+    # people push to, flat notes may be another machine's, and a row merely held local here is not a withdrawal of
+    # theirs (1.17.21 sweep C3).
+    owned = ({""} if "visibility" in marks else set()) | (
+        {old_name} if old_name != machine and f"visibility:{old_name}" in marks else set()
+    )
     if not any(owned & set(namespaces) for namespaces in refs.values()):
         return {}
     held = _held_ids(conn)
