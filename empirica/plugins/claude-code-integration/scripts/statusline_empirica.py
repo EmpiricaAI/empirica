@@ -93,6 +93,11 @@ def statusline_count_scope(project_path: str | None) -> str:
     return "practitioner" if str(value).strip().lower() == "practitioner" else "practice"
 
 
+def count_label(counts: dict, key: str) -> str:
+    """A count as shown: '?' when its query failed (get_open_counts lists it under 'unreadable'), else the number."""
+    return "?" if key in (counts.get("unreadable") or ()) else str(counts.get(key, 0))
+
+
 def get_open_counts(
     db: SessionDatabase, session_id: str, project_id: str | None = None, practitioner_id: str | None = None
 ) -> dict:
@@ -122,17 +127,24 @@ def get_open_counts(
         params.append(practitioner_id)
     scope = "".join(f" AND {w}" for w in where)
 
-    def count(sql: str) -> int:
+    unreadable: list[str] = []
+
+    def count(name: str, sql: str) -> int:
         try:
             return cursor.execute(sql + scope, params).fetchone()[0] or 0
         except Exception:  # e.g. a store without the practitioner column yet: count nothing, never another scope
+            unreadable.append(name)  # and say so: a failed count shown as 0 reads as a clean practice (1.17.21 B5)
             return 0
 
     # is_completed is the source of truth; an ABANDONED goal is dead, not open (a triage that abandoned 14 left G unchanged)
-    open_goals = count("SELECT COUNT(*) FROM goals WHERE is_completed = 0 AND COALESCE(status, '') != 'abandoned'")
-    open_unknowns = count("SELECT COUNT(*) FROM project_unknowns WHERE is_resolved = 0")
-    goal_linked_unknowns = count("SELECT COUNT(*) FROM project_unknowns WHERE is_resolved = 0 AND goal_id IS NOT NULL")
-    open_assumptions = count("SELECT COUNT(*) FROM assumptions WHERE status = 'unverified'")
+    open_goals = count(
+        "open_goals", "SELECT COUNT(*) FROM goals WHERE is_completed = 0 AND COALESCE(status, '') != 'abandoned'"
+    )
+    open_unknowns = count("open_unknowns", "SELECT COUNT(*) FROM project_unknowns WHERE is_resolved = 0")
+    goal_linked_unknowns = count(
+        "goal_linked_unknowns", "SELECT COUNT(*) FROM project_unknowns WHERE is_resolved = 0 AND goal_id IS NOT NULL"
+    )
+    open_assumptions = count("open_assumptions", "SELECT COUNT(*) FROM assumptions WHERE status = 'unverified'")
 
     # Get completion from latest vector state
     cursor.execute(
@@ -153,6 +165,7 @@ def get_open_counts(
         "open_unknowns": open_unknowns,
         "goal_linked_unknowns": goal_linked_unknowns,
         "open_assumptions": open_assumptions,
+        "unreadable": unreadable,
         "completion": completion,
     }
 
@@ -419,11 +432,13 @@ def format_open_counts(open_counts: dict | None) -> str:
 
     # Format: ❓total/blockers (e.g., ❓119/70 means 119 unresolved, 70 blocking goals)
     if goal_linked > 0 and goal_linked != unknowns:
-        unknown_str = f"❓{unknowns}/{goal_linked}"
+        unknown_str = (
+            f"❓{count_label(open_counts, 'open_unknowns')}/{count_label(open_counts, 'goal_linked_unknowns')}"
+        )
     else:
-        unknown_str = f"❓{unknowns}"
+        unknown_str = f"❓{count_label(open_counts, 'open_unknowns')}"
 
-    return f"{goal_color}🎯{goals}{Colors.RESET} {unknown_color}{unknown_str}{Colors.RESET}"
+    return f"{goal_color}🎯{count_label(open_counts, 'open_goals')}{Colors.RESET} {unknown_color}{unknown_str}{Colors.RESET}"
 
 
 def format_goal_progress(goal: dict, max_name_len: int = 12) -> str:
@@ -1432,8 +1447,8 @@ def _format_statusline_compact(label, phase, vectors, gate_decision, open_counts
     f_n, d_n = artifacts.get("findings", 0), artifacts.get("decisions", 0)
     artifact_color = Colors.GREEN if (f_n or d_n) else Colors.GRAY
     parts.append(
-        f"{Colors.WHITE}G{counts.get('open_goals', 0)} U{counts.get('open_unknowns', 0)} "
-        f"A{counts.get('open_assumptions', 0)}{Colors.RESET} {artifact_color}F{f_n}/D{d_n}{Colors.RESET}"
+        f"{Colors.WHITE}G{count_label(counts, 'open_goals')} U{count_label(counts, 'open_unknowns')} "
+        f"A{count_label(counts, 'open_assumptions')}{Colors.RESET} {artifact_color}F{f_n}/D{d_n}{Colors.RESET}"
     )
 
     rating = learning_rating(post_test.get("score"), post_test.get("coverage"))

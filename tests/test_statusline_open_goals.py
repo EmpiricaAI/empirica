@@ -88,3 +88,13 @@ def test_a_null_status_goal_that_is_not_completed_still_counts_as_open(sl, db):
     )
     db.conn.commit()
     assert sl.get_open_counts(db, SESSION, PROJECT)["open_goals"] == 1
+
+
+def test_an_unreadable_count_shows_as_unknown_not_zero(sl, db):
+    """1.17.21 sweep B5: a count whose query fails (a missing table) read as 0 open, which looks like a clean practice."""
+    _goal(db, "in_progress")
+    db.conn.execute("DROP TABLE assumptions")
+    counts = sl.get_open_counts(db, SESSION, PROJECT)
+    assert counts["open_goals"] == 1 and counts["open_assumptions"] == 0  # still an int: renderers compare numbers
+    assert counts["unreadable"] == ["open_assumptions"]
+    assert sl.count_label(counts, "open_assumptions") == "?" and sl.count_label(counts, "open_goals") == "1"
