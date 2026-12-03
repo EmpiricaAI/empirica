@@ -1070,3 +1070,16 @@ def test_a_session_pinned_to_another_practice_keeps_its_pin(tmp_path, make):
     db = _session_store(root, "s1", THIRD)
     assert yaml_cache.correct_session_row(db.conn, "s1") == THIRD
     assert [r[0] for r in db.conn.execute("SELECT project_id FROM sessions")] == [THIRD]
+
+
+@pytest.mark.parametrize("value", ["per-clone-legacy", "per-cloned", "per-clone_x"])
+def test_an_unreadable_yaml_with_a_longer_seats_value_is_not_shared(tmp_path, value):
+    """1.17.21 sweep: the unanchored match read `seats: per-clone-legacy` as shared, so an unmarked repo with a broken
+    yaml stopped falling back to its store. Only the exact value (quoted or not, comment allowed) counts."""
+    root = _clone(tmp_path, {"name": "p", "project_id": DAVID}, tenant=None)
+    (root / ".empirica" / "project.yaml").write_text(f"name: p\nseats: {value}\n<<<<<<< HEAD\n")
+    yaml_cache.clear_cache()
+    assert yaml_cache.unreadable_shared(root / ".empirica") is False
+    (root / ".empirica" / "project.yaml").write_text("name: p\nseats: 'per-clone'  # shared\n<<<<<<< HEAD\n")
+    yaml_cache.clear_cache()
+    assert yaml_cache.unreadable_shared(root / ".empirica") is True

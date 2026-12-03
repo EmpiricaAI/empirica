@@ -306,7 +306,9 @@ def unreadable_shared(empirica_dir: str | Path) -> bool:
         raw = yaml_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-    if re.search(r"(?m)^[\"']?seats[\"']?\s*:\s*[\"']?per-clone", raw):
+    # Anchored at the value's end (closing quote optional, then a comment or the line's end): `per-clone-legacy` is not
+    # the marker (1.17.21 sweep).
+    if re.search(r"""(?m)^["']?seats["']?\s*:\s*["']?per-clone["']?[ \t]*(?:#.*)?$""", raw):
         return True
     local = local_data(emp)
     return isinstance(local, dict) and bool(local.get(OWN_COPY_KEY))
