@@ -200,6 +200,7 @@ def test_a_local_item_goes_to_the_browser_without_leaving_the_machine(db, monkey
 
     monkeypatch.setattr(ss, "_open_db", lambda: SimpleNamespace(conn=db.conn, close=lambda: None))
     monkeypatch.setattr(ss, "_show_dir", lambda: tmp_path)
+    monkeypatch.setattr(ss, "_browser_dir", lambda: tmp_path)
     opened = []
     monkeypatch.setattr(ss, "_open_browser", lambda uri: opened.append(uri) or True)
     monkeypatch.setattr(ss, "_post_json", lambda *a: pytest.fail("a local item must not reach Cortex"))
@@ -431,3 +432,23 @@ def test_cited_on_an_artifact_citing_nothing_says_so(db, monkeypatch, capsys):
     monkeypatch.setattr(ss, "_open_db", lambda: __import__("types").SimpleNamespace(conn=db.conn, close=lambda: None))
     code = ss.handle_source_show_command(_args(FND, to="browser", cited=True))
     assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "cites_nothing"
+
+
+def test_the_browser_page_is_written_where_snap_browsers_can_read(db, monkeypatch, capsys, tmp_path):
+    """2026-12-04: snap Chromium cannot read hidden folders; the page under ~/.empirica/show failed while the CLI said opened."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: __import__("types").SimpleNamespace(
+            conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+        ),
+    )
+    monkeypatch.setattr(ss, "_open_browser", lambda uri: True)
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="browser"))
+    out = json.loads(capsys.readouterr().out)
+    from pathlib import Path
+
+    page = Path(out["page"])
+    assert code == 0 and page.exists()
+    assert not any(part.startswith(".") for part in page.relative_to(tmp_path).parts)

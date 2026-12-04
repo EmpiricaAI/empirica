@@ -139,6 +139,36 @@ def load(conn, item: dict, project_root: str) -> dict | None:
     return _load_artifact(conn, item["id"])
 
 
+_EMBED_MAX = 8 * 1024 * 1024
+
+
+def _embed(path: str) -> str:
+    """A data: URI for a file up to 8 MB, so the page needs no link into the practice's hidden folders (snap browsers
+    cannot read them, 2026-12-04); larger files keep a file:// link."""
+    import base64
+    import mimetypes
+
+    p = Path(path)
+    try:
+        if p.stat().st_size <= _EMBED_MAX:
+            mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+            return f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode('ascii')}"
+    except OSError:
+        pass
+    return p.as_uri()
+
+
+def _markdown_html(text: str) -> str:
+    """Markdown rendered to HTML (headings, lists, tables, code); raw HTML inside it is escaped, so nothing runs. Falls
+    back to preformatted text when markdown-it is not installed."""
+    try:
+        from markdown_it import MarkdownIt
+
+        return MarkdownIt("commonmark", {"html": False, "linkify": False}).enable("table").render(text)
+    except Exception:
+        return f"<pre>{html.escape(text)}</pre>"
+
+
 def render_html(view: dict) -> str:
     """A self-contained page for one item. Every value is escaped; media embed the local file."""
     esc = html.escape
@@ -152,14 +182,16 @@ def render_html(view: dict) -> str:
     uri = Path(path).as_uri() if path else ""
     if view.get("url"):
         body = f'<p><a href="{esc(view["url"])}" rel="noopener noreferrer">{esc(view["url"])}</a></p>'
-    elif display in ("text", "markdown") and view.get("text") is not None:
+    elif display == "markdown" and view.get("text") is not None:
+        body = f"<article>{_markdown_html(view['text'])}</article>"
+    elif display == "text" and view.get("text") is not None:
         body = f"<pre>{esc(view['text'])}</pre>"
-    elif display == "image" and uri:
-        body = f'<img src="{esc(uri)}" alt="{title}">'
-    elif display == "pdf" and uri:
-        body = f'<embed src="{esc(uri)}" type="application/pdf" width="100%" height="90%">'
-    elif display in ("audio", "video") and uri:
-        body = f'<{display} controls src="{esc(uri)}"></{display}>'
+    elif display == "image" and path:
+        body = f'<img src="{esc(_embed(path))}" alt="{title}">'
+    elif display == "pdf" and path:
+        body = f'<embed src="{esc(_embed(path))}" type="application/pdf" width="100%" height="90%">'
+    elif display in ("audio", "video") and path:
+        body = f'<{display} controls src="{esc(_embed(path))}"></{display}>'
     elif uri:
         body = f'<p><a href="{esc(uri)}">{esc(path or "")}</a></p>'
     else:
@@ -172,6 +204,7 @@ def render_html(view: dict) -> str:
         "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
         f"<title>{title}</title><style>body{{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;"
         "padding:0 1rem}pre{white-space:pre-wrap;background:#f4f4f4;padding:1rem}img{max-width:100%}"
+        "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.3rem .6rem}code{background:#f4f4f4}"
         ".m{color:#666;font-size:.9rem}</style></head>"
         f"<body><h1>{title}</h1><p class='m'>{meta}</p>{desc}{body}</body></html>"
     )

@@ -67,7 +67,7 @@ def test_the_html_escapes_content_and_embeds_by_class(conn, tmp_path):
     md = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-md"}, str(tmp_path)))
     assert "<script>alert(1)</script>" not in md and "&lt;script&gt;" in md
     img = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-img"}, str(tmp_path)))
-    assert "<img" in img and "file://" in img
+    assert "<img" in img and "data:image/png;base64," in img  # embedded, no link into hidden folders
     finding = sv.render_html(sv.load(conn, {"kind": "artifact", "id": "f-1"}, str(tmp_path)))
     assert "<b>halves</b>" not in finding
 
@@ -93,3 +93,17 @@ def test_an_artifact_view_lists_the_sources_it_cites(conn, tmp_path):
     view = sv.load(conn, {"kind": "artifact", "id": "f-1"}, str(tmp_path))
     assert view["cites"] == [{"id": "s-md", "title": "Guide"}]
     assert "cites: Guide (s-md" in sv.render_terminal(view) and "Guide" in sv.render_html(view)
+
+
+# --- the browser page: readable by snap browsers, markdown formatted (goals 4e1595b2, c2e98118) ----------------------
+
+
+def test_markdown_renders_formatted_and_raw_html_stays_inert(conn, tmp_path):
+    page = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-md"}, str(tmp_path)))
+    assert "<h1>Guide</h1>" in page  # rendered, not <pre>
+    assert "<script>alert(1)</script>" not in page  # raw html in markdown is escaped
+
+
+def test_an_image_is_embedded_not_linked_into_a_hidden_folder(conn, tmp_path):
+    page = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-img"}, str(tmp_path)))
+    assert "data:image/png;base64," in page and "file://" not in page

@@ -421,6 +421,24 @@ def _show_dir() -> Path:
     return path
 
 
+def _browser_dir() -> Path:
+    """Where the browser page goes: a folder browsers can read. Snap browsers (Chromium here) cannot read hidden folders
+    such as ~/.empirica, so the page lives under the Downloads folder (2026-12-04)."""
+    import subprocess
+
+    base = None
+    try:
+        out = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+        base = Path(out) if out and Path(out) != Path.home() else None
+    except (OSError, subprocess.SubprocessError):
+        base = None
+    path = (base or Path.home() / "Downloads") / "empirica-show"
+    path.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        path.chmod(0o700)
+    return path
+
+
 def _private_write(path: Path, text: str) -> None:
     """Write a file only its owner can read: it may hold a local item's content."""
     import os
@@ -504,7 +522,7 @@ def _to_browser(item: dict, done) -> int:
         db.close()
     if view is None:
         return done({"ok": False, "error": "not_loaded"}, "❌ the item could not be read")
-    page = _show_dir() / f"{item['id']}.html"
+    page = _browser_dir() / f"{item['id']}.html"
     _private_write(page, source_view.render_html(view))
     opened = _open_browser(page.as_uri())
     payload = {"ok": True, "to": "browser", "page": str(page), "opened": opened, "display": view.get("display")}
