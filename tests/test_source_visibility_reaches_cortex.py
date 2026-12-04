@@ -49,3 +49,20 @@ def test_a_source_cortex_never_got_needs_nothing_withdrawn_and_is_pointed_to_reg
     assert gc._source_visibility_to_cortex(cur, "s-never", "local") is None
     out = gc._source_visibility_to_cortex(cur, "s-never", "shared")
     assert out["cortex"] == "not_registered" and "--register-shared" in out["hint"]
+
+
+# --- register: Cortex's id is kept when it matched an existing row (pass 1, task 5488360d) --------------------------
+
+
+@pytest.mark.parametrize(
+    "result, expected",
+    [
+        ({"registered": True, "uuid": "c-existing", "adopted_status": "matched_by_hash"}, "c-existing"),
+        ({"registered": True, "uuid": "mine", "adopted_status": "minted"}, "mine"),
+        ({"registered": True, "adopted_status": "existing"}, "mine"),
+    ],
+)
+def test_the_stamped_cortex_uuid_is_the_one_cortex_answered(result, expected):
+    from empirica.cli.command_handlers.artifact_log_commands import _registered_uuid
+
+    assert _registered_uuid(result, "mine") == expected

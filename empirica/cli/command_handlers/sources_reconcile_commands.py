@@ -151,7 +151,7 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
     sources — materializes them on the shared surface the extension + sources-map
     read. Skips already-registered (cortex_uuid IS NOT NULL) rows.
     """
-    from empirica.cli.command_handlers.artifact_log_commands import _register_source_in_cortex
+    from empirica.cli.command_handlers.artifact_log_commands import _register_source_in_cortex, _registered_uuid
     from empirica.cli.command_handlers.projects_commands import _resolve_cortex_config
     from empirica.data.session_database import SessionDatabase
 
@@ -214,7 +214,10 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
                 # whole fix is about.
                 if r.get("project_id") and r["project_id"] != project_id:
                     rehomed.append({"id": str(r["id"])[:8], "was": str(r["project_id"])[:8]})
-                db.conn.execute("UPDATE epistemic_sources SET cortex_uuid = ? WHERE id = ?", (r["id"], r["id"]))
+                db.conn.execute(
+                    "UPDATE epistemic_sources SET cortex_uuid = ? WHERE id = ?",
+                    (_registered_uuid(res, r["id"]), r["id"]),
+                )
                 # Commit per-source: the backfill is a long network loop that can
                 # be interrupted/reaped; a single end-of-loop commit would lose
                 # ALL progress on interruption. Per-source persist makes it

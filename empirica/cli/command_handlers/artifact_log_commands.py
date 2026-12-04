@@ -3071,12 +3071,19 @@ def _register_shared_source_if_applicable(
             from empirica.data.session_database import SessionDatabase
 
             db = SessionDatabase()
-            db.conn.execute("UPDATE epistemic_sources SET cortex_uuid = ? WHERE id = ?", (source_id, source_id))
+            stamped = _registered_uuid(result, source_id)
+            db.conn.execute("UPDATE epistemic_sources SET cortex_uuid = ? WHERE id = ?", (stamped, source_id))
             db.conn.commit()
             db.close()
         return result
     except Exception as e:
         return {"registered": False, "error": f"{type(e).__name__}: {e}"}
+
+
+def _registered_uuid(result: dict, source_id: str) -> str:
+    """The catalogue id Cortex answered for a register: its own row's id when it matched one (matched_by_hash or by
+    url), else ours, which it adopted. Stamping ours on a match pointed cortex_uuid at a row Cortex does not have."""
+    return str(result.get("uuid") or source_id)
 
 
 def _register_source_in_cortex(
