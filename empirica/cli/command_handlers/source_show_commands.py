@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -589,7 +590,10 @@ def _watch() -> int:
                         view = source_view.load(db.conn, request, request["root"])
                     finally:
                         db.close()
-                    text = source_view.render_terminal(view) if view else f"{request.get('id')}: not found"
+                    rows = shutil.get_terminal_size((100, 40)).lines - 1
+                    text = (
+                        source_view.render_terminal(view, max_lines=rows) if view else f"{request.get('id')}: not found"
+                    )
                 except Exception as e:  # the pane keeps running; one bad request is reported, not fatal
                     text = f"could not show the request: {type(e).__name__}: {e}"
                 print("\033[2J\033[H" + text, flush=True)

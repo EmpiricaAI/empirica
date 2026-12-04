@@ -83,12 +83,32 @@ def _inside(root: Path, raw: str) -> Path | None:
     return None
 
 
-def _read_text(path: Path) -> str | None:
+def _read_text_ex(path: Path) -> tuple[str | None, bool]:
+    """The text of a file up to _MAX_TEXT_BYTES and whether it was cut. A cut inside a multi-byte character drops only
+    that character; text that is not UTF-8 is read as Latin-1 (every byte decodes) rather than shown as nothing."""
     try:
-        data = path.read_bytes()[:_MAX_TEXT_BYTES]
-        return data.decode("utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
+        with path.open("rb") as f:
+            data = f.read(_MAX_TEXT_BYTES + 1)
+    except OSError:
+        return None, False
+    truncated = len(data) > _MAX_TEXT_BYTES
+    data = data[:_MAX_TEXT_BYTES]
+    try:
+        return data.decode("utf-8"), truncated
+    except UnicodeDecodeError as e:
+        if truncated and e.start >= len(data) - 3:
+            try:
+                return data[: e.start].decode("utf-8"), truncated
+            except UnicodeDecodeError:
+                pass
+        return data.decode("latin-1"), truncated
+
+
+def _read_text(path: Path) -> str | None:
+    text, truncated = _read_text_ex(path)
+    if text is not None and truncated:
+        text += f"\n\n… truncated at {_MAX_TEXT_BYTES // (1024 * 1024)} MiB; the full file is at {path}"
+    return text
 
 
 def _load_source(conn, source_id: str, root: Path) -> dict | None:
@@ -253,8 +273,9 @@ def _plain(text) -> str:
     return _CONTROL.sub("", str(text))
 
 
-def render_terminal(view: dict) -> str:
-    """Plain text for the cockpit pane, control sequences stripped."""
+def render_terminal(view: dict, max_lines: int | None = None) -> str:
+    """Plain text for the cockpit pane, control sequences stripped. With max_lines, the output fits that many lines and
+    the header stays on screen: the body is cut and the last line says how much is left and where to read it all."""
     head = (
         f"{view.get('title')}\n{view.get('type')} · {view.get('display')} · {view.get('visibility')} · {view.get('id')}"
     )
@@ -271,7 +292,14 @@ def render_terminal(view: dict) -> str:
         parts.append(_MISSING_TEXT.get(view["missing"], view["missing"]))
     for cited in view.get("cites") or []:
         parts.append(f"cites: {cited['title']} ({cited['id'][:8]}; open it with source-show {cited['id'][:8]})")
-    return _plain("\n".join(parts))
+    out = _plain("\n".join(parts))
+    if max_lines and max_lines > 3:
+        lines = out.splitlines()
+        if len(lines) > max_lines:
+            rest = len(lines) - (max_lines - 1)
+            more = f"… {rest} more lines: source-show {str(view.get('id') or '')[:8]} --to browser for the rest"
+            out = "\n".join([*lines[: max_lines - 1], more])
+    return out
 
 
 def to_json(view: dict) -> str:

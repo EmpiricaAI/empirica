@@ -132,3 +132,35 @@ def test_a_source_that_cannot_be_shown_says_why(conn, tmp_path, stored, reason):
     )
     view = sv.load(conn, {"kind": "source", "id": "s-x"}, str(tmp_path))
     assert view["missing"] == reason and reason.replace("_", " ") in sv.render_terminal(view)
+
+
+# --- text that is long, cut or not UTF-8; the pane keeps its header (pass-2 audit #6, #12) ----------------------------
+
+
+def test_a_cut_inside_a_character_still_shows_the_text_and_says_it_was_cut(tmp_path, monkeypatch):
+    monkeypatch.setattr(sv, "_MAX_TEXT_BYTES", 10)
+    f = tmp_path / "x.md"
+    f.write_bytes(b"123456789\xc3\xa9 and more")  # the cut falls inside the two-byte e-acute
+    text, truncated = sv._read_text_ex(f)
+    assert text.startswith("123456789") and truncated is True
+
+
+def test_latin_1_text_is_shown_not_dropped(tmp_path):
+    f = tmp_path / "x.txt"
+    f.write_bytes("café crème".encode("latin-1"))
+    text, _ = sv._read_text_ex(f)
+    assert text == "café crème"
+
+
+def test_the_pane_keeps_the_header_and_fits_the_terminal():
+    view = {
+        "title": "T",
+        "type": "t",
+        "display": "text",
+        "visibility": "local",
+        "id": "i",
+        "text": "\n".join(f"line {n}" for n in range(500)),
+    }
+    out = sv.render_terminal(view, max_lines=20)
+    lines = out.splitlines()
+    assert lines[0] == "T" and len(lines) <= 20 and "more lines" in lines[-1] and "--to browser" in lines[-1]
