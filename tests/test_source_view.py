@@ -164,3 +164,36 @@ def test_the_pane_keeps_the_header_and_fits_the_terminal():
     out = sv.render_terminal(view, max_lines=20)
     lines = out.splitlines()
     assert lines[0] == "T" and len(lines) <= 20 and "more lines" in lines[-1] and "--to browser" in lines[-1]
+
+
+# --- the browser page by type: code highlighted, csv as a table, json pretty (goal c2e98118) ------------------------
+
+
+def _text_view(name, text, display="text"):
+    return {
+        "title": name,
+        "type": "document",
+        "display": display,
+        "visibility": "local",
+        "id": "x",
+        "path": f"/p/{name}",
+        "text": text,
+    }
+
+
+def test_code_is_highlighted_and_stays_inert():
+    page = sv.render_html(_text_view("tool.py", "def f():\n    return '<script>alert(1)</script>'\n"))
+    assert "<span" in page and "def" in page and "<script>alert(1)</script>" not in page
+
+
+def test_csv_renders_as_a_table_with_escaped_cells():
+    page = sv.render_html(_text_view("data.csv", "name,score\nada,<b>9</b>\n"))
+    assert "<table" in page and "<th>name</th>" in page and "&lt;b&gt;9&lt;/b&gt;" in page
+
+
+def test_json_is_pretty_printed():
+    import html as _h
+    import re
+
+    page = sv.render_html(_text_view("x.json", '{"a":1,"b":[1,2]}'))
+    assert '"a": 1,\n  "b": [' in _h.unescape(re.sub(r"<[^>]+>", "", page))

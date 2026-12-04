@@ -223,6 +223,50 @@ def _markdown_html(text: str) -> str:
         return f"<pre>{html.escape(text)}</pre>"
 
 
+_TABLE_MAX_ROWS = 2000
+
+
+def _text_html(text: str, name: str) -> str:
+    """Text by its kind (goal c2e98118): csv and tsv as a table, json indented, code highlighted by its file name
+    (Pygments, rich's dependency), anything else preformatted. Every cell and token is escaped, so nothing runs."""
+    import csv
+    import io
+
+    low = name.lower()
+    if low.endswith((".csv", ".tsv")):
+        try:
+            rows = list(csv.reader(io.StringIO(text), delimiter="\t" if low.endswith(".tsv") else ","))
+        except csv.Error:
+            rows = []
+        if rows:
+            head, body = rows[0], rows[1 : _TABLE_MAX_ROWS + 1]
+            out = ["<table><thead><tr>", *(f"<th>{html.escape(c)}</th>" for c in head), "</tr></thead><tbody>"]
+            out += ["<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in r) + "</tr>" for r in body]
+            more = len(rows) - 1 - len(body)
+            out.append("</tbody></table>" + (f"<p>… {more} more rows</p>" if more > 0 else ""))
+            return "".join(out)
+    if low.endswith(".json"):
+        try:
+            text = json.dumps(json.loads(text), indent=2, ensure_ascii=False)
+        except ValueError:
+            pass
+    try:
+        from pygments import highlight
+        from pygments.formatters import HtmlFormatter
+        from pygments.lexers import get_lexer_for_filename
+        from pygments.util import ClassNotFound
+
+        try:
+            lexer = get_lexer_for_filename(name or "x.txt", stripnl=False)
+        except ClassNotFound:
+            lexer = None
+        if lexer is not None and lexer.name != "Text only":
+            return highlight(text, lexer, HtmlFormatter(noclasses=True, nobackground=True))
+    except ImportError:
+        pass
+    return f"<pre>{html.escape(text)}</pre>"
+
+
 def render_html(view: dict) -> str:
     """A self-contained page for one item. Every value is escaped; media embed the local file."""
     esc = html.escape
@@ -239,7 +283,7 @@ def render_html(view: dict) -> str:
     elif display == "markdown" and view.get("text") is not None:
         body = f"<article>{_markdown_html(view['text'])}</article>"
     elif display == "text" and view.get("text") is not None:
-        body = f"<pre>{esc(view['text'])}</pre>"
+        body = _text_html(view["text"], str(view.get("path") or view.get("title") or ""))
     elif display == "image" and path:
         body = f'<img src="{esc(_embed(path))}" alt="{title}">'
     elif display == "pdf" and path:
