@@ -48,8 +48,6 @@ chat_debug.log
 Thumbs.db
 
 # Test and coverage artifacts
-htmlcov/
-.coverage
 coverage.json
 test_goals_session
 *.db-journal
@@ -135,13 +133,13 @@ SECURITY_RESOLUTION_PLAN.md
 *.kate-swp
 
 # Security files (never commit)
-SECURITY_RESOLUTION_PLAN.md
 
 # Outreach materials (separate repo)
 empirica-outreach/
 .empirica/active_session
 .breadcrumbs.yaml
-specs/
+/specs/
+/docs/specs/
 
 # Claude Code local config
 .claude/
