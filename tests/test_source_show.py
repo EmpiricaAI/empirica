@@ -46,7 +46,15 @@ def db(tmp_path):
 
 
 def _args(ref, **extra):
-    base = {"to": "phone", "create_pane": False, "watch": False, "ref": None, "query": None, "share_with": None}
+    base = {
+        "to": "phone",
+        "create_pane": False,
+        "watch": False,
+        "ref": None,
+        "query": None,
+        "share_with": None,
+        "cited": False,
+    }
     return argparse.Namespace(id=ref, practice=None, output="json", cortex_url=None, api_key=None, **{**base, **extra})
 
 
@@ -400,3 +408,26 @@ def test_a_local_item_is_not_shared_with_someone_else(db, monkeypatch, capsys, t
     )
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["error"] == "local" and "update-artifacts" in out["hint"]
+
+
+def test_cited_opens_the_source_an_artifact_cites(db, monkeypatch, capsys, tmp_path):
+    db.conn.execute("INSERT INTO artifact_edges (from_id, to_id, relation) VALUES (?, ?, 'sourced_from')", (FND, SRC))
+    db.conn.commit()
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: __import__("types").SimpleNamespace(
+            conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+        ),
+    )
+    monkeypatch.setattr(ss, "_show_dir", lambda: tmp_path)
+    monkeypatch.setattr(ss, "_open_browser", lambda uri: True)
+    code = ss.handle_source_show_command(_args(FND, to="browser", cited=True))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["page"].endswith(f"{SRC}.html")
+
+
+def test_cited_on_an_artifact_citing_nothing_says_so(db, monkeypatch, capsys):
+    monkeypatch.setattr(ss, "_open_db", lambda: __import__("types").SimpleNamespace(conn=db.conn, close=lambda: None))
+    code = ss.handle_source_show_command(_args(FND, to="browser", cited=True))
+    assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "cites_nothing"

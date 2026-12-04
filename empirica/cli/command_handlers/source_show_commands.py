@@ -576,6 +576,47 @@ def _watch() -> int:
             _tmux("set-option", "-p", "-u", "-t", os.environ["TMUX_PANE"], "@empirica_role")
 
 
+def _find_item(ref: str, query: str, done) -> tuple[dict | None, int | None]:
+    """(the item named by ref, or found by query, None), or (None, the exit code): no match, or an ambiguous query."""
+    db = _open_db()
+    try:
+        found = search(db.conn, query) if query and not ref else None
+        item = resolve(db.conn, ref) if ref else None
+    finally:
+        db.close()
+    if found is None:
+        return item, None
+    if not found:
+        return None, done({"ok": False, "error": "no_match", "query": query}, f"❌ nothing here matches {query!r}")
+    if not is_clear(found):
+        top = [{k: c[k] for k in ("id", "kind", "type", "title", "score", "visibility")} for c in found[:4]]
+        lines = "\n".join(f"  {c['id'][:8]}  {c['type']:<10} {c['title'][:70]}" for c in top)
+        payload = {"ok": False, "error": "ambiguous", "query": query, "recommended": top[0]["id"], "candidates": top}
+        return None, done(payload, f"❓ {len(found)} matches for {query!r}; the most likely first:\n{lines}")
+    return found[0], None
+
+
+def _cited_item(item: dict, done) -> tuple[dict, int | None]:
+    """(the source an artifact cites, None), or (item, the exit code of a refusal): it cites none, or several (goal
+    81430ee4)."""
+    from empirica.core.source_view import cited_sources
+
+    db = _open_db()
+    try:
+        cites = cited_sources(db.conn, item["id"])
+        chosen = resolve(db.conn, cites[0]["id"]) if len(cites) == 1 else None
+    finally:
+        db.close()
+    if not cites:
+        msg = f"{item['id'][:8]} cites no source (no sourced_from edge)"
+        return item, done({"ok": False, "error": "cites_nothing", "hint": msg}, f"❌ {msg}")
+    if chosen is None:
+        lines = "\n".join(f"  {c['id'][:8]}  {c['title'][:70]}" for c in cites)
+        payload = {"ok": False, "error": "ambiguous", "recommended": cites[0]["id"], "candidates": cites}
+        return item, done(payload, "❓ it cites several sources:\n" + lines)
+    return chosen, None
+
+
 def handle_source_show_command(args) -> int:
     output = getattr(args, "output", "human")
 
@@ -586,28 +627,16 @@ def handle_source_show_command(args) -> int:
     if getattr(args, "watch", False):
         return _watch()
     ref = (getattr(args, "ref", None) or getattr(args, "id", None) or "").strip()
-    query = (getattr(args, "query", None) or "").strip()
-    db = _open_db()
-    try:
-        if query and not ref:
-            found = search(db.conn, query)
-        item = resolve(db.conn, ref) if ref else None
-    finally:
-        db.close()
-    if query and not ref:
-        if not found:
-            return done({"ok": False, "error": "no_match", "query": query}, f"❌ nothing here matches {query!r}")
-        if not is_clear(found):
-            top = [{k: c[k] for k in ("id", "kind", "type", "title", "score", "visibility")} for c in found[:4]]
-            lines = "\n".join(f"  {c['id'][:8]}  {c['type']:<10} {c['title'][:70]}" for c in top)
-            return done(
-                {"ok": False, "error": "ambiguous", "query": query, "recommended": top[0]["id"], "candidates": top},
-                f"❓ {len(found)} matches for {query!r}; the most likely first:\n{lines}",
-            )
-        item = found[0]
+    item, refused = _find_item(ref, (getattr(args, "query", None) or "").strip(), done)
+    if refused is not None:
+        return refused
     if item is None:
         msg = f"{ref or 'no id'}: not in this practice (or the prefix matches several)"
         return done({"ok": False, "error": msg}, f"❌ {msg}")
+    if getattr(args, "cited", False) and item["kind"] == "artifact":
+        item, refused = _cited_item(item, done)
+        if refused is not None:
+            return refused
     share_with = (getattr(args, "share_with", None) or "").strip()
     if share_with:
         parts = share_with.split(".")

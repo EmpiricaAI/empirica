@@ -1628,6 +1628,11 @@ def add_checkpoint_parsers(subparsers):
         "--practice", help="Narrow Cortex's search to one practice (canonical org.tenant.project), for --to phone"
     )
     source_show_parser.add_argument(
+        "--cited",
+        action="store_true",
+        help="Given an artifact, show the source it cites instead (one, or the candidates when it cites several)",
+    )
+    source_show_parser.add_argument(
         "--share-with",
         help=(
             "Send it to another person instead: the owner of this seat (canonical org.tenant.practice, in your org or "

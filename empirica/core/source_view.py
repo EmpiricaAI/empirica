@@ -112,8 +112,23 @@ def _load_artifact(conn, artifact_id: str) -> dict | None:
             "display": "text",
             "text": "\n".join(lines),
             "visibility": row.get("visibility") or "local",
+            "cites": cited_sources(conn, row["id"]),
         }
     return None
+
+
+def cited_sources(conn, artifact_id: str) -> list[dict]:
+    """[{id, title}] of the sources an artifact cites (sourced_from edges), so they can be opened from it (goal
+    81430ee4)."""
+    try:
+        rows = conn.execute(
+            "SELECT s.id, COALESCE(s.title, s.source_url, s.id) FROM artifact_edges e "
+            "JOIN epistemic_sources s ON s.id = e.to_id WHERE e.from_id = ? AND e.relation = 'sourced_from'",
+            (artifact_id,),
+        ).fetchall()
+    except Exception:
+        return []
+    return [{"id": r[0], "title": str(r[1])} for r in rows]
 
 
 def load(conn, item: dict, project_root: str) -> dict | None:
@@ -150,6 +165,9 @@ def render_html(view: dict) -> str:
     else:
         body = "<p>No content stored on this machine for this item.</p>"
     desc = f"<p>{esc(view['description'])}</p>" if view.get("description") else ""
+    if view.get("cites"):
+        items = "".join(f"<li>{esc(c['title'])} <code>{esc(c['id'][:8])}</code></li>" for c in view["cites"])
+        desc += f"<p class='m'>Cites:</p><ul>{items}</ul>"
     return (
         "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
         f"<title>{title}</title><style>body{{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;"
@@ -182,6 +200,8 @@ def render_terminal(view: dict) -> str:
         parts.append(view["text"])
     elif view.get("path"):
         parts.append(f"file: {view['path']}")
+    for cited in view.get("cites") or []:
+        parts.append(f"cites: {cited['title']} ({cited['id'][:8]}; open it with source-show {cited['id'][:8]})")
     return _plain("\n".join(parts))
 
 

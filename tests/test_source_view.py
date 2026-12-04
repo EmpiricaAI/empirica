@@ -83,3 +83,13 @@ def test_terminal_output_carries_no_control_sequences(conn, tmp_path):
             "text": "line\x1b[2Jone\nline two\ttab"}  # fmt: skip
     out = sv.render_terminal(view)
     assert "\x1b" not in out and "\x07" not in out and "line two\ttab" in out
+
+
+def test_an_artifact_view_lists_the_sources_it_cites(conn, tmp_path):
+    """Goal 81430ee4: an artifact that cites a source (sourced_from) offers it, so it can be opened from there."""
+    conn.execute("CREATE TABLE artifact_edges (from_id TEXT, to_id TEXT, relation TEXT)")
+    conn.execute("INSERT INTO artifact_edges VALUES ('f-1', 's-md', 'sourced_from')")
+    conn.execute("INSERT INTO artifact_edges VALUES ('f-1', 's-web', 'related')")
+    view = sv.load(conn, {"kind": "artifact", "id": "f-1"}, str(tmp_path))
+    assert view["cites"] == [{"id": "s-md", "title": "Guide"}]
+    assert "cites: Guide (s-md" in sv.render_terminal(view) and "Guide" in sv.render_html(view)

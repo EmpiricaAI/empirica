@@ -6,6 +6,6 @@
 
 Put one source or artifact in front of the person, rendered by type (text, markdown, image, pdf, link, audio, video, file), when they want the **thing itself**. A summary in chat answers a question about it; showing it answers "let me see it". One item per request: ten items are a list, and a list belongs in chat.
 
-Skill `source-show` · version 1.3.0 · load with `/source-show` in Claude Code.
+Skill `source-show` · version 1.3.1 · load with `/source-show` in Claude Code.
 
 Full skill: [SKILL.md](SKILL.md)

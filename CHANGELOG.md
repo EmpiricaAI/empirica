@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your organisation, or one whose agreement admits it) gets a one-item link for 24 hours that rests on your access.
   A local item is not shared. Without Cortex, `--to auto` always shows the item on this machine.
 
+- **From an artifact, open what it came from**: `source-show <artifact>` lists the sources it cites, and `--cited`
+  shows the cited source itself (or the candidates, when it cites several).
+
 ## [1.17.21] - 2026-12-03
 
 Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry it writes.
