@@ -1,0 +1,51 @@
+"""A source's visibility change reaches Cortex (goal 4e1595b2, pass-2 audit 2026-12-04).
+
+update-artifacts set the tier only in sessions.db, so a source moved from shared to local stayed shared on Cortex: a
+disclosure the person had withdrawn. The change is sent as PATCH /v1/sources/{cortex_uuid} (cortex keeps the history),
+and the answer says whether Cortex was told.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from empirica.cli.command_handlers import graph_commands as gc
+
+
+@pytest.fixture
+def cur():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT PRIMARY KEY, cortex_uuid TEXT, visibility TEXT)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s-held', 'c-uuid-1', 'local')")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s-never', NULL, 'shared')")
+    return conn.cursor()
+
+
+def test_shared_to_local_withdraws_it_on_cortex(cur, monkeypatch):
+    sent = []
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append((url, body)) or (200, {"ok": True}))
+    out = gc._source_visibility_to_cortex(cur, "s-held", "local")
+    assert sent == [("https://c/v1/sources/c-uuid-1", {"visibility": "local"})] and out["cortex"] == "updated"
+
+
+def test_a_failed_patch_is_said_not_hidden(cur, monkeypatch):
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(gc, "_patch_json", lambda *a: (503, {"error": "qdrant unavailable"}))
+    out = gc._source_visibility_to_cortex(cur, "s-held", "local")
+    assert out["cortex"] == "failed" and "still" in out["hint"]
+
+
+def test_no_cortex_here_says_cortex_was_not_told(cur, monkeypatch):
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: (None, None))
+    out = gc._source_visibility_to_cortex(cur, "s-held", "shared")
+    assert out["cortex"] == "not_told"
+
+
+def test_a_source_cortex_never_got_needs_nothing_withdrawn_and_is_pointed_to_register(cur, monkeypatch):
+    monkeypatch.setattr(gc, "_patch_json", lambda *a: pytest.fail("nothing to patch"))
+    assert gc._source_visibility_to_cortex(cur, "s-never", "local") is None
+    out = gc._source_visibility_to_cortex(cur, "s-never", "shared")
+    assert out["cortex"] == "not_registered" and "--register-shared" in out["hint"]

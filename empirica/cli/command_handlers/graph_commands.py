@@ -2908,6 +2908,75 @@ def _apply_session_row(cursor, atype: str, aid: str, item: dict, errors: list, r
     return 0
 
 
+def _cortex_creds() -> tuple[str | None, str | None]:
+    from types import SimpleNamespace
+
+    from empirica.cli.command_handlers.projects_commands import _resolve_cortex_config
+
+    return _resolve_cortex_config(SimpleNamespace())
+
+
+def _patch_json(url: str, key: str, body: dict, timeout: float = 20.0) -> tuple[int, dict]:
+    """PATCH a JSON body; (status, json reply), never raises."""
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"), method="PATCH",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )  # fmt: skip
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        except Exception:
+            return e.code, {"error": f"HTTP {e.code}"}
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        return 0, {"error": f"{type(e).__name__}: {e}"}
+
+
+def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | None:
+    """Tell Cortex a source's new visibility (pass-2 audit 2026-12-04: a source moved from shared to local stayed shared
+    on Cortex). None when there is nothing to tell (Cortex never had it and it stays off Cortex); else what happened,
+    so a change Cortex did not take is said, never hidden."""
+    row = cursor.execute("SELECT cortex_uuid FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
+    cuuid = row[0] if row else None
+    if not cuuid:
+        if visibility in ("shared", "public"):
+            return {
+                "cortex": "not_registered",
+                "hint": "Cortex does not have this source yet: `empirica sources-reconcile --register-shared` sends it",
+            }
+        return None
+    url, key = _cortex_creds()
+    if not (url and key):
+        return {
+            "cortex": "not_told",
+            "hint": f"Cortex is not configured here, so it still has the old visibility for {cuuid}",
+        }
+    status, reply = _patch_json(f"{url.rstrip('/')}/v1/sources/{cuuid}", key, {"visibility": visibility})
+    if status == 200:
+        return {"cortex": "updated", "cortex_uuid": cuuid}
+    error = reply.get("error") or f"HTTP {status}"
+    return {"cortex": "failed", "error": error, "hint": f"Cortex still has the old visibility for {cuuid}: {error}"}
+
+
+def _tell_cortex_visibility(cursor, changes: list[tuple[str, str]], errors: list) -> list[dict]:
+    """Each changed source's visibility, told to Cortex; a change Cortex did not take is also an error line."""
+    from empirica.data.visibility import normalize_visibility
+
+    out = []
+    for sid, vis in changes:
+        told = _source_visibility_to_cortex(cursor, sid, normalize_visibility(vis))
+        if told:
+            out.append({"source": sid, **told})
+            if told["cortex"] != "updated":
+                errors.append(f"source {sid[:8]}: {told['hint']}")
+    return out
+
+
 def _apply_foreign(atype: str, aid: str, item: dict, errors: list, rejected_report: list) -> int:
     """Route one entry to a store outside sessions.db and fold its result in.
 
@@ -2975,6 +3044,8 @@ def handle_update_artifacts_command(args):
         if db is None:
             return 1
         updated, errors, rejected_report = 0, [], []
+        vis_changes: list[tuple[str, str]] = []  # sources whose visibility changed: told to Cortex after the commit
+        cortex_sync: list[dict] = []
         try:
             cursor = db.conn.cursor()
             for item in items:
@@ -3002,12 +3073,21 @@ def handle_update_artifacts_command(args):
                     errors.append(f"{atype}: {id_error}")
                     continue
 
-                updated += _apply_session_row(cursor, atype, aid, item, errors, rejected_report)
+                changed = _apply_session_row(cursor, atype, aid, item, errors, rejected_report)
+                updated += changed
+                vis_changes += [(aid, item.get("visibility"))] * bool(
+                    changed and atype == "source" and item.get("visibility")
+                )
             db.conn.commit()
+            cortex_sync = _tell_cortex_visibility(
+                cursor, vis_changes, errors
+            )  # after the commit: the local change stands
         finally:
             db.close()
 
         result = {"ok": True, "updated": updated}
+        if cortex_sync:
+            result["cortex_sync"] = cortex_sync
         if rejected_report:
             result["rejected_fields"] = rejected_report
             result["hint"] = "Rejected names are not correctable for that type — run --schema for the per-type list"
