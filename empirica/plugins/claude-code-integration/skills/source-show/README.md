@@ -2,10 +2,10 @@
 
 # Showing a source or artifact
 
-**When to load:** Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex.
+**When to load:** Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex; and the rest of a source's life: cite, register, find, check, re-point, archive, sync.
 
 Put one source or artifact in front of the person, rendered by type (text, markdown, image, pdf, link, audio, video, file), when they want the **thing itself**. A summary in chat answers a question about it; showing it answers "let me see it". One item per request: ten items are a list, and a list belongs in chat.
 
-Skill `source-show` · version 1.3.1 · load with `/source-show` in Claude Code.
+Skill `source-show` · version 1.4.0 · load with `/source-show` in Claude Code.
 
 Full skill: [SKILL.md](SKILL.md)
