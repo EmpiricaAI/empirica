@@ -91,6 +91,13 @@ def _post_bytes(url: str, bearer: str, body: bytes, headers: dict, timeout: floa
 LINK_WARNING = "The link opens without a sign-in: anyone you forward it to can see the item until it expires."
 
 
+def _upload_limit() -> int:
+    """The largest body Cortex takes: the cap reconcile learned from a 413 this run, else its default (50 MiB)."""
+    from empirica.cli.command_handlers import sources_reconcile_commands as rc
+
+    return min(rc._SMALL_BODY_THRESHOLD, rc._learned_limit) if rc._learned_limit else rc._SMALL_BODY_THRESHOLD
+
+
 def _local_body(item: dict) -> tuple[bytes, str, str] | str | None:
     """(bytes, MIME type, title) of a local item for an upload: a source's file, else its text (an artifact, or a
     source without a file here: its title, description and address)."""
@@ -111,6 +118,8 @@ def _local_body(item: dict) -> tuple[bytes, str, str] | str | None:
     path = view.get("path")
     if path:
         try:
+            if Path(path).stat().st_size > _upload_limit():
+                return "too_large"  # checked before reading: a large file is never loaded only to be refused
             data = Path(path).read_bytes()
             return data, (mimetypes.guess_type(path)[0] or "application/octet-stream"), title
         except OSError:
@@ -127,19 +136,26 @@ def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
     body = _local_body(item)
     if body is None:
         return done({"ok": False, "error": "not_loaded"}, "❌ the item could not be read")
+    if body == "too_large":
+        hint = f"too large for the phone (Cortex takes up to {_upload_limit() // (1024 * 1024)} MiB); use --to browser or --to pane"
+        return done({"ok": False, "error": "too_large", "limit_bytes": _upload_limit(), "hint": hint}, f"❌ {hint}")
     if isinstance(body, str):
         from empirica.core.source_view import _MISSING_TEXT
 
         hint = _MISSING_TEXT.get(body, body)
         return done({"ok": False, "error": body, "hint": hint}, f"❌ {hint}")
     data, mime, title = body
+    from empirica.cli.command_handlers.sources_reconcile_commands import _upload_timeout
+
     headers = {"Content-Type": mime, "X-Show-Title": quote(title, safe=""), "X-Show-Local-Id": item["id"]}
     if getattr(args, "practice", None):
         headers["X-Show-Practice"] = args.practice
-    status, reply = _post_bytes(f"{cortex_url.rstrip('/')}/v1/show/upload", bearer, data, headers)
+    url = f"{cortex_url.rstrip('/')}/v1/show/upload"
+    status, reply = _post_bytes(url, bearer, data, headers, timeout=_upload_timeout(len(data)))
     if status == 413:
         limit = reply.get("limit_bytes")
-        hint = f"too large for the phone ({len(data)} bytes; Cortex takes up to {limit}); use --to browser or --to pane"
+        took = f"Cortex takes up to {limit} bytes" if isinstance(limit, int) else "Cortex refused it as too large"
+        hint = f"too large for the phone ({len(data)} bytes; {took}); use --to browser or --to pane"
         return done({"ok": False, "error": "too_large", "limit_bytes": limit, "hint": hint}, f"❌ {hint}")
     if status == 429:
         hint = "the hourly limit for sending to the phone is reached; try later, or use --to browser"
@@ -516,7 +532,22 @@ def _to_phone(args, item: dict, done, share_with: str | None = None) -> int:
             f"📱 sent to your phone: {item['kind']} {item['id'][:8]} (link valid until "
             f"{_when(body.get('link_expires_at'))}). {LINK_WARNING}",
         )
+    # Cortex holds a source this seat registered under its cortex_uuid (ref differs from id); a 404 on one is a refusal.
+    never_reached = item["kind"] == "artifact" or item["ref"] == item["id"]
+    if status == 404 and not share_with and never_reached:
+        # A shared item Cortex does not hold yet (never registered or federated): send a copy for the person alone, as
+        # for a local item, and say why (pass-2 audit: the 404 ended the request with no next step).
+        def said(result: dict, text: str) -> int:
+            if result.get("ok"):
+                why = "This shared item is not on Cortex yet (a sync-push sends it), so a copy went to you alone. "
+                result["note"] = why + str(result.get("note") or "")
+                text = f"📱 {result['note']}"
+            return done(result, text)
+
+        return _upload_local(args, item, cortex_url, bearer, said)
     error = body.get("error") or f"HTTP {status}"
+    if status == 404 and share_with and never_reached:
+        error += "; it is not on Cortex yet, so it cannot be shared: sources-reconcile --register-shared sends it"
     return done({"ok": False, "error": error, "status": status}, f"❌ {error}")
 
 

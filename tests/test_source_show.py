@@ -99,7 +99,7 @@ def test_a_local_item_is_uploaded_for_the_person_alone(db, monkeypatch, capsys, 
     monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
     monkeypatch.setattr(ss, "_post_json", lambda *a: pytest.fail("a local item must not go through /v1/show"))
 
-    def upload(url, bearer, body, headers):
+    def upload(url, bearer, body, headers, **kw):
         uploads.append((url, body, headers))
         return 200, {"ok": True, "kind": "source", "ref": "local_x", "sent": True, "link_expires_at": 1.0}
 
@@ -122,7 +122,7 @@ def test_a_too_large_local_item_says_so(db, monkeypatch, capsys, tmp_path):
         ),
     )
     monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
-    monkeypatch.setattr(ss, "_post_bytes", lambda *a: (413, {"error": "too_large", "limit_bytes": 10}))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: (413, {"error": "too_large", "limit_bytes": 10}))
     code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["error"] == "too_large" and "--to browser" in out["hint"]
@@ -471,3 +471,75 @@ def test_a_local_source_whose_file_is_missing_is_not_sent_as_a_stub(db, monkeypa
     code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-0000000000dd", to="phone"))
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["error"] == "deleted"
+
+
+# --- phone sends: size before reading, a scaled timeout, a 413 without a limit, a shared item Cortex lacks (pass 2) -----
+
+
+def _ns_db(db, tmp_path):
+    return lambda: __import__("types").SimpleNamespace(
+        conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+    )
+
+
+def _file_source(db, tmp_path, name, size, visibility="local", sid="5c000000-0000-4000-8000-0000000000f1"):
+    (tmp_path / name).write_bytes(b"x" * size)
+    db.conn.execute(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, source_url, confidence, epistemic_layer, visibility, discovered_at) "
+        f"VALUES ('{sid}', 'p', 'document', 'Big', ?, 0.7, 'noetic', '{visibility}', 0)",
+        (name,),
+    )
+    return sid
+
+
+def test_a_file_over_the_limit_is_refused_before_it_is_read(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "big.bin", 2048)
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_upload_limit", lambda: 1024)
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: pytest.fail("too large: nothing is sent"))
+    code = ss.handle_source_show_command(_args(sid, to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "too_large" and "--to browser" in out["hint"]
+
+
+def test_the_upload_timeout_grows_with_the_file(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "mid.bin", 4 * 1024 * 1024)
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    seen = {}
+
+    def upload(url, bearer, body, headers, timeout=120.0):
+        seen["timeout"] = timeout
+        return 200, {"ok": True, "sent": True}
+
+    monkeypatch.setattr(ss, "_post_bytes", upload)
+    assert ss.handle_source_show_command(_args(sid, to="phone")) == 0
+    capsys.readouterr()
+    assert seen["timeout"] == pytest.approx(30.0 + 16.0)  # reconcile's scale: 30 s plus a second per 256 KiB
+
+
+def test_a_413_without_a_limit_does_not_say_none(db, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: (413, {"error": "HTTP 413"}))
+    ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "too_large" and "None" not in out["hint"]
+
+
+def test_a_shared_item_cortex_does_not_hold_is_sent_for_the_person_alone(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "notes.md", 10, visibility="shared")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_json", lambda *a: (404, {"error": "not available to you"}))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: (200, {"ok": True, "sent": True}))
+    code = ss.handle_source_show_command(_args(sid, to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["uploaded"] is True and "not on Cortex yet" in out["note"]
+
+
+def test_a_non_ascii_title_is_percent_encoded_for_cortex():
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    assert alc._title_header("Über café") == "%C3%9Cber%20caf%C3%A9"

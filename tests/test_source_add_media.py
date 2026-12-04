@@ -69,14 +69,14 @@ def test_upsert_sends_visibility_and_headers(monkeypatch):
     assert cap["data"] == b"png"
 
 
-def test_non_ascii_title_dropped(monkeypatch):
-    # A unicode title would raise at HTTP-send (headers are latin-1) — the
-    # helper must omit it and let cortex default to media-<hash>.
+def test_non_ascii_title_is_percent_encoded(monkeypatch):
+    # Headers are latin-1, so the title travels percent-encoded and cortex decodes it (d2aeeaf1); it used to be
+    # dropped, and the row became media-<hash> (pass-2 audit 2026-12-04).
     cap = _capture(monkeypatch)
     _upsert_media_to_cortex(
         "https://cortex.example", "ctx_key", "src-2", b"x", "image/png", "logø-café", None, "public"
     )
-    assert "x-source-title" not in cap["headers"]
+    assert cap["headers"]["x-source-title"] == "log%C3%B8-caf%C3%A9"
     assert "x-project-id" not in cap["headers"]  # None project omitted
     assert cap["headers"]["x-source-visibility"] == "public"
 

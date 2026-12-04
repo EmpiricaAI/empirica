@@ -2976,6 +2976,13 @@ def _fetch_source_raw(cortex_url: str, api_key: str, source_id: str, timeout: fl
         return None, {"error": f"{type(e).__name__}: {e}"}
 
 
+def _title_header(title: str) -> str:
+    """A title as an HTTP header value: percent-encoded UTF-8, so any language survives (cortex unquotes it)."""
+    from urllib.parse import quote
+
+    return quote(title[:200], safe="")
+
+
 def _upsert_media_to_cortex(
     cortex_url: str,
     api_key: str,
@@ -3006,10 +3013,10 @@ def _upsert_media_to_cortex(
         "Content-Type": mime or "application/octet-stream",
         "X-Source-Visibility": visibility,
     }
-    # HTTP headers are latin-1; a unicode title would raise at send time. Only
-    # forward an ASCII-safe title — otherwise let cortex default to media-<hash>.
-    if title and title.isascii():
-        headers["X-Source-Title"] = title
+    # HTTP headers are latin-1, so the title is percent-encoded; cortex decodes it (d2aeeaf1). Before, a non-ASCII
+    # title was dropped and the row became media-<hash> (pass-2 audit).
+    if title:
+        headers["X-Source-Title"] = _title_header(title)
     if project_id:
         headers["X-Project-Id"] = project_id
 
