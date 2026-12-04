@@ -107,3 +107,28 @@ def test_markdown_renders_formatted_and_raw_html_stays_inert(conn, tmp_path):
 def test_an_image_is_embedded_not_linked_into_a_hidden_folder(conn, tmp_path):
     page = sv.render_html(sv.load(conn, {"kind": "source", "id": "s-img"}, str(tmp_path)))
     assert "data:image/png;base64," in page and "file://" not in page
+
+
+# --- why a file is not shown; file:// addresses (pass-2 audit #4, #5) ----------------------------------------------------
+
+
+def test_a_file_url_inside_the_practice_resolves(conn, tmp_path):
+    url = (tmp_path / "docs" / "guide.md").as_uri()
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('s-fu', 'G', ?, 'document', NULL, NULL, NULL, 'local', NULL)", (url,)
+    )
+    view = sv.load(conn, {"kind": "source", "id": "s-fu"}, str(tmp_path))
+    assert view.get("path", "").endswith("docs/guide.md") and "# Guide" in view["text"]
+
+
+@pytest.mark.parametrize(
+    "stored, reason",
+    [("gone.md", "deleted"), ("/etc/hostname", "outside_practice"), ("", "no_path")],
+)
+def test_a_source_that_cannot_be_shown_says_why(conn, tmp_path, stored, reason):
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('s-x', 'X', ?, 'document', NULL, 'text/plain', NULL, 'local', NULL)",
+        (stored,),
+    )
+    view = sv.load(conn, {"kind": "source", "id": "s-x"}, str(tmp_path))
+    assert view["missing"] == reason and reason.replace("_", " ") in sv.render_terminal(view)

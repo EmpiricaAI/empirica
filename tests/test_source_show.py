@@ -452,3 +452,22 @@ def test_the_browser_page_is_written_where_snap_browsers_can_read(db, monkeypatc
     page = Path(out["page"])
     assert code == 0 and page.exists()
     assert not any(part.startswith(".") for part in page.relative_to(tmp_path).parts)
+
+
+def test_a_local_source_whose_file_is_missing_is_not_sent_as_a_stub(db, monkeypatch, capsys, tmp_path):
+    db.conn.execute(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, source_url, confidence, epistemic_layer, visibility, discovered_at) "
+        "VALUES ('5c000000-0000-4000-8000-0000000000dd', 'p', 'document', 'Gone', 'gone.md', 0.7, 'noetic', 'local', 0)"
+    )
+    monkeypatch.setattr(
+        ss,
+        "_open_db",
+        lambda: __import__("types").SimpleNamespace(
+            conn=db.conn, close=lambda: None, db_path=str(tmp_path / ".empirica" / "sessions" / "sessions.db")
+        ),
+    )
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a: pytest.fail("a missing file is not uploaded as a stub"))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-0000000000dd", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "deleted"

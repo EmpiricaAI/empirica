@@ -906,15 +906,22 @@ def _fetch_source_row(db, project_id: str, source_id: str) -> dict | None:
     cursor = db.conn.cursor()
     try:
         cursor.execute(
-            "SELECT id, title, source_url, source_type, description "
+            "SELECT id, title, source_url, source_type, description, canonical_path "
             "FROM epistemic_sources WHERE (id = ? OR cortex_uuid = ?) LIMIT 1",
             (source_id, source_id),
         )
     except sqlite3.OperationalError:
-        cursor.execute(
-            "SELECT id, title, source_url, source_type, description FROM epistemic_sources WHERE id = ? LIMIT 1",
-            (source_id,),
-        )
+        try:  # a database that predates canonical_path (migration 050) but has cortex_uuid
+            cursor.execute(
+                "SELECT id, title, source_url, source_type, description "
+                "FROM epistemic_sources WHERE (id = ? OR cortex_uuid = ?) LIMIT 1",
+                (source_id, source_id),
+            )
+        except sqlite3.OperationalError:
+            cursor.execute(
+                "SELECT id, title, source_url, source_type, description FROM epistemic_sources WHERE id = ? LIMIT 1",
+                (source_id,),
+            )
     r = cursor.fetchone()
     if not r:
         return None
@@ -924,6 +931,7 @@ def _fetch_source_row(db, project_id: str, source_id: str) -> dict | None:
         "source_url": r[2],
         "source_type": r[3],
         "description": r[4],
+        "canonical_path": r[5] if len(r) > 5 else None,
     }
 
 
@@ -985,8 +993,19 @@ def _resolve_file_source(
     """
     from pathlib import Path
 
-    raw = row["source_url"] or ""
+    from empirica.core.source_view import _local_path
+
+    # The stored path as given, a file:// URL parsed, and the canonical path source-add recorded (pass-2 audit: a source
+    # added from a subfolder 404'd here while source-show found it through canonical_path).
+    raw = _local_path(row["source_url"] or "")
     root = Path(project_path).resolve()
+    canonical = _local_path(row.get("canonical_path") or "")
+    if (
+        canonical
+        and canonical != raw
+        and not any(((root / pre / raw) if pre else (root / raw)).is_file() for pre in _SOURCE_PATH_PREFIXES if raw)
+    ):
+        raw = canonical
     resolved: Path | None = None
     candidates: list[Path] = []
     for prefix in _SOURCE_PATH_PREFIXES:

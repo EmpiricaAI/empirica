@@ -90,7 +90,7 @@ def _post_bytes(url: str, bearer: str, body: bytes, headers: dict, timeout: floa
 LINK_WARNING = "The link opens without a sign-in: anyone you forward it to can see the item until it expires."
 
 
-def _local_body(item: dict) -> tuple[bytes, str, str] | None:
+def _local_body(item: dict) -> tuple[bytes, str, str] | str | None:
     """(bytes, MIME type, title) of a local item for an upload: a source's file, else its text (an artifact, or a
     source without a file here: its title, description and address)."""
     import mimetypes
@@ -104,6 +104,8 @@ def _local_body(item: dict) -> tuple[bytes, str, str] | None:
         db.close()
     if not view:
         return None
+    if view.get("missing") in ("deleted", "outside_practice"):
+        return view["missing"]  # its file is not here: never a stub, the caller refuses with the reason (pass-2 audit)
     title = str(view.get("title") or item["id"])[:200]
     path = view.get("path")
     if path:
@@ -124,6 +126,11 @@ def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
     body = _local_body(item)
     if body is None:
         return done({"ok": False, "error": "not_loaded"}, "❌ the item could not be read")
+    if isinstance(body, str):
+        from empirica.core.source_view import _MISSING_TEXT
+
+        hint = _MISSING_TEXT.get(body, body)
+        return done({"ok": False, "error": body, "hint": hint}, f"❌ {hint}")
     data, mime, title = body
     headers = {"Content-Type": mime, "X-Show-Title": quote(title, safe=""), "X-Show-Local-Id": item["id"]}
     if getattr(args, "practice", None):

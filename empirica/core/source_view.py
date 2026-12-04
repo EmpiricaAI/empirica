@@ -38,8 +38,34 @@ def _row(conn, sql: str, args: tuple) -> dict | None:
     return dict(zip(names, r)) if r else None
 
 
+def _local_path(raw: str) -> str:
+    """A stored path or file:// URL as a plain path (pass-2 audit: file:// was never parsed by any local reader)."""
+    from urllib.parse import unquote, urlparse
+
+    if raw.lower().startswith("file://"):
+        return unquote(urlparse(raw).path)
+    return raw
+
+
+def _missing_reason(root: Path, raw: str) -> str:
+    """Why a stored path is not shown: no_path, outside_practice (a real file outside the practice root, never read), or
+    deleted (no such file where the practice keeps sources)."""
+    raw = _local_path(raw or "")
+    if not raw:
+        return "no_path"
+    try:
+        target = Path(raw).resolve() if Path(raw).is_absolute() else (root / raw).resolve()
+        target.relative_to(root)
+    except ValueError:
+        return "outside_practice"
+    except (OSError, RuntimeError):
+        return "deleted"
+    return "deleted"
+
+
 def _inside(root: Path, raw: str) -> Path | None:
     """The first existing file for ``raw`` under the practice root's usual source folders; None if none, or if it escapes."""
+    raw = _local_path(raw or "")
     if not raw:
         return None
     for prefix in _PATH_PREFIXES:
@@ -88,6 +114,8 @@ def _load_source(conn, source_id: str, root: Path) -> dict | None:
         view["path"] = str(path)
         if display in ("text", "markdown"):
             view["text"] = _read_text(path)
+    else:
+        view["missing"] = _missing_reason(root, url or row.get("canonical_path") or "")
     return view
 
 
@@ -140,6 +168,12 @@ def load(conn, item: dict, project_root: str) -> dict | None:
 
 
 _EMBED_MAX = 8 * 1024 * 1024
+#: Said when a source's file is not shown, by reason (pass-2 audit: one message covered three different cases).
+_MISSING_TEXT = {
+    "deleted": "The file is deleted (not found where it was recorded); re-point it with source-update.",
+    "outside_practice": "The file is outside practice; it is not read from here. Open it directly.",
+    "no_path": "This source records no path or address (no path).",
+}
 
 
 def _embed(path: str) -> str:
@@ -195,7 +229,7 @@ def render_html(view: dict) -> str:
     elif uri:
         body = f'<p><a href="{esc(uri)}">{esc(path or "")}</a></p>'
     else:
-        body = "<p>No content stored on this machine for this item.</p>"
+        body = f"<p>{esc(_MISSING_TEXT.get(view.get('missing') or '', 'No content stored on this machine for this item.'))}</p>"
     desc = f"<p>{esc(view['description'])}</p>" if view.get("description") else ""
     if view.get("cites"):
         items = "".join(f"<li>{esc(c['title'])} <code>{esc(c['id'][:8])}</code></li>" for c in view["cites"])
@@ -233,6 +267,8 @@ def render_terminal(view: dict) -> str:
         parts.append(view["text"])
     elif view.get("path"):
         parts.append(f"file: {view['path']}")
+    if view.get("missing"):
+        parts.append(_MISSING_TEXT.get(view["missing"], view["missing"]))
     for cited in view.get("cites") or []:
         parts.append(f"cites: {cited['title']} ({cited['id'][:8]}; open it with source-show {cited['id'][:8]})")
     return _plain("\n".join(parts))
