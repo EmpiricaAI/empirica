@@ -568,3 +568,127 @@ def test_a_shared_source_without_its_body_on_cortex_gets_it_before_the_link(
     order.extend(("show", p["ref"]) for _u, p in sent)
     assert code == 0 and order[-1] == ("show", CUUID)
     assert [o for o in order if o[0] == "push"] == [("push", CUUID)] * pushes
+
+
+# --- two panes by type (David 2026-12-04): text-like to the shell pane of this window (glow/bat), web-renderable to the
+# --- artifacts tab's term-browser -------------------------------------------------------------------------------------
+
+
+def _fake_tmux(sent, web=True, shell=True):
+    def fake(*argv):
+        if argv[:2] == ("list-panes", "-t"):
+            return "%1 claude\n" + ("%2 bash\n" if shell else "%3 vim\n")
+        if argv[:2] == ("list-panes", "-a") and "pane_title" in argv[-1]:
+            return "%9 term-browser artifacts\n%8 term-browser browser\n" if web else "%8 term-browser browser\n"
+        if argv[:2] == ("list-panes", "-a"):
+            return ""
+        if argv[0] == "send-keys":
+            sent.append(argv)
+            return ""
+        return ""
+
+    return fake
+
+
+def test_markdown_goes_to_the_shell_pane_of_this_window_with_glow(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "notes.md", 10)
+    sent = []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux(sent))
+    monkeypatch.setattr(ss, "_have", lambda command: True)
+    code = ss.handle_source_show_command(_args(sid, to="pane"))
+    out = json.loads(capsys.readouterr().out)
+    typed = " ".join(a[-1] for a in sent if "-l" in a)
+    assert code == 0 and out["pane"] == "%2" and out["via"] == "glow"
+    assert typed.startswith("glow -p ") and str(tmp_path / "notes.md") in typed
+
+
+def test_code_goes_to_the_shell_pane_with_bat(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "tool.py", 10, sid="5c000000-0000-4000-8000-0000000000f2")
+    sent = []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux(sent))
+    monkeypatch.setattr(ss, "_have", lambda command: True)
+    ss.handle_source_show_command(_args(sid, to="pane"))
+    out = json.loads(capsys.readouterr().out)
+    assert out["via"] == "bat" and any(a[-1].startswith("bat ") for a in sent if "-l" in a)
+
+
+def test_an_image_goes_to_the_cockpit_artifacts_pane(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "pic.png", 10, sid="5c000000-0000-4000-8000-0000000000f3")
+    handed, opened = [], []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux([]))
+    monkeypatch.setattr(ss, "_cockpit_show", lambda page: handed.append(page) or True)
+    monkeypatch.setattr(ss, "_term_browser_open", lambda uri: opened.append(uri) or True)
+    code = ss.handle_source_show_command(_args(sid, to="pane"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["pane"] == "%9" and out["via"] == "cockpit-show" and not opened
+    assert str(handed[0]).endswith(".html")
+
+
+def test_without_the_cockpit_the_artifacts_browser_is_navigated(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "pic.png", 10, sid="5c000000-0000-4000-8000-0000000000f4")
+    opened = []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux([]))
+    monkeypatch.setattr(ss, "_cockpit_show", lambda page: False)
+    monkeypatch.setattr(ss, "_term_browser_open", lambda uri: opened.append(uri) or True)
+    ss.handle_source_show_command(_args(sid, to="pane"))
+    out = json.loads(capsys.readouterr().out)
+    assert out["via"] == "term-browser" and opened[0].startswith("file://")
+
+
+def test_cockpit_show_counts_only_a_copy_that_landed(monkeypatch, tmp_path):
+    import subprocess
+
+    exe = tmp_path / "cockpit-show"
+    exe.write_text("")
+    monkeypatch.setattr("shutil.which", lambda name: str(exe))
+    landed = tmp_path / "copy.html"
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "skipped (not an .html file): x\n", "")
+    )
+    assert ss._cockpit_show(tmp_path / "p.html") is False
+    landed.write_text("x")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, f"{landed}\n", ""))
+    assert ss._cockpit_show(tmp_path / "p.html") is True
+
+
+def test_a_busy_shell_pane_is_not_typed_into(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "notes.md", 10)
+    sent = []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux(sent, web=False, shell=False))
+    code = ss.handle_source_show_command(_args(sid, to="pane"))
+    out = json.loads(capsys.readouterr().out)
+    assert not sent and code == 1 and out["error"] == "no_pane"
+
+
+def test_the_previous_viewer_is_closed_before_the_next_item(db, monkeypatch, capsys, tmp_path):
+    sid = _file_source(db, tmp_path, "notes.md", 10)
+    sent = []
+    base = _fake_tmux(sent)
+
+    def fake(*argv):
+        if argv[:2] == ("list-panes", "-t"):
+            return "%1 claude\n%2 glow\n"
+        if argv[0] == "display-message":
+            return "glow\n"
+        return base(*argv)
+
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", fake)
+    monkeypatch.setattr(ss, "_have", lambda command: True)
+    monkeypatch.setattr(ss.time, "sleep", lambda s: None)
+    ss.handle_source_show_command(_args(sid, to="pane"))
+    capsys.readouterr()
+    assert sent[0] == ("send-keys", "-t", "%2", "q") and sent[1][-1].startswith("glow -p ")

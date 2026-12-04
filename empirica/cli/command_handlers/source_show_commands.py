@@ -599,7 +599,143 @@ def _to_browser(item: dict, done) -> int:
     return done(payload, f"🌐 {item['kind']} {item['id'][:8]}: {note}")
 
 
+#: Shown in the artifacts tab's term-browser (David 2026-12-04): what a browser renders.
+_WEB_CLASSES = frozenset({"image", "pdf", "url", "audio", "video"})
+#: Shown in the shell pane of this window with glow or bat: markdown, code, tables, plain text.
+_TEXT_CLASSES = frozenset({"text", "markdown"})
+TERM_BROWSER_SESSION = "artifacts"
+#: The viewers a show starts in the shell pane: one still open is closed (q) before the next item, never another program.
+_OUR_VIEWERS = frozenset({"glow", "bat", "less"})
+
+
+def _have(command: str) -> bool:
+    import shutil
+
+    return shutil.which(command) is not None
+
+
+def shell_pane() -> str | None:
+    """A pane of the current tmux window, other than this one, sitting at a shell prompt: the cockpit core tab's docs
+    pane (David 2026-12-04: 'the pane that has no claude sessions running in it in this tmux window'). A pane running a
+    program (claude, vim, a pager) is never typed into."""
+    import os
+
+    me = os.environ.get("TMUX_PANE")
+    if not me:
+        return None
+    out = _tmux("list-panes", "-t", me, "-F", "#{pane_id} #{pane_current_command}")
+    for line in (out or "").splitlines():
+        parts = line.split(" ", 1)
+        if len(parts) == 2 and parts[0] != me and parts[1].strip() in (_SHELLS - {"tmux"}) | _OUR_VIEWERS:
+            return parts[0]
+    return None
+
+
+def web_pane() -> str | None:
+    """The artifacts tab's term-browser pane (titled 'artifacts'), if one runs."""
+    out = _tmux("list-panes", "-a", "-F", "#{pane_id} #{pane_current_command} #{pane_title}")
+    for line in (out or "").splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[1] == "term-browser" and parts[2].strip() == TERM_BROWSER_SESSION:
+            return parts[0]
+    return None
+
+
+def _cockpit_show(page: Path) -> bool:
+    """Hand a page to the cockpit's artifacts pane: cockpit-show copies it into the folder artifact-view serves, and the
+    pane shows the newest within a second over 127.0.0.1. False when the cockpit is not installed or the copy failed."""
+    import shutil
+    import subprocess
+
+    exe = shutil.which("cockpit-show") or str(Path.home() / ".empirica" / "cockpit" / "bin" / "cockpit-show")
+    if not Path(exe).is_file():
+        return False
+    try:
+        r = subprocess.run([exe, str(page)], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # It exits 0 even when it skips a file ("skipped (...)"); a copy is the path it prints, and that path exists.
+    landed = (r.stdout or "").strip().splitlines()[-1:] or [""]
+    return r.returncode == 0 and Path(landed[0]).is_file()
+
+
+def _term_browser_open(uri: str) -> bool:
+    """Navigate the running term-browser session to ``uri``; True when it took it."""
+    import subprocess
+
+    try:
+        r = subprocess.run(
+            ["term-browser", "open", "--session", TERM_BROWSER_SESSION, uri], capture_output=True, text=True, timeout=15
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0
+
+
+def _typed_pane(item: dict) -> tuple[str | None, dict | None]:
+    """(pane, view) for this item's type: the term-browser pane for what a browser renders, the shell pane for text;
+    (None, view) when the pane its type needs does not run."""
+    from empirica.core import source_view
+
+    db = _open_db()
+    try:
+        view = source_view.load(db.conn, item, _root_of(db))
+    finally:
+        db.close()
+    display = (view or {}).get("display")
+    if display in _WEB_CLASSES:
+        return web_pane(), view
+    if display in _TEXT_CLASSES:
+        return shell_pane(), view
+    return None, view
+
+
+def _show_in_typed_pane(item: dict) -> dict | None:
+    """Show the item in the pane its type belongs in; None when that pane does not run or did not take it."""
+    import shlex
+
+    from empirica.core import source_view
+
+    pane, view = _typed_pane(item)
+    if not (pane and view):
+        return None
+    display = view.get("display")
+    if display in _WEB_CLASSES:
+        # The cockpit's own drop folder first: navigating the pane's browser away from artifact-view strands it there.
+        page = _browser_dir() / f"{item['id']}.html"
+        _private_write(page, source_view.render_html(view))
+        if _cockpit_show(page):
+            return {"ok": True, "to": "pane", "pane": pane, "via": "cockpit-show", "page": str(page)}
+        uri = view["url"] if display == "url" and view.get("url") else page.as_uri()
+        return (
+            {"ok": True, "to": "pane", "pane": pane, "via": "term-browser", "opened": uri}
+            if _term_browser_open(uri)
+            else None
+        )
+    path = view.get("path")
+    if not path:  # an artifact, or a source with no file here: its text, in a folder glow and bat can read
+        text_file = _browser_dir() / f"{item['id']}.md"
+        _private_write(text_file, source_view.render_terminal(view))
+        path = str(text_file)
+    if display == "markdown" and _have("glow"):
+        via, command = "glow", f"glow -p {shlex.quote(path)}"
+    elif _have("bat"):
+        via, command = "bat", f"bat --paging=always {shlex.quote(path)}"
+    else:
+        via, command = "less", f"less -R {shlex.quote(path)}"
+    running = (_tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") or "").strip()
+    if running in _OUR_VIEWERS:
+        _tmux("send-keys", "-t", pane, "q")  # the previous item's viewer: back to the prompt first
+        time.sleep(0.3)
+    _tmux("send-keys", "-t", pane, "-l", command)
+    _tmux("send-keys", "-t", pane, "Enter")
+    return {"ok": True, "to": "pane", "pane": pane, "via": via, "path": path}
+
+
 def _to_pane(args, item: dict, done) -> int:
+    shown = _show_in_typed_pane(item)
+    if shown:
+        return done(shown, f"🖥  {item['kind']} {item['id'][:8]} shown in pane {shown['pane']} ({shown['via']})")
     pane = find_pane()
     if pane is None:
         if not getattr(args, "create_pane", False):
@@ -740,7 +876,7 @@ def handle_source_show_command(args) -> int:
     if to == "auto":
         cortex_url, bearer = _cortex(args)
         to = choose_target(
-            pane=find_pane() is not None,
+            pane=find_pane() is not None or _typed_pane(item)[0] is not None,
             at_machine=at_machine(),
             cortex=bool(cortex_url and bearer),
             local=item["visibility"] == "local",
