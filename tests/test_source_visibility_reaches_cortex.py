@@ -94,3 +94,36 @@ def test_postflight_source_nodes_carry_cortex_uuid_url_and_visibility():
         "cortex_uuid": "c-1",
     }
     assert "source_url" not in by["s2"] and "cortex_uuid" not in by["s2"]  # a local path never leaves the machine
+
+
+# --- identity for every file source, however it was added (task b0accb96) ------------------------------------------
+
+
+def test_an_inline_cite_of_a_local_file_records_its_identity(tmp_path):
+    from empirica.data.session_database import SessionDatabase
+
+    f = tmp_path / "notes.md"
+    f.write_text("# Notes\n")
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        sid = db.breadcrumbs.create_source(project_id="p", session_id=None, title="Notes", url=f.as_uri())
+        row = db.conn.execute(
+            "SELECT content_hash, size_bytes, mime_type FROM epistemic_sources WHERE id = ?", (sid,)
+        ).fetchone()
+    finally:
+        db.close()
+    assert str(row[0]).startswith("sha256:") and row[1] == 8 and row[2] == "text/markdown"
+
+
+def test_a_log_artifacts_source_node_keeps_its_address(tmp_path):
+    from empirica.cli.command_handlers.graph_commands import _create_node
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        node = {"ref": "s", "type": "source", "data": {"title": "Spec", "url": "https://x.example/spec"}}
+        sid = _create_node(db, node, {"session_id": None, "project_id": "p"})
+        row = db.conn.execute("SELECT title, source_url FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
+    finally:
+        db.close()
+    assert tuple(row) == ("Spec", "https://x.example/spec")

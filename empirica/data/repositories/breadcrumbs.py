@@ -315,9 +315,35 @@ class BreadcrumbRepository(BaseRepository):
                 normalize_visibility(visibility),
             ),
         )
+        self._stamp_identity(source_id, url)
         self.commit()
         logger.info(f"📎 Source created (inline cite): {title[:50]}")
         return source_id
+
+    def _stamp_identity(self, source_id: str, url: str | None) -> None:
+        """Content identity (hash, size, path, type) for a source whose address is a local file, as source-add computes
+        for --path: without it the source could not be matched, pushed or deduplicated on Cortex (pass-1 audit)."""
+        if not url or str(url).startswith(("http://", "https://")):
+            return
+        try:
+            from empirica.cli.command_handlers.artifact_log_commands import _compute_content_identity
+            from empirica.core.source_view import _local_path
+
+            identity = _compute_content_identity(_local_path(str(url)))
+            if identity.get("content_hash"):
+                self._execute(
+                    "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, canonical_path = ?, mime_type = ? "
+                    "WHERE id = ?",
+                    (
+                        identity["content_hash"],
+                        identity["size_bytes"],
+                        identity["canonical_path"],
+                        identity["mime_type"],
+                        source_id,
+                    ),
+                )
+        except Exception as e:  # identity is additive: the citation stands without it, and the log says so
+            logger.warning(f"source {source_id[:8]}: content identity not recorded ({type(e).__name__}: {e})")
 
     def _attach_to_goal(self, artifact_id: str, goal_id: str | None) -> None:
         """Materialize the structural `attached_to` edge (artifact → its goal) in

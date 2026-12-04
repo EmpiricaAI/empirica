@@ -2780,7 +2780,12 @@ def handle_source_add_command(args):
         }
         resolved_entity_type = entity_type or "project"
         resolved_entity_id = entity_id or (project_id if resolved_entity_type == "project" else None)
-        identity = _compute_content_identity(doc_path)
+        local_url = source_url if source_url and not source_url.startswith(("http://", "https://")) else None
+        if local_url:
+            from empirica.core.source_view import _local_path
+
+            local_url = _local_path(local_url)
+        identity = _compute_content_identity(doc_path or local_url)  # a --url naming a local file is a file source too
 
         db.conn.execute(
             """

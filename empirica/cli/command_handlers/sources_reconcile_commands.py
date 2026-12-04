@@ -174,6 +174,7 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
             "project_id",
             "source_url",
             "description",
+            "source_metadata",
         )
         # Practice-scoped candidate read (same class as 75f0663c5). A practice's
         # project_id drifts, so `WHERE project_id = ?` made a bare run report
@@ -196,9 +197,10 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
             "AND visibility IN ('shared', 'public') AND cortex_uuid IS NULL",
             params,
         ).fetchall()
+        rows = [dict(raw) if hasattr(raw, "keys") else dict(zip(cols, raw, strict=False)) for raw in rows]
+        _backfill_identity(db, rows)  # identity first, so register sends the hash Cortex matches on (pass-1 audit)
         registered, failed, rehomed = 0, [], []
-        for raw in rows:
-            r = dict(raw) if hasattr(raw, "keys") else dict(zip(cols, raw, strict=False))
+        for r in rows:
             identity = {k: r.get(k) for k in ("content_hash", "size_bytes", "canonical_path", "mime_type")}
             web = r.get("source_url") if str(r.get("source_url") or "").startswith(("http://", "https://")) else None
             res = _register_source_in_cortex(

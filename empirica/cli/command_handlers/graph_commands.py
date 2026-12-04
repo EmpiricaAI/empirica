@@ -582,10 +582,14 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 epistemic_source=epistemic_source,
             )
         elif ntype == "source":
-            return db.add_reference_doc(
+            # Through the same creation as --cite (pass-1 audit): the node's address is kept and a local file gets its
+            # content identity. add_reference_doc stored the TITLE as the path and dropped any url.
+            return db.breadcrumbs.create_source(
                 project_id=project_id,
-                doc_path=data.get("title", ""),
-                doc_type=data.get("source_type"),
+                session_id=None,
+                title=data.get("title", ""),
+                url=data.get("source_url") or data.get("url") or data.get("path"),
+                source_type=data.get("source_type") or "pointer",
                 description=data.get("description"),
                 visibility=visibility,
             )
