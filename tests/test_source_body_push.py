@@ -7,6 +7,7 @@ readable local content + cortex configured. Best-effort, never raises.
 
 from __future__ import annotations
 
+import sqlite3
 from unittest.mock import patch
 
 import empirica.cli.command_handlers.sources_reconcile_commands as rc
@@ -123,3 +124,52 @@ def test_the_upload_timeout_grows_with_the_body():
     """Sweep 3: urlopen's timeout bounds the whole send; 30 s made a 50 MB body need ~14 Mbit/s of upload."""
     assert rc._upload_timeout(1024) == 30.0
     assert rc._upload_timeout(50 * 1024 * 1024) >= 50 * 1024 * 1024 / (256 * 1024)
+
+
+# --- registered shared sources get their bodies (audit 2026-12-04, goal 4e1595b2) -----------------------------------------
+
+
+def _store_with_registered(tmp_path):
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER, size_bytes INTEGER, "
+        "canonical_path TEXT, mime_type TEXT, source_type TEXT, source_url TEXT)"
+    )
+    for sid, vis, cu in (
+        ("held", "shared", "held"),
+        ("missing", "shared", "missing"),
+        ("loc", "local", None),
+        ("unreg", "shared", None),
+    ):
+        f = tmp_path / f"{sid}.md"
+        f.write_text(sid)
+        conn.execute(
+            "INSERT INTO epistemic_sources VALUES (?, ?, ?, 0, 4, ?, 'text/markdown', 'document', NULL)",
+            (sid, cu, vis, str(f)),
+        )
+    return conn
+
+
+def test_registered_shared_sources_without_a_body_on_cortex_are_pushed(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    pushed = []
+    with patch.object(
+        rc,
+        "_push_source_body_to_cortex",
+        side_effect=lambda u, k, cu, content, mime: pushed.append(cu) or {"pushed": True},
+    ):
+        out = rc._push_registered_bodies(conn, "http://c", "k", already=set(), held={"held"})
+    assert pushed == ["missing"] and len(out) == 1  # held skipped; local and unregistered never pushed
+
+
+def test_without_the_catalogue_every_registered_shared_body_is_pushed(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    pushed = []
+    with patch.object(
+        rc,
+        "_push_source_body_to_cortex",
+        side_effect=lambda u, k, cu, content, mime: pushed.append(cu) or {"pushed": True},
+    ):
+        rc._push_registered_bodies(conn, "http://c", "k", already=set(), held=None)
+    assert sorted(pushed) == ["held", "missing"]  # cortex dedupes by body hash

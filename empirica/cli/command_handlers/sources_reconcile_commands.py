@@ -331,6 +331,11 @@ def handle_sources_reconcile_command(args) -> int:
                     )
                     if pushed is not None:
                         bodies_pushed.append(pushed)
+        if apply and push_bodies and cortex_url and api_key:
+            already = {b.get("cortex_uuid") for b in bodies_pushed}
+            bodies_pushed.extend(
+                _push_registered_bodies(db.conn, cortex_url, api_key, already, _catalogue_held(cortex_url, api_key))
+            )
 
         payload = {
             "ok": True,
@@ -387,6 +392,54 @@ def _count_local_sources(db, project_id: str, practice_scope: bool = True) -> in
         [] if practice_scope else [project_id],
     ).fetchone()
     return int(row[0] or 0)
+
+
+def _catalogue_held(cortex_url, api_key) -> set[str] | None:
+    """Source ids whose body Cortex already holds, from this practice's catalogue; None when it cannot be read (then every
+    registered body is pushed, which Cortex deduplicates by body hash)."""
+    try:
+        from pathlib import Path as _P
+
+        from empirica.core.loop_scheduler.practitioner_heartbeat import resolve_canonical_ai_id
+        from empirica.utils.yaml_cache import _practice_root, load_yaml_cached
+
+        root = _practice_root(_P.cwd())
+        basename = (load_yaml_cached(root / ".empirica" / "project.yaml") or {}).get("ai_id") if root else None
+        canonical = resolve_canonical_ai_id(basename or (root.name if root else None))
+        if not canonical:
+            return None
+        req = urllib.request.Request(
+            f"{cortex_url.rstrip('/')}/v1/practices/{canonical}/sources?limit=500",
+            headers={"Authorization": f"Bearer {api_key}"},
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8") or "[]")
+        rows = data.get("sources", data) if isinstance(data, dict) else data
+        return {r.get("source_id") or r.get("id") for r in rows if r.get("body_hash") or r.get("retained_at")}
+    except Exception:
+        return None
+
+
+def _push_registered_bodies(db_conn, cortex_url, api_key, already: set, held: set[str] | None) -> list[dict]:
+    """Push the body of every registered, shared, live source Cortex does not hold yet (audit 2026-12-04: --push-bodies
+    reached only id-mismatch pairs, never the rows source-add registered, so no shared file ever reached Cortex). A
+    source Cortex asked for (body_wanted_at) is among those it does not hold."""
+    rows = db_conn.execute(
+        "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url FROM epistemic_sources "
+        "WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public') AND COALESCE(archived, 0) = 0"
+    ).fetchall()
+    out: list[dict] = []
+    for raw in rows:
+        row = dict(raw) if hasattr(raw, "keys") else dict(zip(
+            ("id", "cortex_uuid", "size_bytes", "canonical_path", "mime_type", "source_type", "source_url"), raw
+        ))  # fmt: skip
+        cu = row["cortex_uuid"]
+        if cu in already or (held is not None and cu in held):
+            continue
+        pushed = _maybe_push_small_body(cortex_url, api_key, cu, row)
+        if pushed is not None:
+            out.append(pushed)
+    return out
 
 
 def _load_local_sources(db, project_id: str, practice_scope: bool = True) -> list[dict]:
