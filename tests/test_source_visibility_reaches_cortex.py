@@ -66,3 +66,31 @@ def test_the_stamped_cortex_uuid_is_the_one_cortex_answered(result, expected):
     from empirica.cli.command_handlers.artifact_log_commands import _registered_uuid
 
     assert _registered_uuid(result, "mine") == expected
+
+
+# --- POSTFLIGHT source nodes carry the catalogue id and address (task 5488360d) ------------------------------------
+
+
+def test_postflight_source_nodes_carry_cortex_uuid_url_and_visibility():
+    from empirica.cli.command_handlers._workflow_postflight import _cortex_graph_source_nodes
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, title TEXT, source_type TEXT, description TEXT, source_url TEXT, "
+        "visibility TEXT, cortex_uuid TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('s1', 'Doc', 'document', NULL, 'https://x.example/a', 'shared', 'c-1')"
+    )
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s2', 'Notes', 'document', NULL, 'docs/n.md', 'shared', NULL)")
+    nodes = _cortex_graph_source_nodes(__import__("types").SimpleNamespace(conn=conn), ["s1", "s2"], set())
+    by = {n["ref"]: n["data"] for n in nodes}
+    assert by["s1"] == {
+        "title": "Doc",
+        "source_type": "document",
+        "source_url": "https://x.example/a",
+        "visibility": "shared",
+        "cortex_uuid": "c-1",
+    }
+    assert "source_url" not in by["s2"] and "cortex_uuid" not in by["s2"]  # a local path never leaves the machine

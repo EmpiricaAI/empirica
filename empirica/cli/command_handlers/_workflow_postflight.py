@@ -1826,18 +1826,26 @@ def _cortex_graph_source_nodes(sdb, targets, seen_ids):
         _sph = ",".join("?" * len(_unknown))
         _srows = sdb.conn.execute(
             # visibility='local' is no-egress, as for the artifacts above (0f68032f #8); NULL reads as local (1.17.12 sweep).
-            f"SELECT id, title, source_type, description FROM epistemic_sources WHERE id IN ({_sph}) "
-            "AND COALESCE(visibility, 'local') != 'local'",
+            f"SELECT * FROM epistemic_sources WHERE id IN ({_sph}) AND COALESCE(visibility, 'local') != 'local'",
             tuple(_unknown),
         ).fetchall()
         for _s in _srows:
             if _s["id"] in seen_ids:
                 continue
+            _s = dict(_s)
             _sd = {"title": _s["title"]}
-            if _s["source_type"]:
+            if _s.get("source_type"):
                 _sd["source_type"] = _s["source_type"]
-            if _s["description"]:
+            if _s.get("description"):
                 _sd["description"] = _s["description"]
+            # Cortex names a source node by its address or title; without these a registered source got a second
+            # catalogue row per transaction (pass-1 audit). A web address only: a local path never leaves the machine.
+            if str(_s.get("source_url") or "").startswith(("http://", "https://")):
+                _sd["source_url"] = _s["source_url"]
+            if _s.get("visibility"):
+                _sd["visibility"] = _s["visibility"]
+            if _s.get("cortex_uuid"):
+                _sd["cortex_uuid"] = _s["cortex_uuid"]
             nodes.append({"ref": _s["id"], "type": "source", "data": _sd})
             seen_ids.add(_s["id"])
     except Exception:
