@@ -172,6 +172,8 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
             "canonical_path",
             "mime_type",
             "project_id",
+            "source_url",
+            "description",
         )
         # Practice-scoped candidate read (same class as 75f0663c5). A practice's
         # project_id drifts, so `WHERE project_id = ?` made a bare run report
@@ -198,9 +200,11 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
         for raw in rows:
             r = dict(raw) if hasattr(raw, "keys") else dict(zip(cols, raw, strict=False))
             identity = {k: r.get(k) for k in ("content_hash", "size_bytes", "canonical_path", "mime_type")}
+            web = r.get("source_url") if str(r.get("source_url") or "").startswith(("http://", "https://")) else None
             res = _register_source_in_cortex(
-                cortex_url, api_key, r["id"], project_id, r["title"], r["source_type"], r["visibility"], identity
-            )
+                cortex_url, api_key, r["id"], project_id, r["title"], r["source_type"], r["visibility"], identity,
+                url=web, description=r.get("description"),
+            )  # fmt: skip
             if res.get("registered"):
                 # Registered under the ACTIVE project_id, not the row's stored one.
                 # Deliberate: cortex's catalogue is keyed per project, so registering

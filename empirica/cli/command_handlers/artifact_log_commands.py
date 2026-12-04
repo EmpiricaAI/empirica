@@ -2860,8 +2860,10 @@ def handle_source_add_command(args):
         # sources-map read (not stranded in local epistemic_sources). --media
         # already registers via the /body upsert, so skip it there.
         _register_shared_source_if_applicable(
-            args, source_id, project_id, title, source_type, visibility, identity, media_path
-        )
+            args, source_id, project_id, title, source_type, visibility, identity, media_path,
+            url=source_url if (source_url or "").startswith(("http://", "https://")) else None,
+            description=getattr(args, "description", None),
+        )  # fmt: skip
         # --media exists to upload the blob — if that fails, the command failed,
         # even though the local source row was created. Surface it loudly
         # (ok:false + non-zero exit) rather than a silent ok:true footnote.
@@ -3037,7 +3039,7 @@ def _upsert_media_to_cortex(
 
 
 def _register_shared_source_if_applicable(
-    args, source_id, project_id, title, source_type, visibility, identity, media_path
+    args, source_id, project_id, title, source_type, visibility, identity, media_path, url=None, description=None
 ):
     """Register a shared/public non-media source in cortex + stamp cortex_uuid.
 
@@ -3055,8 +3057,9 @@ def _register_shared_source_if_applicable(
         return None
     try:
         result = _register_source_in_cortex(
-            cortex_url, api_key, source_id, project_id, title, source_type, visibility, identity
-        )
+            cortex_url, api_key, source_id, project_id, title, source_type, visibility, identity,
+            url=url, description=description,
+        )  # fmt: skip
         if result.get("registered"):
             from empirica.data.session_database import SessionDatabase
 
@@ -3079,6 +3082,8 @@ def _register_source_in_cortex(
     visibility,
     identity,
     timeout: float = 30.0,
+    url: str | None = None,
+    description: str | None = None,
 ):
     """POST /v1/sources/register — mint a shared source in cortex's catalogue.
 
@@ -3101,6 +3106,12 @@ def _register_source_in_cortex(
         "source_type": source_type,
         "visibility": visibility,
     }
+    # The address and description (audit 2026-12-04): without them a URL source never opened on the phone and Cortex's
+    # same-address match never fired. Cortex ignores fields it does not read, so these are safe to send.
+    if url:
+        payload["url"] = url
+    if description:
+        payload["description"] = description
     for k, col in (
         ("content_hash", "content_hash"),
         ("size_bytes", "size_bytes"),
