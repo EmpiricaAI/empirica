@@ -425,6 +425,7 @@ compound — every "I'll just do it from memory" call is a calibration gap.
 {% if cortex %}| `/cortex-mailbox-poll` | A `<task-notification>` arrives carrying `proposal_event` — the receive-side reaction protocol (per `direction` × `status`) lives there |
 | `/cortex-mailbox-send` | You want to send to a peer AI — FYI, question, request work, OR ack a proposal a peer made of YOU (completion handshake). Covers the collab vs ECO-gated flavor split. |
 {% endif %}
+| `/source-show` | The person asks to see, open, send or share a source or artifact ("show me that doc", "send it to my phone", "share it with Bob", "open what that finding came from"): it maps their words to `empirica source-show` |
 | `/reporting-discipline` | **Before writing a reply that reports finished work, a correction, a release or a mesh outcome** — not after the user says it was too long. The drift is invisible from the inside: this practice held three memory entries on it and still had to be told. |
 | `/pre-publish` | About to push, tag or publish code others will run: the ordered gate sequence and the independent sweep. `/code-audit`, `/code-docs-align` for one dimension, or after a refactor that may have left drift |
 | `/forecast` | Deciding what to build next, planning a release, or grading earlier predictions: directions as graded predictions, questions only where evidence is thin |
