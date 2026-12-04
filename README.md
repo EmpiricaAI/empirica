@@ -294,7 +294,7 @@ Empirica doesn't replace or reinvent anything Claude Code already does. Claude C
 
 The result: Claude Code's native capabilities, enhanced with measurement, gating, and calibration feedback that compounds over time.
 
-**26 skills ship with the plugin.** They are *lazy*: a skill does nothing until it loads, so what matters is when each one fires. The eight a new reader meets first:
+**29 skills ship with the plugin.** They are *lazy*: a skill does nothing until it loads, so what matters is when each one fires. The eight a new reader meets first:
 
 | Skill | Fires when | What it gives you |
 |---|---|---|
@@ -307,7 +307,7 @@ The result: Claude Code's native capabilities, enhanced with measurement, gating
 | `/eat-the-broccoli` | Before a release, after a refactor, or when something smells off | A quality sweep plus a hunt for the defects that pass every test |
 | `/empirica-constitution` | You are unsure which skill fits | The index: routes a situation to the skill that covers it |
 
-The mesh skills (sending and receiving between practices) ship with the Cortex bundle. All 26, grouped by job: **[Skills reference](docs/reference/SKILLS.md)**
+The mesh skills (sending and receiving between practices) ship with the Cortex bundle. All 29, grouped by job: **[Skills reference](docs/reference/SKILLS.md)**
 
 ---
 
@@ -406,7 +406,7 @@ rather say so than let you find out mid-project.
 | **[Architecture](docs/architecture/)** | Technical reference for contributors |
 | **[Claude Code Setup](docs/human/developers/CLAUDE_CODE_SETUP.md)** | Install + system prompt + plugin wiring |
 | **[Changelog](CHANGELOG.md)** | Full release history — every version since 1.0 |
-| **[Upgrade to 1.14](docs/guides/UPGRADE_TO_1.14.md)** | Migration guide for the 1.13.x → 1.14 jump — one behaviour change that can refuse work, and it refuses in the safe direction. Older guides (1.9–1.13) live in [docs/guides/](docs/guides/) |
+| **[Upgrade to 1.14](docs/guides/UPGRADE_TO_1.14.md)** | Migration guide for the 1.13.x → 1.14 jump — one behaviour change that can refuse work, and it refuses in the safe direction. Older guides (1.10, 1.11, 1.13) live in [docs/guides/](docs/guides/) |
 
 ---
 

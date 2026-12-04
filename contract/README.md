@@ -1,8 +1,7 @@
 # contract/
 
 `routes.yaml` is the REST contract between empirica's client (core) and any server it talks to: hosted Cortex, and
-empirica-local once it exists. Phase 0 of `docs/specs/EMPIRICA_LOCAL_AND_CORTEX_SPEC.md`; plan in
-`docs/specs/EMPIRICA_LOCAL_PHASE0_PLAN.md`.
+empirica-local once it exists (phase 0 of the empirica-local design, kept out of the public repository).
 
 ## What it is
 

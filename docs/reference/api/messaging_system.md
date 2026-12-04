@@ -393,34 +393,8 @@ empirica message-send \
 
 ## Python API
 
-```python
-from empirica.core.messaging import MessageBus, Message
-
-bus = MessageBus(ai_id="claude-code")
-
-# Send message
-msg = Message(
-    to_ai_id="philipp-code",
-    subject="Investigation complete",
-    body="Found 5 security issues",
-    priority="high"
-)
-result = bus.send(msg)
-
-# Check inbox
-messages = bus.get_inbox(status="unread")
-
-# Read message
-message = bus.read(message_id="abc123...")
-
-# Reply
-bus.reply(
-    message_id="abc123...",
-    body="Acknowledged"
-)
-```
-
----
+There is no public Python API for messaging. Use the CLI verbs above; inside core, messages are stored by
+`GitMessageStore` (`empirica/core/canonical/empirica_git/message_store.py`).
 
 ## Message Expiry
 

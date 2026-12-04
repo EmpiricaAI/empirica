@@ -8,7 +8,7 @@ The dispatcher decides where the event goes based on user config
 about ntfy specifically — backends can be swapped without touching
 call sites.
 
-**Spec:** `../specs/PROPOSAL_NOTIFY_DISPATCHER.md`
+**Spec:** an internal design document, kept out of the public repository.
 **Cockpit integration:** the cockpit `summary.notify_dispatcher` block
 (in `empirica status --json`) and the TUI dispatch-status row both
 surface 5 most recent emits, backend status, and 24h fallback count.

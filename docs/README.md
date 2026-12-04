@@ -23,14 +23,12 @@ docs/
 ├── human/                    # For human readers
 │   ├── end-users/            # Installation, concepts, troubleshooting
 │   └── developers/           # Integration, AI self-management, API
-│       ├── skills/           # Skill pipeline documentation
-│       └── Security/         # Security patterns and privacy
+│       └── skills/           # Skill pipeline documentation
 │
 ├── architecture/             # For AI context loading
 │   ├── README.md             # Architecture index
 │   ├── STORAGE_*             # Four-layer storage system
 │   ├── SENTINEL_*            # Gate controller
-│   ├── CASCADE_*             # Workflow documentation
 │   └── NOETIC_PRAXIC_*       # Thinking phases
 │
 ├── reference/                # API and configuration reference

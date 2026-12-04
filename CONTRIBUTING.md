@@ -30,7 +30,6 @@ Some areas have dedicated maintainers and route via `.github/CODEOWNERS`:
 |---|---|---|
 | `packaging/chocolatey/` | `@kars85` | He owns the chocolatey.org listing for `empirica` — the push API key is his |
 | `*.ps1` (anywhere) | `@kars85` | Windows PowerShell scripts |
-| `docs/windows/` | `@kars85` | Windows-specific docs |
 
 Touching these paths in a PR auto-requests his review. For direct-to-develop commits in his areas (rare), tag `@kars85` on the commit.
 
@@ -47,7 +46,7 @@ Body explains WHY the change is needed and what it does at the
 right level of abstraction. Wrap at ~72 chars. Reference issues
 or prior commits where relevant.
 
-Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 Common prefixes: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`, `revert`. Scope optional but useful (`feat(sentinel):`, `fix(statusline):`, `chore(release):`).
@@ -117,7 +116,7 @@ python scripts/release.py --publish
 
 `--publish` is irreversible (PyPI doesn't allow re-uploading the same version). Always `--prepare` first and review.
 
-Full release docs: `docs/human/developers/RELEASE_PROCESS.md` (if it exists yet — otherwise the script's own docstrings).
+Full release docs: the docstrings in `scripts/release.py`.
 
 ---
 
