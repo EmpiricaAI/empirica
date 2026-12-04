@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex; and the rest of a source's life: cite, register, find, check, re-point, archive, sync."
-version: 1.4.0
+version: 1.5.0
 ---
 
 # Showing a source or artifact
@@ -36,7 +36,7 @@ question when several fit.
 | They say | Run |
 |---|---|
 | "show me", "open it" (no place named) | `--to auto` (the default) |
-| "here", "in the terminal", "in the pane", "next to this" | `--to pane` |
+| "here", "in the terminal", "in the pane", "next to this" | `--to pane`: markdown, code and tables open with glow or bat in this tmux window's shell pane; images, PDFs and links in the cockpit's artifacts tab |
 | "in my browser", "open it properly" | `--to browser` |
 | "send it to my phone", "I'm heading out", "for later" | `--to phone` |
 | "share it with Bob", "send this to the client's team" | `--share-with <org.tenant.practice>` |
@@ -46,8 +46,9 @@ pane runs, and the phone when they are away. The JSON says where it went (`to`);
 
 ## When it does not go through
 
-- **`no_pane`**: no artifacts pane runs. **Ask** before opening one, because it changes their tmux layout. On yes, rerun
-  with `--create-pane`; otherwise offer `--to browser`.
+- **`no_pane`**: neither pane its type needs runs (a free shell pane in this window for text, the artifacts tab for
+  what a browser renders), and no viewer pane either. **Ask** before opening one, because it changes their tmux layout.
+  On yes, rerun with `--create-pane`; otherwise offer `--to browser` (the page opens from `~/Downloads/empirica-show`).
 - **A local item to the phone**: before sending, tell them it leaves the machine for them alone, as a copy Cortex
   deletes after 24 hours (the item stays local, and out of Cortex's catalogue). `--to pane` and `--to browser` never
   leave the machine. After it is sent, offer to share it with their organisation (the answer carries `suggest_share`);
