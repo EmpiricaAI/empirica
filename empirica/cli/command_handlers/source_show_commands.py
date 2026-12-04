@@ -494,6 +494,35 @@ def _root_of(db) -> str:
     return str(root_of(Path.cwd()) or Path.cwd())
 
 
+def _ensure_body_on_cortex(item: dict, cortex_url: str, bearer: str) -> dict | None:
+    """Before a shared source's link goes out, push its file when Cortex lists the source without it (pass-1 audit: the
+    page showed only the description). Cortex's show answer carries no body flag and publishes before it returns, so
+    the check comes first: the practice catalogue's held bodies; unreadable, the push goes ahead (Cortex deduplicates
+    by hash). Best-effort: a failed push still sends the link."""
+    from empirica.cli.command_handlers import sources_reconcile_commands as rc
+
+    if item["kind"] != "source":
+        return None
+    db = _open_db()
+    try:
+        cur = db.conn.execute(
+            "SELECT cortex_uuid, size_bytes, canonical_path, mime_type, source_type FROM epistemic_sources WHERE id = ?",
+            (item["id"],),
+        )
+        row = cur.fetchone()
+        names = [d[0] for d in cur.description]
+    finally:
+        db.close()
+    data = dict(zip(names, row, strict=False)) if row else {}
+    cuuid = data.get("cortex_uuid")
+    if not (cuuid and data.get("canonical_path") and data.get("size_bytes") is not None):
+        return None
+    held = rc._catalogue_held(cortex_url, bearer)
+    if held is not None and cuuid in held:
+        return None
+    return rc._maybe_push_small_body(cortex_url, bearer, cuuid, data)
+
+
 def _to_phone(args, item: dict, done, share_with: str | None = None) -> int:
     cortex_url, bearer = _cortex(args)
     if not (cortex_url and bearer):
@@ -510,6 +539,7 @@ def _to_phone(args, item: dict, done, share_with: str | None = None) -> int:
             )
             return done({"ok": False, "error": "local", "hint": hint}, f"❌ {hint}")
         return _upload_local(args, item, cortex_url, bearer, done)
+    _ensure_body_on_cortex(item, cortex_url, bearer)
     payload: dict[str, Any] = {"kind": item["kind"], "ref": item["ref"]}
     if share_with:
         payload["to"] = share_with  # cortex 82d8c9b2: the seat's owner gets the one-item link, resting on your access

@@ -543,3 +543,28 @@ def test_a_non_ascii_title_is_percent_encoded_for_cortex():
     from empirica.cli.command_handlers import artifact_log_commands as alc
 
     assert alc._title_header("Über café") == "%C3%9Cber%20caf%C3%A9"
+
+
+# --- a shared source Cortex lists without its file gets the file first (task 8f749f67) -----------------------------
+
+
+@pytest.mark.parametrize("held, pushes", [(set(), 1), ({CUUID}, 0), (None, 1)])
+def test_a_shared_source_without_its_body_on_cortex_gets_it_before_the_link(
+    db, monkeypatch, capsys, tmp_path, held, pushes
+):
+    from empirica.cli.command_handlers import sources_reconcile_commands as rc
+
+    (tmp_path / "doc.md").write_text("# Doc\n")
+    db.conn.execute(
+        "UPDATE epistemic_sources SET canonical_path = ?, size_bytes = 6, mime_type = 'text/markdown' WHERE id = ?",
+        (str(tmp_path / "doc.md"), SRC),
+    )
+    order = []
+    monkeypatch.setattr(rc, "_catalogue_held", lambda url, key: held)
+    monkeypatch.setattr(
+        rc, "_maybe_push_small_body", lambda url, key, cuuid, row: order.append(("push", cuuid)) or {"pushed": True}
+    )
+    code, _out, sent = _run(db, SRC, monkeypatch, capsys)
+    order.extend(("show", p["ref"]) for _u, p in sent)
+    assert code == 0 and order[-1] == ("show", CUUID)
+    assert [o for o in order if o[0] == "push"] == [("push", CUUID)] * pushes
