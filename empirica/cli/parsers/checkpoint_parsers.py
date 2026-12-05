@@ -1633,6 +1633,14 @@ def add_checkpoint_parsers(subparsers):
         help="Given an artifact, show the source it cites instead (one, or the candidates when it cites several)",
     )
     source_show_parser.add_argument(
+        "--upload-once",
+        action="store_true",
+        help=(
+            "Send a LOCAL item to your phone as a copy for you alone, deleted after 24 h (without it a local item is "
+            "refused for the phone: it never leaves the machine unasked)"
+        ),
+    )
+    source_show_parser.add_argument(
         "--share-with",
         help=(
             "Send it to another person instead: the owner of this seat (canonical org.tenant.practice, in your org or "

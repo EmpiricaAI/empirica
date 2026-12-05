@@ -423,15 +423,14 @@ def create_pane() -> str | None:
     return pane
 
 
-def choose_target(*, pane: bool, at_machine: bool | None, cortex: bool, local: bool) -> str:
+def choose_target(*, pane: bool, at_machine: bool | None, cortex: bool, local: bool, upload_once: bool = False) -> str:
     """Where --to auto shows an item: the pane when the person is at the machine and one runs; the browser when they are
     here without a pane; the phone when they are away and Cortex is configured; without Cortex, the pane or browser."""
     here = at_machine is not False
     if here:
         return "pane" if pane else "browser"
-    del local  # a local item reaches the phone too, uploaded for the person alone (David 2026-12-03)
-    if cortex:
-        return "phone"
+    if cortex and (not local or upload_once):
+        return "phone"  # a local item only with --upload-once: it never leaves the machine unasked (David 2026-12-05)
     # No Cortex (an open-source, single-developer seat): never toward the phone; shown here for when they are back
     # (David via cortex prop_m4s4axii).
     return "pane" if pane else "browser"
@@ -536,6 +535,15 @@ def _to_phone(args, item: dict, done, share_with: str | None = None) -> int:
             hint = (
                 "a local item is not shared with someone else (an upload is for you alone). Share it with your "
                 f"organisation first ({share}), then --share-with again."
+            )
+            return done({"ok": False, "error": "local", "hint": hint}, f"❌ {hint}")
+        if not getattr(args, "upload_once", False):
+            # David 2026-12-05: refuse by default; the item never leaves the machine unasked.
+            share = f"empirica update-artifacts (type {item['kind']}, id {item['id']}, visibility shared)"
+            hint = (
+                "this item is local and never leaves the machine unasked. To send it to your phone: --upload-once (a "
+                f"copy for you alone, deleted after 24 h), or share it with your organisation for lasting access ({share})."
+                " --to pane or --to browser show it here."
             )
             return done({"ok": False, "error": "local", "hint": hint}, f"❌ {hint}")
         return _upload_local(args, item, cortex_url, bearer, done)
@@ -880,6 +888,7 @@ def handle_source_show_command(args) -> int:
             at_machine=at_machine(),
             cortex=bool(cortex_url and bearer),
             local=item["visibility"] == "local",
+            upload_once=bool(getattr(args, "upload_once", False)),
         )
     if to == "phone":
         return _to_phone(args, item, done)

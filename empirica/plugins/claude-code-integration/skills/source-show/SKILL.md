@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex; and the rest of a source's life: cite, register, find, check, re-point, archive, sync."
-version: 1.5.0
+version: 1.6.0
 ---
 
 # Showing a source or artifact
@@ -42,17 +42,19 @@ question when several fit.
 | "share it with Bob", "send this to the client's team" | `--share-with <org.tenant.practice>` |
 
 `auto` uses the pane when the person is at the machine (a tmux keypress in the last 10 minutes), the browser when no
-pane runs, and the phone when they are away. The JSON says where it went (`to`); tell them in one line.
+pane runs, and the phone when they are away (a local item stays here unless `--upload-once`). The JSON says where it went (`to`); tell them in one line.
 
 ## When it does not go through
 
 - **`no_pane`**: neither pane its type needs runs (a free shell pane in this window for text, the artifacts tab for
   what a browser renders), and no viewer pane either. **Ask** before opening one, because it changes their tmux layout.
   On yes, rerun with `--create-pane`; otherwise offer `--to browser` (the page opens from `~/Downloads/empirica-show`).
-- **A local item to the phone**: before sending, tell them it leaves the machine for them alone, as a copy Cortex
-  deletes after 24 hours (the item stays local, and out of Cortex's catalogue). `--to pane` and `--to browser` never
-  leave the machine. After it is sent, offer to share it with their organisation (the answer carries `suggest_share`);
-  never change its visibility on your own. `too_large` or `limit_reached`: say so and offer the browser.
+- **A local item to the phone** (`error: local`): it is refused by default, because a local item never leaves the
+  machine unasked (David 2026-12-05). Offer the two ways, in one question: `--upload-once` (a copy for them alone,
+  deleted by Cortex after 24 hours; the item stays local and out of Cortex's catalogue), or sharing it with their
+  organisation for lasting access (a visibility change). Never pick one for them, and never change its visibility on
+  your own. `--to pane` and `--to browser` never leave the machine, and `--to auto` keeps a local item here.
+  `too_large` or `limit_reached`: say so and offer the browser.
 - **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work, and `--to auto`
   uses them even when the person is away.
 - **"not available to you"**: Cortex cannot show it to them: their access does not cover it, or a shared item has not

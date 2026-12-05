@@ -54,6 +54,7 @@ def _args(ref, **extra):
         "query": None,
         "share_with": None,
         "cited": False,
+        "upload_once": False,
     }
     return argparse.Namespace(id=ref, practice=None, output="json", cortex_url=None, api_key=None, **{**base, **extra})
 
@@ -104,7 +105,7 @@ def test_a_local_item_is_uploaded_for_the_person_alone(db, monkeypatch, capsys, 
         return 200, {"ok": True, "kind": "source", "ref": "local_x", "sent": True, "link_expires_at": 1.0}
 
     monkeypatch.setattr(ss, "_post_bytes", upload)
-    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone", upload_once=True))
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and out["ok"] is True and out["uploaded"] is True
     url, body, headers = uploads[0]
@@ -123,7 +124,7 @@ def test_a_too_large_local_item_says_so(db, monkeypatch, capsys, tmp_path):
     )
     monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
     monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: (413, {"error": "too_large", "limit_bytes": 10}))
-    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone", upload_once=True))
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["error"] == "too_large" and "--to browser" in out["hint"]
 
@@ -150,7 +151,13 @@ def test_cortex_refusal_reads_not_available_to_you(db, monkeypatch, capsys):
         (False, None, False, True, "browser"),
         (True, False, True, False, "phone"),  # away, on Cortex
         (False, False, True, False, "phone"),
-        (False, False, True, True, "phone"),  # away, local: uploaded for the person alone (David 2026-12-03)
+        (
+            False,
+            False,
+            True,
+            True,
+            "browser",
+        ),  # away, local: stays on the machine unless --upload-once (David 2026-12-05)
         (False, False, False, False, "browser"),  # away, no Cortex: shown here for when they are back (prop_m4s4axii)
         (True, False, False, True, "pane"),  # away, no Cortex, a pane runs
     ],
@@ -468,7 +475,7 @@ def test_a_local_source_whose_file_is_missing_is_not_sent_as_a_stub(db, monkeypa
     )
     monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
     monkeypatch.setattr(ss, "_post_bytes", lambda *a: pytest.fail("a missing file is not uploaded as a stub"))
-    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-0000000000dd", to="phone"))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-0000000000dd", to="phone", upload_once=True))
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["error"] == "deleted"
 
@@ -498,7 +505,7 @@ def test_a_file_over_the_limit_is_refused_before_it_is_read(db, monkeypatch, cap
     monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
     monkeypatch.setattr(ss, "_upload_limit", lambda: 1024)
     monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: pytest.fail("too large: nothing is sent"))
-    code = ss.handle_source_show_command(_args(sid, to="phone"))
+    code = ss.handle_source_show_command(_args(sid, to="phone", upload_once=True))
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["error"] == "too_large" and "--to browser" in out["hint"]
 
@@ -514,7 +521,7 @@ def test_the_upload_timeout_grows_with_the_file(db, monkeypatch, capsys, tmp_pat
         return 200, {"ok": True, "sent": True}
 
     monkeypatch.setattr(ss, "_post_bytes", upload)
-    assert ss.handle_source_show_command(_args(sid, to="phone")) == 0
+    assert ss.handle_source_show_command(_args(sid, to="phone", upload_once=True)) == 0
     capsys.readouterr()
     assert seen["timeout"] == pytest.approx(30.0 + 16.0)  # reconcile's scale: 30 s plus a second per 256 KiB
 
@@ -523,7 +530,7 @@ def test_a_413_without_a_limit_does_not_say_none(db, monkeypatch, capsys, tmp_pa
     monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
     monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
     monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: (413, {"error": "HTTP 413"}))
-    ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone", upload_once=True))
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "too_large" and "None" not in out["hint"]
 
@@ -692,3 +699,22 @@ def test_the_previous_viewer_is_closed_before_the_next_item(db, monkeypatch, cap
     ss.handle_source_show_command(_args(sid, to="pane"))
     capsys.readouterr()
     assert sent[0] == ("send-keys", "-t", "%2", "q") and sent[1][-1].startswith("glow -p ")
+
+
+# --- local items: refused by default, --upload-once sends a copy (David 2026-12-05) ---------------------------------
+
+
+def test_a_local_item_is_refused_for_the_phone_by_default(db, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_cortex", lambda args: ("https://c", "tok"))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: pytest.fail("a local item never leaves unasked"))
+    monkeypatch.setattr(ss, "_post_json", lambda *a, **k: pytest.fail("a local item never leaves unasked"))
+    code = ss.handle_source_show_command(_args("5c000000-0000-4000-8000-000000000002", to="phone"))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["error"] == "local" and "--upload-once" in out["hint"] and "share" in out["hint"]
+
+
+def test_auto_keeps_a_local_item_on_the_machine_when_away():
+    assert ss.choose_target(pane=False, at_machine=False, cortex=True, local=True) == "browser"
+    assert ss.choose_target(pane=True, at_machine=False, cortex=True, local=True) == "pane"
+    assert ss.choose_target(pane=False, at_machine=False, cortex=True, local=True, upload_once=True) == "phone"
