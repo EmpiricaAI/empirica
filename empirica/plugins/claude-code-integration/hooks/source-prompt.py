@@ -16,13 +16,30 @@ import json
 import sys
 
 
+def _source_prompt():
+    """empirica.core.source_prompt, loaded from its file: importing it through the package runs empirica.core's __init__
+    (about 20 ms of context_budget and logging) on every matched tool call, and this module needs none of it."""
+    import importlib.util
+
+    spec = importlib.util.find_spec("empirica")  # locates the package without executing its __init__
+    if spec is None or not spec.submodule_search_locations:
+        raise ImportError("empirica not installed")
+    path = __import__("pathlib").Path(next(iter(spec.submodule_search_locations))) / "core" / "source_prompt.py"
+    mod_spec = importlib.util.spec_from_file_location("_empirica_source_prompt", path)
+    if mod_spec is None or mod_spec.loader is None:
+        raise ImportError(str(path))
+    module = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(module)
+    return module
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
     try:
-        from empirica.core import source_prompt as sp
+        sp = _source_prompt()
     except Exception:
         return 0
     tool = payload.get("tool_name") or ""
