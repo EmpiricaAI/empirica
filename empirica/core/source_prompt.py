@@ -13,6 +13,7 @@ sources; POSTFLIGHT lists produced documents still unregistered. Records live un
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -20,8 +21,9 @@ from pathlib import Path
 DOCUMENT_EXTENSIONS = (".md", ".markdown", ".pdf", ".html", ".htm", ".docx", ".pptx", ".xlsx", ".odt", ".rtf")
 #: Path parts that mark code, tests, tooling or scratch: a document written there is not a deliverable.
 _NOT_DELIVERABLE_PARTS = frozenset(
-    {".empirica", ".git", ".claude", "node_modules", "tests", "test", "__pycache__", "scratchpad", "tmp", ".venv"}
-)
+    {".empirica", ".git", ".claude", "node_modules", "tests", "test", "__pycache__", "scratchpad", "tmp", ".venv",
+     "templates", "static", "site-packages", "dist", "build"}
+)  # fmt: skip
 _CLAUDE_LINK = re.compile(r"https://claude\.ai/[A-Za-z0-9_./?=&%-]+")
 _MAX_ENTRIES = 500
 
@@ -38,15 +40,22 @@ def _file(session: str) -> Path:
 
 
 def record(session: str, kind: str, ref: str, **extra) -> None:
-    """Append one entry: kind is read, produced; never raises."""
+    """Append one entry: kind is read, produced; never raises. Append-only on the hot path (parallel tool calls append
+    safely); past twice the cap the file is trimmed to the newest reads plus EVERY produced entry, written aside and
+    swapped in, so a deliverable is never evicted before POSTFLIGHT asks about it (1.17.22 sweep C2)."""
     try:
         line = json.dumps({"ts": time.time(), "kind": kind, "ref": ref, **extra})
         path = _file(session)
         with path.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
         lines = path.read_text(encoding="utf-8").splitlines()
-        if len(lines) > _MAX_ENTRIES:
-            path.write_text("\n".join(lines[-_MAX_ENTRIES:]) + "\n", encoding="utf-8")
+        if len(lines) > 2 * _MAX_ENTRIES:
+            produced = [x for x in lines if '"kind": "produced"' in x]
+            reads = [x for x in lines if '"kind": "produced"' not in x][-_MAX_ENTRIES:]
+            keep = [x for x in lines if x in set(produced) or x in set(reads)]
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text("\n".join(keep) + "\n", encoding="utf-8")
+            os.replace(tmp, path)
     except OSError:
         pass
 
@@ -98,9 +107,12 @@ def produced_from_tool(tool_name: str, tool_input: dict, tool_response) -> str |
         if action != "publish" or tool_input.get("asset"):
             return None
         return claude_link(response_text)
+    if tool_name.startswith("mcp__") and "Claude_Docs" in tool_name and tool_name.endswith("__create"):
+        return claude_link(response_text)
     if tool_name.startswith("mcp__") and "Claude_Docs" in tool_name and tool_name.endswith("__batch"):
-        if "create" not in json.dumps((tool_input.get("container") or {}), default=str):
-            return None
+        container = tool_input.get("container") or {}
+        if not (isinstance(container, dict) and container.get("create")):
+            return None  # the create KEY, not the word anywhere (a container id 'recreate-q3'; sweep C8)
         return claude_link(response_text)
     return None
 
@@ -119,19 +131,32 @@ def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
 
 
 def registered(conn, ref: str) -> bool:
-    """True when a source row names this path or URL (as given, or by its last path parts)."""
+    """True when a source row names this path or URL: as given, or a path whose last two parts are the same whole
+    parts (never a suffix of a longer folder name, never a LIKE wildcard; 1.17.22 sweep C1)."""
     if not ref:
         return False
-    tail = "/".join(Path(ref).parts[-2:]) if not ref.startswith("http") else ref
     try:
-        row = conn.execute(
-            "SELECT 1 FROM epistemic_sources WHERE source_url = ? OR canonical_path = ? "
-            "OR (? NOT LIKE 'http%' AND (source_url LIKE ? OR canonical_path LIKE ?)) LIMIT 1",
-            (ref, ref, ref, f"%{tail}", f"%{tail}"),
-        ).fetchone()
+        if conn.execute(
+            "SELECT 1 FROM epistemic_sources WHERE source_url = ? OR canonical_path = ? LIMIT 1", (ref, ref)
+        ).fetchone():
+            return True
+        if ref.startswith("http"):
+            return False
+        tail = "/".join(Path(ref).parts[-2:])
+        name = Path(ref).name
+        rows = conn.execute(
+            "SELECT source_url, canonical_path FROM epistemic_sources WHERE instr(source_url, ?) > 0 "
+            "OR instr(canonical_path, ?) > 0",
+            (name, name),
+        ).fetchall()
     except Exception:
         return False
-    return row is not None
+    for row in rows:
+        for value in row:
+            v = str(value or "").removeprefix("file://")
+            if v == tail or v.endswith("/" + tail):
+                return True
+    return False
 
 
 def unregistered_produced(conn, session: str, since: float) -> list[str]:
@@ -146,9 +171,11 @@ def unregistered_produced(conn, session: str, since: float) -> list[str]:
 
 def register_command(ref: str) -> str:
     """The exact command that registers a produced document."""
-    title = Path(ref).name if not ref.startswith("http") else "<title>"
-    flag = f"--url '{ref}'" if ref.startswith("http") else f"--path '{ref}'"
-    return f"empirica source-add {flag} --title '{title}' --praxic"
+    import shlex
+
+    title = shlex.quote(Path(ref).name) if not ref.startswith("http") else "'<title>'"
+    flag = f"--url {shlex.quote(ref)}" if ref.startswith("http") else f"--path {shlex.quote(ref)}"
+    return f"empirica source-add {flag} --title {title} --praxic"  # valid shell for any name (sweep C5)
 
 
 def recent_reads(session: str, since: float, limit: int = 3) -> list[str]:

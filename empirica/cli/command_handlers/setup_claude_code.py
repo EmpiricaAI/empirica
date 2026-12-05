@@ -891,7 +891,7 @@ def _register_all_hooks(settings, plugin_dir, python_cmd, output_format):
         "source-prompt",
         [
             {
-                "matcher": "Write|Read|WebFetch|WebSearch|Artifact|mcp__claude_ai_Claude_Docs__batch",
+                "matcher": "Write|Read|WebFetch|WebSearch|Artifact|mcp__claude_ai_Claude_Docs__batch|mcp__claude_ai_Claude_Docs__create",
                 "hooks": [
                     {
                         "type": "command",

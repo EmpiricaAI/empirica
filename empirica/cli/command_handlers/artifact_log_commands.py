@@ -7,6 +7,7 @@ Split from project_commands.py for maintainability.
 import json
 import logging
 import re
+import shlex
 import sqlite3
 import sys
 import time
@@ -183,7 +184,10 @@ def _warn_unsourced_citations_if_needed(args, *texts: str | None) -> None:
     )
     lines = [f"⚠ source-provenance: this artifact names no source, yet {why}. Name what it came from:"]
     for ref in reads:
-        lines.append(f'   --cite "{Path(ref).name if not ref.startswith("http") else ref}" --cite-url "{ref}"')
+        title = Path(ref).name if not ref.startswith("http") else ref
+        lines.append(
+            f"   --cite {shlex.quote(title)} --cite-url {shlex.quote(ref)}"
+        )  # valid shell for any name (sweep C5)
     if not reads:
         lines.append('   --cite "<title>" --cite-url "<path or url>"   (or `empirica source-add`, then --source <id>)')
     lines.append("   Re-log with one, or set EMPIRICA_SUPPRESS_PROVENANCE_NUDGE=1 when it truly came from no source.")
@@ -3138,6 +3142,8 @@ def _register_source_in_cortex(
         ("mime_type", "mime_type"),
     ):
         v = (identity or {}).get(col)
+        if k == "canonical_path" and v is not None and Path(str(v)).is_absolute():
+            continue  # an absolute path names this machine's folders; only a repo-relative path travels (sweep B2)
         if v is not None:
             payload[k] = v
     req = urllib.request.Request(

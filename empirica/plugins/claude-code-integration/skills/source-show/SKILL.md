@@ -68,7 +68,7 @@ Showing is one moment in a source's life. The rest, each one command:
 |---|---|
 | An artifact came from something read | `--cite "<title>" --cite-url "<path or url>"` on the log (or `source-add` then `--source <id>`); the log suggests this conversation's reads |
 | A document was produced (doc, PDF, `.md`, Claude artifact) | `source-add --path\|--url ... --praxic`; the hook prints it, POSTFLIGHT checks it |
-| Find what exists | `sources-map` (`--global` across practices, `--query` by words) |
+| Find what exists | `sources-map` (`--global` across practices; `--global --query` by words) |
 | Check files and links still resolve | `sources-check` (flags missing files and stale reviews) |
 | A file moved | `source-update --source-id <id> --url <new path or url>` |
 | Gone, replaced or wrong | `source-archive --source-id <id> --reason user_deleted\|file_missing\|url_unreachable\|superseded` (`superseded` needs `--target-id`) |

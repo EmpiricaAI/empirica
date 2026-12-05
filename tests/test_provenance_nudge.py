@@ -214,4 +214,4 @@ def test_warn_suggests_this_conversations_reads(monkeypatch, tmp_path):
     source_prompt.record("conv-1", "read", "/work/acme/docs/spec.md")
     monkeypatch.setattr("empirica.utils.session_resolver.get_claude_session_id", lambda: "conv-1")
     out = _capture_stderr_for(SimpleNamespace(output="json", epistemic_source="search"), "x")
-    assert '--cite "spec.md" --cite-url "/work/acme/docs/spec.md"' in out
+    assert "--cite spec.md --cite-url /work/acme/docs/spec.md" in out

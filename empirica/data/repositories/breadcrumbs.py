@@ -283,9 +283,9 @@ class BreadcrumbRepository(BaseRepository):
         """Create a minimal epistemic source row and return its id — the creation
         half behind inline citing (`*-log --cite`).
 
-        The full `source-add` path also computes file content-identity (hash/size/
-        mime) for `--path` sources; a quick citation carries only title + optional
-        url + type, so those file columns stay NULL. This exists so an artifact can
+        A url naming a local file inside a repository also gets its content identity
+        (hash/size/path/mime, as `source-add --path` computes); a web address, or a file
+        outside any repository, leaves those columns NULL. This exists so an artifact can
         create + link its source in ONE call (the two-step `source-add` → `--source`
         is the friction that kept sources under-logged). Best-effort commit.
         """
@@ -330,6 +330,10 @@ class BreadcrumbRepository(BaseRepository):
             from empirica.core.source_view import _local_path
 
             identity = _compute_content_identity(_local_path(str(url)))
+            if str(identity.get("canonical_path") or "").startswith("/"):
+                # A citation of a file outside any repository: no identity, so its body is never pushed to Cortex
+                # (source_view never reads outside the practice either; 1.17.22 sweep B2).
+                return
             if identity.get("content_hash"):
                 self._execute(
                     "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, canonical_path = ?, mime_type = ? "

@@ -24,6 +24,7 @@ def _home(tmp_path, monkeypatch):
         ("/work/acme/.empirica/notes.md", False),  # tooling
         ("/tmp/claude-1001/x/scratchpad/draft.md", False),  # scratch
         ("/work/acme/main.py", False),  # code
+        ("/work/acme/app/templates/index.html", False),  # a code template, not a deliverable (sweep C3)
         ("/work/acme/notes.md.bak", False),  # not the last extension
     ],
 )
@@ -65,7 +66,7 @@ def test_unregistered_produced_documents_are_listed_until_a_source_names_them():
     assert sp.unregistered_produced(conn, "s2", 0.0) == ["/w/a/report.md", "https://claude.ai/code/artifact/9"]
     conn.execute("INSERT INTO epistemic_sources VALUES ('x', 'a/report.md', NULL)")
     assert sp.unregistered_produced(conn, "s2", 0.0) == ["https://claude.ai/code/artifact/9"]
-    assert "--url 'https://claude.ai/code/artifact/9'" in sp.register_command("https://claude.ai/code/artifact/9")
+    assert "--url https://claude.ai/code/artifact/9" in sp.register_command("https://claude.ai/code/artifact/9")
     assert "--praxic" in sp.register_command("/w/a/report.md")
 
 
@@ -118,3 +119,39 @@ def test_setup_registers_the_source_prompt_hook():
         e for e in settings["hooks"]["PostToolUse"] if any("source-prompt.py" in h["command"] for h in e["hooks"])
     )
     assert any("source-prompt.py" in c for c in commands) and "Artifact" in entry["matcher"]
+
+
+# --- 1.17.22 sweep C: near misses beside the positive cases ----------------------------------------------------------
+
+
+def test_registered_matches_a_whole_path_tail_not_a_suffix_or_a_wildcard():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, source_url TEXT, canonical_path TEXT)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('x', '/other/data/report.md', NULL)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('y', '/p/myXnotes/plan.md', NULL)")
+    assert sp.registered(conn, "/w/a/report.md") is False  # 'data/' ends in 'a/' (C1)
+    assert sp.registered(conn, "/w/my_notes/plan.md") is False  # '_' is a LIKE wildcard (C1)
+    assert sp.registered(conn, "/q/data/report.md") is True  # the same last two parts
+
+
+def test_record_keeps_produced_entries_when_it_trims(monkeypatch):
+    monkeypatch.setattr(sp, "_MAX_ENTRIES", 5)
+    sp.record("s9", "produced", "/w/a/deliverable.md")
+    for n in range(30):
+        sp.record("s9", "read", f"/w/a/r{n}.md")
+    assert [e["ref"] for e in sp.entries("s9", 0.0, "produced")] == ["/w/a/deliverable.md"]
+    assert len(sp.entries("s9", 0.0, "read")) <= 10
+
+
+def test_the_register_command_is_valid_shell_for_any_name():
+    import shlex
+
+    cmd = sp.register_command("/w/David's notes.md")
+    assert shlex.split(cmd)[3] == "/w/David's notes.md"
+
+
+def test_a_claude_doc_counts_only_when_the_container_creates_one():
+    doc = "mcp__claude_ai_Claude_Docs__batch"
+    link = "https://claude.ai/artifact/abc"
+    assert sp.produced_from_tool(doc, {"container": {"kind": "project", "id": "recreate-q3"}}, {"link": link}) is None
+    assert sp.produced_from_tool("mcp__claude_ai_Claude_Docs__create", {"title": "Plan"}, {"link": link}) == link

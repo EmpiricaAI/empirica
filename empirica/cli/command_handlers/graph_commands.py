@@ -589,7 +589,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 session_id=None,
                 title=data.get("title", ""),
                 url=data.get("source_url") or data.get("url") or data.get("path"),
-                source_type=data.get("source_type") or "pointer",
+                source_type="pointer",  # what the reference-doc readers select on, as add_reference_doc stored (sweep B4)
                 description=data.get("description"),
                 visibility=visibility,
             )

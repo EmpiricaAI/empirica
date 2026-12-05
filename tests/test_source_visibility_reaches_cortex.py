@@ -102,8 +102,13 @@ def test_postflight_source_nodes_carry_cortex_uuid_url_and_visibility():
 # --- identity for every file source, however it was added (task b0accb96) ------------------------------------------
 
 
-def test_an_inline_cite_of_a_local_file_records_its_identity(tmp_path):
+def test_an_inline_cite_of_a_local_file_records_its_identity(tmp_path, monkeypatch):
+    from empirica.core.sources import canonical_path
     from empirica.data.session_database import SessionDatabase
+
+    monkeypatch.setattr(
+        canonical_path, "project_root", lambda explicit=None: tmp_path
+    )  # the file is inside the practice
 
     f = tmp_path / "notes.md"
     f.write_text("# Notes\n")
@@ -139,3 +144,55 @@ def test_cortex_gets_the_stored_visibility_not_a_rejected_request(cur, monkeypat
     monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append(body) or (200, {"ok": True}))
     gc._source_visibility_to_cortex(cur, "s-held", "shared")  # the row still holds 'local'
     assert sent == [{"visibility": "local"}]
+
+
+def test_an_absolute_path_never_travels_in_the_register_payload(monkeypatch):
+    """1.17.22 sweep B2: register sent canonical_path as given, so a file outside the repo sent /home/... to Cortex."""
+    import io
+    import json as _json
+    import urllib.request
+
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    seen = {}
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake(req, timeout=None):
+        seen.update(_json.loads(req.data))
+        return Resp(b'{"source": {"id": "x"}, "adopted_status": "minted"}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    ident = {
+        "content_hash": "sha256:a",
+        "size_bytes": 1,
+        "canonical_path": "/home/someone/private/x.md",
+        "mime_type": "text/markdown",
+    }
+    alc._register_source_in_cortex("https://c", "k", "x", "p", "T", "document", "shared", ident)
+    assert "canonical_path" not in seen and seen["content_hash"] == "sha256:a"
+
+
+def test_a_citation_of_a_file_outside_any_repo_gets_no_identity(tmp_path, monkeypatch):
+    from empirica.data.session_database import SessionDatabase
+
+    outside = tmp_path / "elsewhere" / "n.md"
+    outside.parent.mkdir()
+    outside.write_text("x")
+    from empirica.core.sources import canonical_path
+
+    monkeypatch.setattr(canonical_path, "project_root", lambda explicit=None: tmp_path / "repo")
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        sid = db.breadcrumbs.create_source(project_id="p", session_id=None, title="N", url=str(outside))
+        row = db.conn.execute("SELECT content_hash, size_bytes FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
+    finally:
+        db.close()
+    assert tuple(row) == (None, None)
