@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 import pytest
 
@@ -604,11 +605,14 @@ def test_markdown_goes_to_the_shell_pane_of_this_window_with_glow(db, monkeypatc
     monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
     monkeypatch.setattr(ss, "_tmux", _fake_tmux(sent))
     monkeypatch.setattr(ss, "_have", lambda command: True)
+    monkeypatch.setattr(ss.time, "sleep", lambda s: None)
     code = ss.handle_source_show_command(_args(sid, to="pane"))
     out = json.loads(capsys.readouterr().out)
-    typed = " ".join(a[-1] for a in sent if "-l" in a)
+    typed = [a[-1] for a in sent if "-l" in a]
     assert code == 0 and out["pane"] == "%2" and out["via"] == "glow"
-    assert typed.startswith("glow -p ") and str(tmp_path / "notes.md") in typed
+    assert len(typed) == 1 and typed[0].startswith("sh ") and "notes" not in typed[0]  # nothing from the item is typed
+    script = Path(typed[0][3:]).read_text()
+    assert "glow -p " in script and str(tmp_path / "notes.md") in script and "PAGER='less -R'" in script
 
 
 def test_code_goes_to_the_shell_pane_with_bat(db, monkeypatch, capsys, tmp_path):
@@ -620,7 +624,8 @@ def test_code_goes_to_the_shell_pane_with_bat(db, monkeypatch, capsys, tmp_path)
     monkeypatch.setattr(ss, "_have", lambda command: True)
     ss.handle_source_show_command(_args(sid, to="pane"))
     out = json.loads(capsys.readouterr().out)
-    assert out["via"] == "bat" and any(a[-1].startswith("bat ") for a in sent if "-l" in a)
+    typed = [a[-1] for a in sent if "-l" in a]
+    assert out["via"] == "bat" and "bat --paging=always" in Path(typed[0][3:]).read_text()
 
 
 def test_an_image_goes_to_the_cockpit_artifacts_pane(db, monkeypatch, capsys, tmp_path):
@@ -698,7 +703,8 @@ def test_the_previous_viewer_is_closed_before_the_next_item(db, monkeypatch, cap
     monkeypatch.setattr(ss.time, "sleep", lambda s: None)
     ss.handle_source_show_command(_args(sid, to="pane"))
     capsys.readouterr()
-    assert sent[0] == ("send-keys", "-t", "%2", "q") and sent[1][-1].startswith("glow -p ")
+    assert sent[0] == ("send-keys", "-t", "%2", "q") and sent[1] == ("send-keys", "-t", "%2", "C-u")
+    assert sent[2][-1].startswith("sh ")
 
 
 # --- local items: refused by default, --upload-once sends a copy (David 2026-12-05) ---------------------------------
@@ -718,3 +724,18 @@ def test_auto_keeps_a_local_item_on_the_machine_when_away():
     assert ss.choose_target(pane=False, at_machine=False, cortex=True, local=True) == "browser"
     assert ss.choose_target(pane=True, at_machine=False, cortex=True, local=True) == "pane"
     assert ss.choose_target(pane=False, at_machine=False, cortex=True, local=True, upload_once=True) == "phone"
+
+
+def test_a_crafted_file_name_is_never_typed_into_the_shell(db, monkeypatch, capsys, tmp_path):
+    """1.17.22 sweep A1: fish ran $(...) from a name shlex.quote had quoted for POSIX shells."""
+    sid = _file_source(db, tmp_path, "x'$(touch PWNED)\" #.md", 10, sid="5c000000-0000-4000-8000-0000000000f9")
+    sent = []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux(sent))
+    monkeypatch.setattr(ss, "_have", lambda command: True)
+    monkeypatch.setattr(ss.time, "sleep", lambda s: None)
+    ss.handle_source_show_command(_args(sid, to="pane"))
+    capsys.readouterr()
+    typed = [a[-1] for a in sent if "-l" in a]
+    assert typed and all("PWNED" not in t and "$" not in t for t in typed)

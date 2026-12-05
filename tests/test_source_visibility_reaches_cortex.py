@@ -40,13 +40,16 @@ def test_a_failed_patch_is_said_not_hidden(cur, monkeypatch):
 
 def test_no_cortex_here_says_cortex_was_not_told(cur, monkeypatch):
     monkeypatch.setattr(gc, "_cortex_creds", lambda: (None, None))
+    cur.execute("UPDATE epistemic_sources SET visibility = 'shared' WHERE id = 's-held'")
     out = gc._source_visibility_to_cortex(cur, "s-held", "shared")
     assert out["cortex"] == "not_told"
 
 
 def test_a_source_cortex_never_got_needs_nothing_withdrawn_and_is_pointed_to_register(cur, monkeypatch):
     monkeypatch.setattr(gc, "_patch_json", lambda *a: pytest.fail("nothing to patch"))
+    cur.execute("UPDATE epistemic_sources SET visibility = 'local' WHERE id = 's-never'")  # as after the local commit
     assert gc._source_visibility_to_cortex(cur, "s-never", "local") is None
+    cur.execute("UPDATE epistemic_sources SET visibility = 'shared' WHERE id = 's-never'")
     out = gc._source_visibility_to_cortex(cur, "s-never", "shared")
     assert out["cortex"] == "not_registered" and "--register-shared" in out["hint"]
 
@@ -127,3 +130,12 @@ def test_a_log_artifacts_source_node_keeps_its_address(tmp_path):
     finally:
         db.close()
     assert tuple(row) == ("Spec", "https://x.example/spec")
+
+
+def test_cortex_gets_the_stored_visibility_not_a_rejected_request(cur, monkeypatch):
+    """1.17.22 sweep B1: 'Shared' was rejected locally (row stays local) but was still PATCHed to Cortex as shared."""
+    sent = []
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append(body) or (200, {"ok": True}))
+    gc._source_visibility_to_cortex(cur, "s-held", "shared")  # the row still holds 'local'
+    assert sent == [{"visibility": "local"}]

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import shutil
 import time
 from pathlib import Path
@@ -149,7 +150,7 @@ def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
 
     headers = {"Content-Type": mime, "X-Show-Title": quote(title, safe=""), "X-Show-Local-Id": item["id"]}
     if getattr(args, "practice", None):
-        headers["X-Show-Practice"] = args.practice
+        headers["X-Show-Practice"] = re.sub(r"[\r\n]", "", args.practice)  # a header cannot carry a line break
     url = f"{cortex_url.rstrip('/')}/v1/show/upload"
     status, reply = _post_bytes(url, bearer, data, headers, timeout=_upload_timeout(len(data)))
     if status == 413:
@@ -725,19 +726,33 @@ def _show_in_typed_pane(item: dict) -> dict | None:
         text_file = _browser_dir() / f"{item['id']}.md"
         _private_write(text_file, source_view.render_terminal(view))
         path = str(text_file)
+    # The viewer's command, quoted for sh: glow pages through less -R, which passes colour but not other control
+    # sequences (a source cannot write the clipboard with OSC 52; 1.17.22 sweep A3).
     if display == "markdown" and _have("glow"):
-        via, command = "glow", f"glow -p {shlex.quote(path)}"
+        via, command = "glow", f"PAGER='less -R' glow -p {shlex.quote(path)}"
     elif _have("bat"):
         via, command = "bat", f"bat --paging=always {shlex.quote(path)}"
     else:
         via, command = "less", f"less -R {shlex.quote(path)}"
+    # Nothing derived from the item is typed into the pane's shell (1.17.22 sweep A1: shlex.quote is POSIX quoting, and
+    # fish ran $(...) from a crafted file name). The pane runs a fixed launcher that sh reads instead.
+    launcher = _browser_dir() / "pane-view.sh"
+    _private_write(launcher, f"#!/bin/sh\n{command}\n")
+    if not re.fullmatch(r"[A-Za-z0-9_./-]+", str(launcher)):
+        return None  # a home path no shell can take unquoted: fall back to the watch viewer or the browser
+    if (_tmux("display-message", "-p", "-t", pane, "#{pane_in_mode}") or "").strip() == "1":
+        _tmux("send-keys", "-t", pane, "-X", "cancel")  # copy mode would swallow the keys (sweep A2)
     running = (_tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") or "").strip()
     if running in _OUR_VIEWERS:
         _tmux("send-keys", "-t", pane, "q")  # the previous item's viewer: back to the prompt first
         time.sleep(0.3)
-    _tmux("send-keys", "-t", pane, "-l", command)
+    _tmux("send-keys", "-t", pane, "C-u")  # a half-typed line would be prefixed to the command (sweep A2)
+    _tmux("send-keys", "-t", pane, "-l", f"sh {launcher}")
     _tmux("send-keys", "-t", pane, "Enter")
-    return {"ok": True, "to": "pane", "pane": pane, "via": via, "path": path}
+    time.sleep(0.5)
+    now = (_tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") or "").strip()
+    started = now in _OUR_VIEWERS | {"sh"}
+    return {"ok": True, "to": "pane", "pane": pane, "via": via, "path": path, "started": started}
 
 
 def _to_pane(args, item: dict, done) -> int:

@@ -981,6 +981,14 @@ def _read_source_content(resolved, raw: str) -> tuple[str, str]:
         raise HTTPException(status_code=404, detail=f"file source {raw!r} could not be read as binary: {e}") from None
 
 
+def _is_file_quiet(path) -> bool:
+    """Path.is_file without the PermissionError it raises up to Python 3.12 (an unreadable folder is not a file here)."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _resolve_file_source(
     source_id: str,
     row: dict,
@@ -1003,7 +1011,7 @@ def _resolve_file_source(
     if (
         canonical
         and canonical != raw
-        and not any(((root / pre / raw) if pre else (root / raw)).is_file() for pre in _SOURCE_PATH_PREFIXES if raw)
+        and not any(_is_file_quiet((root / pre / raw) if pre else (root / raw)) for pre in _SOURCE_PATH_PREFIXES if raw)
     ):
         raw = canonical
     resolved: Path | None = None

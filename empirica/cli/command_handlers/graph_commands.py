@@ -2945,8 +2945,14 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
     """Tell Cortex a source's new visibility (pass-2 audit 2026-12-04: a source moved from shared to local stayed shared
     on Cortex). None when there is nothing to tell (Cortex never had it and it stays off Cortex); else what happened,
     so a change Cortex did not take is said, never hidden."""
-    row = cursor.execute("SELECT cortex_uuid FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
+    row = cursor.execute("SELECT cortex_uuid, visibility FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
     cuuid = row[0] if row else None
+    if row and row[1]:
+        # What the local row holds after the commit, never the request's value: a value update-artifacts rejected
+        # ('Shared') would otherwise still reach Cortex (1.17.22 sweep B1).
+        from empirica.data.visibility import normalize_visibility
+
+        visibility = normalize_visibility(row[1])
     if not cuuid:
         if visibility in ("shared", "public"):
             return {
