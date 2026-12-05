@@ -98,3 +98,12 @@ def test_an_unreadable_count_shows_as_unknown_not_zero(sl, db):
     assert counts["open_goals"] == 1 and counts["open_assumptions"] == 0  # still an int: renderers compare numbers
     assert counts["unreadable"] == ["open_assumptions"]
     assert sl.count_label(counts, "open_assumptions") == "?" and sl.count_label(counts, "open_goals") == "1"
+
+
+def test_a_practitioner_no_session_belongs_to_reads_unknown_not_zero(sl, db):
+    """ecodex prop_hhkyqwwe (2026-12-05): with counts: practitioner, a harness whose session id is not a Claude conversation
+    (or a store whose sessions carry no practitioner_id) matched nothing and showed 0 open items: a clean practice. The
+    practitioner is the Claude conversation; when no session belongs to it the counts are unreadable, shown '?'."""
+    _goal(db, "in_progress")
+    out = sl.get_open_counts(db, SESSION, PROJECT, practitioner_id="not-a-claude-conversation")
+    assert {"open_goals", "open_unknowns", "open_assumptions"} <= set(out["unreadable"])

@@ -128,8 +128,25 @@ def get_open_counts(
     scope = "".join(f" AND {w}" for w in where)
 
     unreadable: list[str] = []
+    # The practitioner is a Claude conversation (sessions.practitioner_id). An id no session belongs to (another harness
+    # passing its own session id, or a store whose sessions carry none) would count 0 everywhere and read as a clean
+    # practice (ecodex prop_hhkyqwwe): every count is then unreadable, shown '?'.
+    stranger = False
+    if practitioner_id:
+        try:
+            stranger = (
+                cursor.execute(
+                    "SELECT 1 FROM sessions WHERE practitioner_id = ? LIMIT 1", (practitioner_id,)
+                ).fetchone()
+                is None
+            )
+        except Exception:
+            stranger = True
 
     def count(name: str, sql: str) -> int:
+        if stranger:
+            unreadable.append(name)
+            return 0
         try:
             return cursor.execute(sql + scope, params).fetchone()[0] or 0
         except Exception:  # e.g. a store without the practitioner column yet: count nothing, never another scope
