@@ -371,6 +371,22 @@ def _resolve_cortex_creds() -> tuple[str, str]:
     return "", ""  # OAuth only: no raw key fallback (goal 739e47b2)
 
 
+def _push_project_id(project_root: Path) -> str:
+    """The project_id this seat syncs as. On a core older than 26dcbbe9e (no seat_project_id; a vendored hook, ecodex
+    prop_hhkyqwwe) the top-level id is read as this hook did before, rather than posting /v1/sync with an empty id."""
+    try:
+        from empirica.utils.yaml_cache import seat_project_id
+    except ImportError:
+        project_yaml = project_root / ".empirica" / "project.yaml"
+        if project_yaml.exists():
+            for line in project_yaml.read_text(encoding="utf-8").splitlines():
+                if line.startswith("project_id:"):
+                    return line.split(":", 1)[1].strip().strip("'\"")
+        return ""
+    # This clone's own copy in a shared repo (goal c4714d29); also unquotes a quoted id the line scan kept.
+    return seat_project_id(project_root) or ""
+
+
 def _run_postflight_cortex_sync(vectors):
     """Push final artifacts to Cortex remote. Fire-and-forget."""
     cortex_api_key, cortex_url = _resolve_cortex_creds()
@@ -387,12 +403,9 @@ def _run_postflight_cortex_sync(vectors):
     try:
         project_root = find_project_root()
         if project_root:
-            from empirica.utils.yaml_cache import seat_project_id
-
-            # This clone's own copy in a shared repo (goal c4714d29); also unquotes a quoted id the line scan kept.
-            push_project_id = seat_project_id(project_root) or ""
-    except Exception:
-        pass
+            push_project_id = _push_project_id(Path(project_root))
+    except Exception as e:
+        print(f"session-end: project id not read ({type(e).__name__}: {e}); sync sent without it", file=sys.stderr)
 
     payload = json.dumps(
         {
