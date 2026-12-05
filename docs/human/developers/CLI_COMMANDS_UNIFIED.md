@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.17.21
-**Generated:** 2026-12-03 18:44:32 UTC
+**Framework version:** 1.17.22
+**Generated:** 2026-12-05 16:41:02 UTC
 **Total commands:** 241 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1143,6 +1143,12 @@ Show one source or artifact where you are: in the cockpit's artifacts pane, in y
   Run as the artifacts pane: render each show request as it arrives
 - `--practice` — optional
   Narrow Cortex's search to one practice (canonical org.tenant.project), for --to phone
+- `--cited` — optional · flag
+  Given an artifact, show the source it cites instead (one, or the candidates when it cites several)
+- `--upload-once` — optional · flag
+  Send a LOCAL item to your phone as a copy for you alone, deleted after 24 h (without it a local item is refused for the phone: it never leaves the machine unasked)
+- `--share-with` — optional
+  Send it to another person instead: the owner of this seat (canonical org.tenant.practice, in your org or an org whose agreement admits yours) gets a one-item link for 24 h, resting on your access. A shared item only; lasting access is a visibility change, not a share
 - `--cortex-url` — optional
   Cortex URL override (default: credentials.yaml)
 - `--api-key` — optional

@@ -439,21 +439,21 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.17.21
+## What's New in 1.17.22
 
-- Every member of a team practice owns their own copy of it
-- `empirica project-register` settles a member's copy with Cortex
-- Your earlier work in the clone moves to your copy
-- An owner conflict no longer joins another member's project
-- In a team practice, `project-register --reconcile` is not used
-- Visibility notes are on by default
+- Artifacts cite what they came from, and documents you produce become sources
+- `source-show --to pane` puts each type where it reads best
+- Sources render formatted
+- `source-show --share-with <org.tenant.practice>`
+- A local item is refused for the phone by default
+- The browser page is written to `~/Downloads/empirica-show/` (snap browsers cannot read hidden folders), with media embedded in the page.
 
-Plus 15 more entries in the [CHANGELOG](CHANGELOG.md).
+Plus 4 more entries in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.17.21** — Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry…
 - **1.17.20** — `empirica history-import --from <old practice>` copies your local history into the practice you are in
-- **1.17.19** — Breaking for any seat that still connects to Cortex with an api_key alone: run `empirica auth login` before or after upgrading.
 
 ## What's Coming
 
