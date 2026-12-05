@@ -2344,6 +2344,8 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
 
         conversation = get_claude_session_id()
         if not conversation:
+            # Outside Claude Code, or the conversation could not be told: nothing was recorded to check. Said, not silent.
+            logger.info("POSTFLIGHT produced-documents check skipped: no Claude conversation id")
             return None
         db = SessionDatabase()
         try:
@@ -2354,7 +2356,9 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
             return unregistered_sources_refusal(db.conn, conversation, since, getattr(args, "source_exemptions", None))
         finally:
             db.close()
-    except Exception:
+    except Exception as e:
+        # Fail open (POSTFLIGHT must not break on its own check), but visibly (1.17.22 sweep B7/C7).
+        print(f"⚠ POSTFLIGHT produced-documents check did not run ({type(e).__name__}: {e})", file=sys.stderr)
         return None
 
 
