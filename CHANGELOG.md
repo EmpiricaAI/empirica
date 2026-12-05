@@ -5,27 +5,46 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.17.22] - 2026-12-05
 
 ### Added
 
 - **Artifacts cite what they came from, and documents you produce become sources.** A hook records what a
-  conversation reads and produces. A log command with `--epistemic-source search` or a citation in its text but no
-  `--source`/`--cite` now prompts, on stderr so JSON callers see it too, with the latest reads as ready `--cite` values
-  (the tag alone no longer counts as provenance). Writing a document file, publishing a Claude artifact or creating
-  a Claude Doc prints the `source-add ... --praxic` command, and POSTFLIGHT refuses while a produced document is
-  neither registered nor listed under `source_exemptions` with a reason. Logging is never blocked.
+  conversation reads and produces. A log command tagged `--epistemic-source search`, or citing something in its text,
+  without `--source`/`--cite` now prompts on stderr with the latest reads as ready `--cite` values. Writing a document,
+  publishing a Claude artifact or creating a Claude Doc prints the `source-add ... --praxic` command, and POSTFLIGHT
+  refuses while a produced document is neither registered nor listed under `source_exemptions` with a reason. Logging
+  is never blocked.
+- **`source-show --to pane` puts each type where it reads best.** Markdown, code and tables open with glow or bat in a
+  free shell pane of the current tmux window; images, PDFs and links go to the cockpit's artifacts tab. Nothing derived
+  from the item is typed into a shell.
+- **Sources render formatted.** The browser page renders markdown, highlights code, shows CSV and TSV as tables and
+  indents JSON; source content never runs script.
+- **`source-show --share-with <org.tenant.practice>`** sends a shared item to another person as a one-item 24-hour
+  link resting on your access, and **`--cited`** opens the source an artifact cites.
 
-- **`source-show --to phone` sends a local item too, for you alone**: a copy Cortex holds for 24 hours and then
-  deletes, while the item stays local and out of Cortex's catalogue; it then suggests sharing it with your
-  organisation. Every phone send now says the link opens without a sign-in, so anyone it is forwarded to can see it.
+### Changed
 
-- **`source-show --share-with <org.tenant.practice>` sends an item to another person**: the owner of that seat (in
-  your organisation, or one whose agreement admits it) gets a one-item link for 24 hours that rests on your access.
-  A local item is not shared. Without Cortex, `--to auto` always shows the item on this machine.
+- **A local item is refused for the phone by default.** It never leaves the machine unasked: `--upload-once` sends a
+  copy for you alone (deleted after 24 hours), or share it with your organisation for lasting access. `--to auto`
+  keeps a local item on this machine.
+- The browser page is written to `~/Downloads/empirica-show/` (snap browsers cannot read hidden folders), with media
+  embedded in the page.
 
-- **From an artifact, open what it came from**: `source-show <artifact>` lists the sources it cites, and `--cited`
-  shows the cited source itself (or the candidates, when it cites several).
+### Fixed
+
+- **Sources and Cortex stay in step:** a visibility change reaches Cortex (a source moved back to local no longer stays
+  shared there), registration keeps the id Cortex answers with, POSTFLIGHT no longer creates a second catalogue entry
+  for a cited source, every file source gets its content identity however it was added, a shared source's file is
+  pushed before its phone link when Cortex lacks it, and only repo-relative paths are ever sent.
+- **Showing sources:** a missing file says whether it was deleted, is outside the practice or never had a path (and is
+  never sent as an empty stub); `file://` addresses resolve; text cut mid-character or not UTF-8 still shows; the pane
+  keeps the title on screen; phone uploads check size first and allow slow connections more time; non-ASCII titles
+  reach Cortex.
+- The session-end Cortex sync keeps the project id on an older core; statusline practitioner counts show `?` instead
+  of a clean 0 when no session belongs to the practitioner.
+- The source-prompt hook costs about 23 ms per matched tool call (was 52 ms), keeps every produced document until
+  POSTFLIGHT, and matches registered paths by whole path parts.
 
 ## [1.17.21] - 2026-12-03
 
