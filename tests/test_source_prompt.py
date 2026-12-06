@@ -196,3 +196,8 @@ def test_parallel_records_lose_nothing_across_a_trim(monkeypatch, tmp_path):
 def test_the_artifact_link_wins_over_the_gallery_link():
     text = "See your gallery at https://claude.ai/code/artifacts. Published: https://claude.ai/code/artifact/abc123."
     assert sp.claude_link(text) == "https://claude.ai/code/artifact/abc123"
+
+
+def test_an_artifact_path_inside_a_query_string_is_not_the_link():
+    text = "https://claude.ai/login?next=/artifact/abc then https://claude.ai/code/artifact/real"
+    assert sp.claude_link(text) == "https://claude.ai/code/artifact/real"

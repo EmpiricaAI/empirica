@@ -172,7 +172,7 @@ def _warn_unsourced_citations_if_needed(args, *texts: str | None, config: dict |
             citations = citations[:3]
             break
     # JSON-config input carries the same fields as the flags (second sweep B6: config input was never nudged).
-    searched = (getattr(args, "epistemic_source", None) or (config or {}).get("epistemic_source")) in (
+    searched = ((config or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)) in (
         "search",
         "mixed",
     )

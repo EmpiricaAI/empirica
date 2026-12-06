@@ -206,3 +206,10 @@ def test_a_pdf_address_whose_file_is_not_a_pdf_is_not_embedded(tmp_path):
     view = {"title": "T", "type": "document", "display": "pdf", "visibility": "local", "id": "x", "path": str(f)}
     page = sv.render_html(view)
     assert "<embed" not in page and "not a PDF" in page
+
+
+def test_a_real_pdf_without_an_extension_is_embedded(tmp_path):
+    f = tmp_path / "report"
+    f.write_bytes(b"%PDF-1.4 minimal")
+    view = {"title": "T", "type": "document", "display": "pdf", "visibility": "local", "id": "x", "path": str(f)}
+    assert "<embed" in sv.render_html(view)

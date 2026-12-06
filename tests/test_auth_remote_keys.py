@@ -48,3 +48,9 @@ def test_q_cancels():
 def test_the_hint_names_the_keys():
     _result, shown = _drive([b"\r"], typed_rest="a#b")
     assert "c" in shown and "copy" in shown and "Enter" in shown and "q" in shown
+
+
+def test_a_slow_paste_in_two_bursts_is_read_to_its_end():
+    """1.17.23 sweep: 'CODE123#ab' then, 200 ms later, 'c-state' was cut at the first burst."""
+    result, _shown = _drive([b"CODE123#ab"], typed_rest="c-state")
+    assert result == "CODE123#abc-state"

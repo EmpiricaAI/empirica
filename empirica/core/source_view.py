@@ -188,6 +188,15 @@ def load(conn, item: dict, project_root: str) -> dict | None:
     return _load_artifact(conn, item["id"])
 
 
+def _is_pdf(path: str) -> bool:
+    """The file really is a PDF: its first bytes say so, whatever its name (a stored PDF may have no extension)."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
 _EMBED_MAX = 8 * 1024 * 1024
 #: Said when a source's file is not shown, by reason (pass-2 audit: one message covered three different cases).
 _MISSING_TEXT = {
@@ -201,7 +210,6 @@ def _embed(path: str) -> str:
     """A data: URI for a file up to 8 MB, so the page needs no link into the practice's hidden folders (snap browsers
     cannot read them, 2026-12-04); larger files keep a file:// link."""
     import base64
-    import mimetypes
 
     p = Path(path)
     try:
@@ -288,7 +296,7 @@ def render_html(view: dict) -> str:
     elif display == "image" and path:
         body = f'<img src="{esc(_embed(path))}" alt="{title}">'
     elif display == "pdf" and path:
-        if (mimetypes.guess_type(path)[0] or "") == "application/pdf":
+        if _is_pdf(path):
             body = f'<embed src="{esc(_embed(path))}" type="application/pdf" width="100%" height="90%">'
         else:  # the address said pdf but the file is not one (svg, html): never embedded, it could run script (A5)
             body = f"<p>The file is not a PDF: {esc(Path(path).name)}</p>"

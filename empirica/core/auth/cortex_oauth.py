@@ -145,16 +145,20 @@ def _read_code_with_keys(authorize_url: str, *, read_burst, write, read_line) ->
         if not burst:
             raise RuntimeError("no input to paste the code into (stdin closed)")
         text = burst.decode("utf-8", "ignore")
-        if len(burst) > 1:  # a paste: the code, up to the end of its line
-            return text.replace("\r", "\n").split("\n", 1)[0].strip()
+        if len(burst) > 1:  # a paste: the code, up to the end of its line, however many bursts it arrives in
+            text = text.replace("\r", "\n")
+            if "\n" in text:
+                return text.split("\n", 1)[0].strip()
+            write(text)
+            return (text + read_line()).strip()  # the rest of a slow paste (ssh, mosh) arrives on the line
         if text == "c":
             write(_osc52(authorize_url) + "  ✓ link copied to your clipboard (where the terminal allows it)\n")
             continue
         if text in ("q", "\x03", "\x04"):
             raise RuntimeError("sign-in cancelled")
-        write("Paste the code the page shows: " + ("" if text in ("\r", "\n", "o") else text))
-        rest = read_line()
-        return ((text if text not in ("\r", "\n", "o") else "") + rest).strip()
+        typed = "" if text in ("\r", "\n") else text
+        write("Paste the code the page shows: " + typed)
+        return (typed + read_line()).strip()
 
 
 def _terminal_keys(authorize_url: str) -> str | None:

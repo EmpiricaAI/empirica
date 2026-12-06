@@ -112,7 +112,7 @@ def claude_link(text: str) -> str | None:
     gallery, claude.ai/code/artifacts, before it; sweep C4), else the first claude.ai link."""
     links = [m.group(0).rstrip(".,)") for m in _CLAUDE_LINK.finditer(text or "")]
     for link in links:
-        if re.search(r"/artifact/[A-Za-z0-9_-]+", link):
+        if re.match(r"https://claude\.ai/(?:code/)?artifact/[A-Za-z0-9_-]+(?:[/?#.]|$)", link):
             return link
     return links[0] if links else None
 

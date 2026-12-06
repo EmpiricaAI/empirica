@@ -23,6 +23,7 @@ def _real():
 def test_the_environment_id_wins(monkeypatch):
     sr = _real()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "conv-123")
+    monkeypatch.setattr(sr, "_descends_from", lambda pid: True)
     monkeypatch.setattr(sr, "get_tty_session", lambda: {"claude_session_id": None})
     assert sr.get_claude_session_id() == "conv-123"
 
@@ -38,7 +39,9 @@ def test_a_new_session_records_its_practitioner(monkeypatch, tmp_path):
     from empirica.data.session_database import SessionDatabase
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "conv-xyz")
-    monkeypatch.setattr(_pinned, "get_claude_session_id", _real().get_claude_session_id)
+    real = _real()
+    monkeypatch.setattr(real, "_descends_from", lambda pid: True)
+    monkeypatch.setattr(_pinned, "get_claude_session_id", real.get_claude_session_id)
     db = SessionDatabase(db_path=str(tmp_path / "s.db"))
     try:
         sid = db.create_session(ai_id="t")
@@ -46,3 +49,19 @@ def test_a_new_session_records_its_practitioner(monkeypatch, tmp_path):
     finally:
         db.close()
     assert row[0] == "conv-xyz"
+
+
+def test_an_inherited_id_outside_the_conversation_is_ignored(monkeypatch):
+    """1.17.23 sweep: a pane of a tmux server started from Claude Code inherits the variable; it is not that conversation."""
+    sr = _real()
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "conv-old")
+    monkeypatch.setenv("CLAUDE_PID", "999999")
+    monkeypatch.setattr(sr, "get_tty_session", lambda: {"claude_session_id": "tty-own"})
+    assert sr.get_claude_session_id() == "tty-own"
+
+
+def test_this_process_descends_from_itself():
+    import os
+
+    assert _real()._descends_from(str(os.getpid())) is True
+    assert _real()._descends_from("not-a-pid") is False

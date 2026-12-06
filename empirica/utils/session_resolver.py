@@ -596,6 +596,27 @@ def write_tty_session(
         return False
 
 
+def _descends_from(pid: str | None, max_depth: int = 40) -> bool:
+    """True when this process is ``pid`` or one of its descendants (walking parents)."""
+    try:
+        target = int(pid or "")
+    except ValueError:
+        return False
+    try:
+        import psutil
+
+        proc = psutil.Process(os.getpid())
+        for _ in range(max_depth):
+            if proc is None:
+                return False
+            if proc.pid == target:
+                return True
+            proc = proc.parent()
+    except Exception:
+        return False
+    return False
+
+
 def get_claude_session_id() -> str | None:
     """Get the Claude Code session ID for the current terminal.
 
@@ -609,7 +630,9 @@ def get_claude_session_id() -> str | None:
     # as session_id. The TTY file is a fallback for shells outside that tree: it can be stale or hold a null id (0 of
     # 868 sessions on one seat recorded a practitioner, goal c492895d).
     env_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
-    if env_id:
+    # Only inside that conversation's process tree: a tmux server started from Claude Code's Bash tool passes the
+    # variable to every later pane, which would then be attributed to the conversation forever (1.17.23 sweep).
+    if env_id and _descends_from(os.environ.get("CLAUDE_PID")):
         return env_id
     session = get_tty_session()
     return session.get("claude_session_id") if session else None
