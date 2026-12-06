@@ -239,3 +239,11 @@ def test_a_sibling_still_shared_keeps_the_cortex_row_shared(cur, monkeypatch):
     monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append(body) or (200, {"ok": True}))
     out = gc._source_visibility_to_cortex(cur, "s-held", "local")
     assert sent == [{"visibility": "shared"}] and out["sent"] == "shared" and "still shared" in out["hint"]
+
+
+def test_no_sibling_hint_when_there_is_no_sibling(cur, monkeypatch):
+    """Round three: a rejected request ('Shared') on a lone row produced a hint naming a sibling that does not exist."""
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(gc, "_patch_json", lambda *a: (200, {"ok": True}))
+    out = gc._source_visibility_to_cortex(cur, "s-held", "shared")  # the row still holds 'local'; no sibling
+    assert out["sent"] == "local" and "hint" not in out
