@@ -10,38 +10,6 @@ from .base import BaseRepository
 class TokenRepository(BaseRepository):
     """Handles token savings tracking"""
 
-    def log_token_saving(self, session_id: str, saving_type: str, tokens_saved: int, evidence: str) -> str:
-        """
-        Log a token saving event
-
-        Args:
-            session_id: Session UUID
-            saving_type: Type of saving (e.g., 'doc_awareness', 'finding_reuse', 'mistake_prevention', 'handoff_efficiency')
-            tokens_saved: Estimated tokens saved
-            evidence: What was avoided/reused
-
-        Returns:
-            saving_id: UUID string
-        """
-        import logging
-
-        logger = logging.getLogger(__name__)
-
-        saving_id = str(uuid.uuid4())
-        self._execute(
-            """
-            INSERT INTO token_savings (
-                id, session_id, saving_type, tokens_saved, evidence
-            ) VALUES (?, ?, ?, ?, ?)
-        """,
-            (saving_id, session_id, saving_type, tokens_saved, evidence),
-        )
-
-        self.commit()
-        logger.info(f"💰 Token saving logged: {tokens_saved} tokens ({saving_type})")
-
-        return saving_id
-
     def get_session_token_savings(self, session_id: str) -> dict:
         """
         Get token savings summary for a session

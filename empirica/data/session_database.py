@@ -3108,10 +3108,6 @@ class SessionDatabase:
             source_ids=source_ids,
         )
 
-    def log_token_saving(self, session_id: str, saving_type: str, tokens_saved: int, evidence: str) -> str:
-        """Log token saving (delegates to TokenRepository)"""
-        return self.tokens.log_token_saving(session_id, saving_type, tokens_saved, evidence)
-
     def get_session_token_savings(self, session_id: str) -> dict:
         """Get token savings summary (delegates to TokenRepository)"""
         return self.tokens.get_session_token_savings(session_id)

@@ -491,57 +491,6 @@ class GoalDataRepository(BaseRepository):
         # re-labelled, and the caller has no other way to learn that.
         return cur.rowcount > 0
 
-    def get_stale_goals(self, session_id: str | None = None, project_id: str | None = None) -> list[dict]:
-        """Get stale goals for a session or project
-
-        Args:
-            session_id: Optional session UUID filter
-            project_id: Optional project UUID filter (checks all sessions in project)
-
-        Returns:
-            List of stale goal dicts with stale_since metadata
-        """
-        if session_id:
-            cursor = self._execute(
-                """
-                SELECT id, objective, status, scope, goal_data, created_timestamp
-                FROM goals
-                WHERE session_id = ? AND status = 'stale'
-                ORDER BY created_timestamp DESC
-            """,
-                (session_id,),
-            )
-        elif project_id:
-            cursor = self._execute(
-                """
-                SELECT g.id, g.objective, g.status, g.scope, g.goal_data, g.created_timestamp
-                FROM goals g
-                JOIN sessions s ON g.session_id = s.session_id
-                WHERE s.project_id = ? AND g.status = 'stale'
-                ORDER BY g.created_timestamp DESC
-            """,
-                (project_id,),
-            )
-        else:
-            return []
-
-        stale_goals = []
-        for row in cursor.fetchall():
-            goal_data = json.loads(row[4]) if row[4] else {}
-            stale_goals.append(
-                {
-                    "goal_id": row[0],
-                    "objective": row[1],
-                    "status": row[2],
-                    "scope": json.loads(row[3]) if row[3] else {},
-                    "stale_since": goal_data.get("stale_since"),
-                    "stale_reason": goal_data.get("stale_reason"),
-                    "created_timestamp": row[5],
-                }
-            )
-
-        return stale_goals
-
     def _one_goal_id(self, goal_id: str | None) -> str | None:
         """The single full goal id a (prefix) id names, or None when it is blank, too short or ambiguous.
 
@@ -748,38 +697,3 @@ class GoalDataRepository(BaseRepository):
             for r in rows:
                 self._restamp_note(r["id"], "archived")
         return rows
-
-    def refresh_goal(self, goal_id: str) -> bool:
-        """No-op — stale status removed. Goals stay in_progress across compaction.
-
-        Kept for backward compatibility with CLI command.
-
-        Args:
-            goal_id: Goal UUID
-
-        Returns:
-            True if goal exists and is in_progress, False otherwise
-        """
-        cursor = self._execute(
-            """
-            SELECT goal_data FROM goals WHERE id = ? AND status = 'in_progress'
-        """,
-            (goal_id,),
-        )
-        row = cursor.fetchone()
-
-        if not row:
-            return False
-
-        goal_data = json.loads(row[0]) if row[0] else {}
-        goal_data["refreshed_at"] = time.time()
-
-        self._execute(
-            """
-            UPDATE goals SET goal_data = ? WHERE id = ?
-        """,
-            (json.dumps(goal_data), goal_id),
-        )
-
-        self.commit()
-        return True
