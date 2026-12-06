@@ -27,7 +27,6 @@ from .command_handlers.issue_capture_commands import (
 from .command_handlers.resolve_command import handle_resolve_command
 from .command_handlers.utility_commands import (
     handle_efficiency_report,
-    handle_log_token_saving,
     handle_qdrant_cleanup_command,
     handle_qdrant_status_command,
 )
@@ -60,13 +59,13 @@ class GroupedHelpFormatter(argparse.RawDescriptionHelpFormatter):
                     "\nCore Commands:\n",
                     "=" * 60 + "\n",
                     "\n  Workflow:\n",
-                    "    preflight-submit (pre)    Start measurement transaction\n",
+                    "    preflight-submit           Start measurement transaction\n",
                     "    check-submit (check)      Gate: ready to act?\n",
-                    "    postflight-submit (post)   Close transaction, measure learning\n",
+                    "    postflight-submit          Close transaction, measure learning\n",
                     "\n  Epistemic Artifacts (record what you learn):\n",
-                    "    finding-log (fl)           What was learned\n",
-                    "    unknown-log (ul)           What needs investigation\n",
-                    "    deadend-log (de)           Approach that didn't work\n",
+                    "    finding-log                What was learned\n",
+                    "    unknown-log                What needs investigation\n",
+                    "    deadend-log                Approach that didn't work\n",
                     "    mistake-log                Error to avoid in future\n",
                     "    assumption-log             Unverified belief\n",
                     "    decision-log               Choice with rationale\n",
@@ -86,8 +85,8 @@ class GroupedHelpFormatter(argparse.RawDescriptionHelpFormatter):
                     "    goals-list (gl)            List goals\n",
                     "    goals-complete             Mark goal done\n",
                     "\n  Context:\n",
-                    "    session-create (sc)        Start session\n",
-                    "    project-bootstrap (pb)     Load project context\n",
+                    "    session-create             Start session\n",
+                    "    project-bootstrap          Load project context\n",
                     "    project-switch             Switch active project\n",
                     "    project-search             Search knowledge (Qdrant)\n",
                     "\n  Monitoring:\n",
@@ -506,8 +505,6 @@ _HELP_CATEGORIES = {
         "goals-ready",
         "goals-resume",
         "goals-mark-stale",
-        "goals-get-stale",
-        "goals-refresh",
     ],
     "logging": [
         "finding-log",
@@ -577,7 +574,6 @@ _HELP_CATEGORIES = {
         "entity-reindex",
         "engagement-list",
         "engagement-show",
-        "engagement-walk",
     ],
     "checkpoint": [
         "checkpoint-create",
@@ -1054,7 +1050,6 @@ def main(args=None):
             "skill-fetch": handle_skill_fetch_command,
             "skill-extract": handle_skill_extract_command,
             # Utility commands
-            "log-token-saving": handle_log_token_saving,
             "efficiency-report": handle_efficiency_report,
             # Qdrant maintenance commands
             "qdrant-cleanup": handle_qdrant_cleanup_command,
@@ -1071,7 +1066,6 @@ def main(args=None):
             # Monitor commands
             "system-status": handle_system_status_command,
             "assess-state": handle_assess_state_command,
-            "mco-load": handle_mco_load_command,
             "trajectory-project": handle_trajectory_project_command,
             "compact-analysis": handle_compact_analysis,
             "commit-context": handle_commit_context_command,
@@ -1157,7 +1151,6 @@ def main(args=None):
             "entity-reindex": handle_entity_reindex_command,
             "engagement-list": handle_engagement_list_command,
             "engagement-show": handle_engagement_show_command,
-            "engagement-walk": handle_engagement_walk_command,
             "engagement-focus": handle_engagement_focus_command,
             "project-search": handle_project_search_command,
             "project-embed": handle_project_embed_command,
@@ -1229,14 +1222,9 @@ def main(args=None):
             "goals-ready": handle_goals_ready_command,
             "goals-resume": handle_goals_resume_command,
             "goals-mark-stale": handle_goals_mark_stale_command,
-            "goals-get-stale": handle_goals_get_stale_command,
             "goals-activate": handle_goals_activate_command,
-            "goal-activate": handle_goals_activate_command,
             "goals-reopen": handle_goals_reopen_command,
-            "goal-reopen": handle_goals_reopen_command,
             "goals-archive": handle_goals_archive_command,
-            "goal-archive": handle_goals_archive_command,
-            "goals-refresh": handle_goals_refresh_command,
             # Vision commands
             "vision": handle_vision_analyze,
             # Epistemics commands
@@ -1329,42 +1317,15 @@ def main(args=None):
             # === ALIASES ===
             # Argparse registers aliases for --help, but handler lookup needs them too
             # CASCADE aliases
-            "pre": handle_preflight_submit_command,
             "preflight": handle_preflight_submit_command,
-            "post": handle_postflight_submit_command,
             "postflight": handle_postflight_submit_command,
             # Session aliases
-            "sc": handle_session_create_command,
-            "sl": handle_sessions_list_command,
-            "sr": handle_sessions_resume_command,
             "session-list": handle_sessions_list_command,
-            "session-show": handle_sessions_show_command,
-            "session-export": handle_sessions_export_command,
-            "session-resume": handle_sessions_resume_command,
             # Goal aliases
             "gc": handle_goals_create_command,
             "gl": handle_goals_list_command,
             "goal-create": handle_goals_create_command,
-            "goal-list": handle_goals_list_command,
             "goal-complete": handle_goals_complete_command,
-            "goal-progress": handle_goals_progress_command,
-            "goal-add-task": handle_goals_add_task_command,
-            "goal-complete-task": handle_goals_complete_task_command,
-            # Logging aliases
-            "fl": handle_finding_log_command,
-            "ul": handle_unknown_log_command,
-            "de": handle_deadend_log_command,
-            # Project aliases
-            "pb": handle_project_bootstrap_command,
-            "bootstrap": handle_project_bootstrap_command,
-            # Message aliases
-            "msg-send": handle_message_send_command,
-            "ms": handle_message_send_command,
-            "msg-inbox": handle_message_inbox_command,
-            "mi": handle_message_inbox_command,
-            "msg-read": handle_message_read_command,
-            "mr": handle_message_read_command,
-            "msg-reply": handle_message_reply_command,
         }
 
         if parsed_args.command in command_handlers:

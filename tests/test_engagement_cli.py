@@ -20,7 +20,6 @@ import pytest
 from empirica.cli.command_handlers.engagement_commands import (
     handle_engagement_list_command,
     handle_engagement_show_command,
-    handle_engagement_walk_command,
 )
 from empirica.data.repositories.workspace_db import WorkspaceDBRepository
 
@@ -94,7 +93,7 @@ def test_list_org_filter(capsys):
     assert any(e["engagement_id"] == "e-acme-ticket" for e in lst["engagements"])
 
 
-# ── show / walk ──────────────────────────────────────────────────────────────
+# ── show ───────────────────────────────────────────────────────────────────
 
 
 def test_show_returns_engagement(capsys):
@@ -108,14 +107,3 @@ def test_show_missing_errors(capsys):
     code, payload = _run(handle_engagement_show_command, _args(engagement_id="nope"), capsys)
     assert code == 1
     assert payload["ok"] is False
-
-
-def test_walk_returns_nodes(capsys):
-    _seed("e-walk", "Walk", domain="support", org="acme")
-    code, payload = _run(handle_engagement_walk_command, _args(engagement_id="e-walk", depth=2), capsys)
-    assert code == 0
-    assert any(n["entity_id"] == "e-walk" for n in payload["nodes"])
-    # The ticket_of edge to the org is recorded even though the org entity
-    # itself isn't registered in this test (the seed only writes the membership
-    # edge; the org is minted separately via entity-create).
-    assert any(edge.get("group_id") == "acme" and edge.get("role") == "ticket_of" for edge in payload["edges"])

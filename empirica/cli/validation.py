@@ -350,7 +350,7 @@ class PostflightInput(BaseModel):
         learnings: Distilled key learnings from the transaction
             (optional, max 5000 chars).
         goal_id: Optional goal UUID this transaction was working on,
-            for goal-progress linkage.
+            for goal progress linkage.
 
     Raises:
         ValueError: via field validators when session_id is empty,

@@ -1,6 +1,6 @@
 # Skills — what ships, when each fires, which are load-bearing
 
-Empirica ships **29 skills** with the Claude Code plugin. They are *lazy*: a
+Empirica ships **27 skills** with the Claude Code plugin. They are *lazy*: a
 skill does nothing until it is loaded, so knowing when each one fires matters
 more than knowing what it contains.
 
@@ -86,16 +86,14 @@ ship in this plugin — they are not Cortex-gated.
 
 ---
 
-## Scheduled bodies — not invoked by you
-
-These are loop bodies. The scheduler loads them when a cron entry fires; you
-do not call them.
+## Scheduled loops
 
 | Skill | Fires when |
 |---|---|
 | **`/loop-cron`** | Registering periodic background work — the template other cron loops build on |
-| **`/message-cleanup`** | Daily (default 03:17), prunes expired git-notes mesh messages. The opt-in loop runs `empirica message-cleanup` itself, so this skill is no longer needed; it is removed in 1.18.0 |
-| **`/services-audit-cron`** | Biweekly. Scheduling moved into `/services-auditor` ("Scheduling an unattended audit"); this skill is removed in 1.18.0 |
+
+The opt-in `message-cleanup` loop needs no skill: its timer runs `empirica message-cleanup` itself. Scheduling an
+unattended services audit is a section of `/services-auditor`.
 
 > **Cron is opt-in and never installed by default.** A scheduled loop exists
 > only because someone registered it. Wake-on-event is preferred wherever the

@@ -800,10 +800,8 @@ EMPIRICA_TIER1_PREFIXES = (
     "empirica epistemics-list",
     "empirica epistemics-show",
     "empirica goals-list",
-    "empirica goal-list",
-    "empirica gl",  # Goal list + aliases
+    "empirica gl",  # Goal list + alias
     "empirica goals-progress",
-    "empirica goal-progress",  # Goal progress + alias
     "empirica goals-get-tasks",
     "empirica goals-discover",
     "empirica goal-analysis",  # Goal queries
@@ -839,7 +837,6 @@ EMPIRICA_TIER1_PREFIXES = (
     "empirica sentinel-status",
     "empirica sentinel-check",  # Sentinel queries - read-only
     "empirica goals-search",
-    "empirica goals-get-stale",  # Goal queries - read-only
     "empirica unknown-list",  # Artifact queries - read-only
     "empirica compliance-report",  # Compliance report - read-only
     "empirica workspace-list",
@@ -914,9 +911,7 @@ EMPIRICA_TIER2_PREFIXES = (
     "empirica goals-complete",
     "empirica goal-complete",  # Goal complete + alias
     "empirica goals-add-task",
-    "empirica goal-add-task",  # Add task + alias
     "empirica goals-complete-task",
-    "empirica goal-complete-task",  # Complete task + alias
     "empirica goals-add-dependency",
     "empirica goals-resume",  # Goal management
     "empirica goals-claim",
@@ -937,8 +932,7 @@ EMPIRICA_TIER2_PREFIXES = (
     "empirica sentinel-orchestrate",
     "empirica sentinel-load-profile",  # Sentinel management
     "empirica artifacts-generate",  # Artifact generation
-    "empirica goals-mark-stale",
-    "empirica goals-refresh",  # Goal staleness management
+    "empirica goals-mark-stale",  # Goal staleness management
     "empirica goals-prune",  # Bulk close stale/duplicate/planned goals (dry-run default)
     "empirica goals-archive",  # Archive completed goals (dry-run default; --apply mutates) — goal-lifecycle hygiene
     "empirica goals-reopen",  # Un-archive / reopen a goal — the inverse of archive/complete
@@ -1165,7 +1159,7 @@ def is_safe_empirica_command(command: str) -> bool:
     # The explicit list above cannot keep up. Measured 2026-07-27: the CLI exposes
     # 279 verbs and 41 read-only ones were absent from both tiers — so they were
     # DENIED pre-CHECK, including the whole `engagement-*` family (a peer practice
-    # hit exactly that), `session-show`, `sources-map` and `projects-list`. Reading
+    # hit exactly that), `sessions-show`, `sources-map` and `projects-list`. Reading
     # is noetic; denying a read teaches the practitioner to rubber-stamp a CHECK to
     # get at information, which corrupts the gate's meaning far more than it
     # protects anything.
@@ -1588,13 +1582,10 @@ _RECOVERY_MEASUREMENT_PREFIXES = (
     "empirica goals-create",
     "empirica goal-create",
     "empirica goals-add-task",
-    "empirica goal-add-task",
     "empirica goals-complete",
     "empirica goal-complete",
     "empirica goals-complete-task",
-    "empirica goal-complete-task",
     "empirica goals-list",
-    "empirica goal-list",
     # Recovery / self-heal — must run even from a stale-gated box.
     "empirica doctor",
     "empirica diagnose",

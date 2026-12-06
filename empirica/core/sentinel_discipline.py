@@ -598,7 +598,7 @@ _GOAL_VERB = re.compile(
     r"(?<![\w.-])empirica(?:\.[\w.]+)?[\"']?"  # `python -m empirica.cli ...` (13th pass), `"/path/empirica" gc` (14th)
     # global options may come first, in any spelling argparse takes (`--verbose`, `-vv`, `--verb`, `--config f`)
     r"(?:(?:\s|\\\n)+(?:--conf\w*(?:=\S+|(?:\s|\\\n)+(?:\"[^\"]*\"|'[^']*'|\S+))|-[\w-]+))*"  # --conf, quoted paths
-    r"(?:\s|\\\n)+[\"']?(goals?-create|gc|goals?-add-task)[\"']?(?![\w-])"  # a quoted verb is still the verb
+    r"(?:\s|\\\n)+[\"']?(goals?-create|gc|goals-add-task)[\"']?(?![\w-])"  # a quoted verb is still the verb
 )
 #: Anything on the line that can run quoted text as commands: then no quoted mention is exempt.
 _EXECUTES_TEXT = re.compile(

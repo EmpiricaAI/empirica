@@ -17,9 +17,7 @@ def add_message_parsers(subparsers):
     """Register message command parsers."""
 
     # message-send
-    send_parser = subparsers.add_parser(
-        "message-send", aliases=["msg-send", "ms"], help="Send message to another agent via git notes"
-    )
+    send_parser = subparsers.add_parser("message-send", help="Send message to another agent via git notes")
     send_parser.add_argument("config", nargs="?", help="JSON config file or - for stdin (AI-first mode)")
     send_parser.add_argument("--from-ai-id", help="Sender AI ID (optional, default: claude-code)")
     send_parser.add_argument("--to-ai-id", help="Recipient AI ID or * for broadcast (required)")
@@ -65,9 +63,7 @@ def add_message_parsers(subparsers):
     send_parser.set_defaults(func=handle_message_send_command)
 
     # message-inbox
-    inbox_parser = subparsers.add_parser(
-        "message-inbox", aliases=["msg-inbox", "mi"], help="Check inbox for messages addressed to this agent"
-    )
+    inbox_parser = subparsers.add_parser("message-inbox", help="Check inbox for messages addressed to this agent")
     inbox_parser.add_argument("--ai-id", required=True, help="Your AI ID (required)")
     inbox_parser.add_argument("--machine", help="Your machine hostname (optional, auto-detected)")
     inbox_parser.add_argument("--channel", help="Filter by channel (optional)")
@@ -84,7 +80,7 @@ def add_message_parsers(subparsers):
     inbox_parser.set_defaults(func=handle_message_inbox_command)
 
     # message-read
-    read_parser = subparsers.add_parser("message-read", aliases=["msg-read", "mr"], help="Mark a message as read")
+    read_parser = subparsers.add_parser("message-read", help="Mark a message as read")
     read_parser.add_argument("--message-id", required=True, help="Message UUID (required)")
     read_parser.add_argument("--channel", required=True, help="Channel name (required)")
     read_parser.add_argument("--ai-id", required=True, help="Your AI ID (required)")
@@ -93,7 +89,7 @@ def add_message_parsers(subparsers):
     read_parser.set_defaults(func=handle_message_read_command)
 
     # message-reply
-    reply_parser = subparsers.add_parser("message-reply", aliases=["msg-reply"], help="Reply to a message")
+    reply_parser = subparsers.add_parser("message-reply", help="Reply to a message")
     reply_parser.add_argument("config", nargs="?", help="JSON config file or - for stdin")
     reply_parser.add_argument("--message-id", help="Original message ID (required)")
     reply_parser.add_argument("--channel", help="Channel of original message (required)")

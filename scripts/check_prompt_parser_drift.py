@@ -90,7 +90,7 @@ _PROSE_NOUNS = frozenset(
 
 # Verbs intentionally NOT part of the AI-prompt surface — coverage gaps here are
 # expected, not drift. (Aliases need no entry: they're in the live verb set, so
-# a mention of `empirica fl` resolves fine.)
+# a mention of `empirica gl` resolves fine.)
 _ALLOW_UNMENTIONED = frozenset(
     {
         "help",
@@ -105,7 +105,6 @@ _ALLOW_UNMENTIONED = frozenset(
         "chat",
         "query",
         "edit-with-confidence",
-        "mco-load",
         "system-status",
         "forgejo-publish",
         "training-export",

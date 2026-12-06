@@ -49,7 +49,7 @@ def add_cascade_parsers(subparsers):
     # ── preflight-submit ────────────────────────────────────────────────
     preflight_submit_parser = subparsers.add_parser(
         "preflight-submit",
-        aliases=["pre", "preflight"],
+        aliases=["preflight"],
         help=(
             "Open an epistemic transaction. Records baseline vectors + task "
             "context as the starting measurement point. Must be called before "
@@ -138,21 +138,14 @@ def add_cascade_parsers(subparsers):
             "findings from the active transaction directly."
         ),
     )
-    # Mutually exclusive: --unknowns / --remaining-unknowns alias pair
-    unknowns_group = check_parser.add_mutually_exclusive_group(required=False)
-    unknowns_group.add_argument(
+    check_parser.add_argument(
         "--unknowns",
         dest="unknowns",
         help=(
             "Open unknowns at the gate, as a JSON array (legacy mode). "
             "Usually unnecessary — the gate reads logged unknowns from the "
-            "active transaction directly. See also --remaining-unknowns."
+            "active transaction directly."
         ),
-    )
-    unknowns_group.add_argument(
-        "--remaining-unknowns",
-        dest="unknowns",
-        help="Alias for --unknowns (legacy compatibility shim).",
     )
     check_parser.add_argument(
         "--confidence",
@@ -250,7 +243,7 @@ def add_cascade_parsers(subparsers):
     # ── postflight-submit ───────────────────────────────────────────────
     postflight_submit_parser = subparsers.add_parser(
         "postflight-submit",
-        aliases=["post", "postflight"],
+        aliases=["postflight"],
         help=(
             "Close the epistemic transaction. Records final vectors + a "
             "reasoning narrative describing what changed since PREFLIGHT. "
@@ -283,11 +276,6 @@ def add_cascade_parsers(subparsers):
             "what you shipped, what residual unknowns carry into the next "
             "transaction."
         ),
-    )
-    postflight_submit_parser.add_argument(
-        "--changes",
-        dest="reasoning",
-        help="Deprecated alias for --reasoning. Use --reasoning instead.",
     )
     postflight_submit_parser.add_argument(
         "--output",
