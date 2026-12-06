@@ -2945,6 +2945,11 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
     """Tell Cortex a source's new visibility (pass-2 audit 2026-12-04: a source moved from shared to local stayed shared
     on Cortex). None when there is nothing to tell (Cortex never had it and it stays off Cortex); else what happened,
     so a change Cortex did not take is said, never hidden."""
+    archived = cursor.execute("SELECT COALESCE(archived, 0) FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
+    if archived and archived[0]:
+        return (
+            None  # an archived source is off Cortex (or held open by a live sibling); its visibility edit stays local
+        )
     row = cursor.execute("SELECT cortex_uuid, visibility FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
     cuuid = row[0] if row else None
     if row and row[1]:

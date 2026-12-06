@@ -3585,6 +3585,43 @@ def _hard_delete_source_memory_embed(project_id: str, source_id: str) -> int | N
         return None
 
 
+def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) -> dict | None:
+    """What archiving a source does on Cortex (1.18.1, sweep leftovers): nothing when it never reached Cortex; when other
+    live local sources share its Cortex row (Cortex hash-matches within a practice), the row stays and gets the most
+    open tier they hold; otherwise the Cortex row is archived, by the id Cortex knows it under (cortex_uuid, which can
+    differ from the local id after a hash match)."""
+    try:
+        row = cur.execute("SELECT cortex_uuid FROM epistemic_sources WHERE id = ?", (full_id,)).fetchone()
+    except sqlite3.OperationalError:  # a store that predates cortex_uuid: archive by the local id, as before
+        return _push_source_archive_to_cortex(full_id, reason, target_id)
+    cuuid = row[0] if row else None
+    if not cuuid:
+        return None
+    from empirica.data.visibility import normalize_visibility
+
+    siblings = [
+        normalize_visibility(r[0])
+        for r in cur.execute(
+            "SELECT visibility FROM epistemic_sources WHERE cortex_uuid = ? AND id != ? AND COALESCE(archived, 0) = 0",
+            (cuuid, full_id),
+        ).fetchall()
+    ]
+    if siblings:
+        from empirica.cli.command_handlers.graph_commands import _cortex_creds, _patch_json
+
+        rank = {"local": 0, "shared": 1, "public": 2}
+        tier = max(siblings, key=lambda v: rank.get(v, 0))
+        url, key = _cortex_creds()
+        if not (url and key):
+            return {"synced": False, "kept": True, "error": "Cortex is not configured here"}
+        status, reply = _patch_json(f"{url.rstrip('/')}/v1/sources/{cuuid}", key, {"visibility": tier})
+        note = f"kept on Cortex: {len(siblings)} other local source(s) use the same Cortex row; it shows {tier}"
+        if status == 200:
+            return {"synced": True, "kept": True, "sent": tier, "hint": note}
+        return {"synced": False, "kept": True, "error": reply.get("error") or f"HTTP {status}", "hint": note}
+    return _push_source_archive_to_cortex(cuuid, reason, target_id)
+
+
 def _push_source_archive_to_cortex(full_id: str, reason: str, target_id: str | None) -> dict | None:
     """Best-effort `DELETE /v1/sources/{id}` to Cortex (Phase 1.5).
 
@@ -3773,7 +3810,7 @@ def handle_source_archive_command(args):
         memory_deleted = _hard_delete_source_memory_embed(project_id, full_id)
 
         # Optional Cortex sync (Phase 1.5) — no-op when env vars unset
-        cortex_status = _push_source_archive_to_cortex(full_id, reason, target_id)
+        cortex_status = _archive_on_cortex(cur, full_id, reason, target_id)
 
         result = {
             "ok": True,

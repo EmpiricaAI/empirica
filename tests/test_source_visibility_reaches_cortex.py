@@ -247,3 +247,43 @@ def test_no_sibling_hint_when_there_is_no_sibling(cur, monkeypatch):
     monkeypatch.setattr(gc, "_patch_json", lambda *a: (200, {"ok": True}))
     out = gc._source_visibility_to_cortex(cur, "s-held", "shared")  # the row still holds 'local'; no sibling
     assert out["sent"] == "local" and "hint" not in out
+
+
+# --- archive on Cortex (1.18.1: by cortex_uuid; kept while a live sibling uses the row) ---------------------------
+
+
+def test_archiving_with_a_live_sibling_keeps_the_cortex_row(cur, monkeypatch):
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    cur.execute("INSERT INTO epistemic_sources (id, cortex_uuid, visibility) VALUES ('s-sib', 'c-uuid-1', 'shared')")
+    sent = []
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append((url, body)) or (200, {"ok": True}))
+    monkeypatch.setattr(alc, "_push_source_archive_to_cortex", lambda *a: pytest.fail("the row is still used"))
+    out = alc._archive_on_cortex(cur, "s-held", "superseded", None)
+    assert out["kept"] is True and sent == [("https://c/v1/sources/c-uuid-1", {"visibility": "shared"})]
+
+
+def test_archiving_the_last_user_deletes_by_the_cortex_id(cur, monkeypatch):
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    cur.execute("UPDATE epistemic_sources SET cortex_uuid = 'c-other' WHERE id = 's-held'")
+    deleted = []
+    monkeypatch.setattr(
+        alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or {"synced": True}
+    )
+    alc._archive_on_cortex(cur, "s-held", "user_deleted", None)
+    assert deleted == ["c-other"]  # Cortex's id, not the local one
+
+
+def test_a_source_never_on_cortex_is_not_sent(cur, monkeypatch):
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    monkeypatch.setattr(alc, "_push_source_archive_to_cortex", lambda *a: pytest.fail("never on Cortex"))
+    assert alc._archive_on_cortex(cur, "s-never", "user_deleted", None) is None
+
+
+def test_a_visibility_edit_on_an_archived_source_stays_local(cur, monkeypatch):
+    cur.execute("UPDATE epistemic_sources SET archived = 1 WHERE id = 's-held'")
+    monkeypatch.setattr(gc, "_patch_json", lambda *a: pytest.fail("archived: nothing to tell Cortex"))
+    assert gc._source_visibility_to_cortex(cur, "s-held", "shared") is None
