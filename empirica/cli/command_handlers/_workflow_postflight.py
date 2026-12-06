@@ -1824,15 +1824,17 @@ def _cortex_graph_source_nodes(sdb, targets, seen_ids):
         return nodes
     try:
         _sph = ",".join("?" * len(_unknown))
-        _srows = sdb.conn.execute(
+        _cur = sdb.conn.execute(
             # visibility='local' is no-egress, as for the artifacts above (0f68032f #8); NULL reads as local (1.17.12 sweep).
             f"SELECT * FROM epistemic_sources WHERE id IN ({_sph}) AND COALESCE(visibility, 'local') != 'local'",
             tuple(_unknown),
-        ).fetchall()
-        for _s in _srows:
+        )
+        _names = [d[0] for d in _cur.description]
+        for _raw in _cur.fetchall():
+            # sqlite3.Row or a plain tuple, whichever row factory the connection has (second sweep B8)
+            _s = dict(_raw) if hasattr(_raw, "keys") else dict(zip(_names, _raw, strict=False))
             if _s["id"] in seen_ids:
                 continue
-            _s = dict(_s)
             _sd = {"title": _s["title"]}
             if _s.get("source_type"):
                 _sd["source_type"] = _s["source_type"]

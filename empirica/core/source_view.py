@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import mimetypes
 import re
 from pathlib import Path
 from typing import Any
@@ -287,7 +288,10 @@ def render_html(view: dict) -> str:
     elif display == "image" and path:
         body = f'<img src="{esc(_embed(path))}" alt="{title}">'
     elif display == "pdf" and path:
-        body = f'<embed src="{esc(_embed(path))}" type="application/pdf" width="100%" height="90%">'
+        if (mimetypes.guess_type(path)[0] or "") == "application/pdf":
+            body = f'<embed src="{esc(_embed(path))}" type="application/pdf" width="100%" height="90%">'
+        else:  # the address said pdf but the file is not one (svg, html): never embedded, it could run script (A5)
+            body = f"<p>The file is not a PDF: {esc(Path(path).name)}</p>"
     elif display in ("audio", "video") and path:
         body = f'<{display} controls src="{esc(_embed(path))}"></{display}>'
     elif uri:

@@ -39,6 +39,29 @@ def _file(session: str) -> Path:
     return _dir() / f"{safe}.jsonl"
 
 
+def _lock(f) -> None:
+    """An exclusive advisory lock on an open file, released when it closes; a no-op where fcntl is missing (Windows)."""
+    try:
+        import fcntl
+
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+    except (ImportError, OSError):
+        pass
+
+
+def _trim(path: Path) -> None:
+    """Past twice the cap, keep the newest reads and every produced entry; written aside and swapped in. Runs under
+    record()'s lock, so no append lands between the read and the swap."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if len(lines) > 2 * _MAX_ENTRIES:
+        produced = [x for x in lines if '"kind": "produced"' in x]
+        reads = [x for x in lines if '"kind": "produced"' not in x][-_MAX_ENTRIES:]
+        keep = [x for x in lines if x in set(produced) or x in set(reads)]
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text("\n".join(keep) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+
+
 def record(session: str, kind: str, ref: str, **extra) -> None:
     """Append one entry: kind is read, produced; never raises. Append-only on the hot path (parallel tool calls append
     safely); past twice the cap the file is trimmed to the newest reads plus EVERY produced entry, written aside and
@@ -46,16 +69,13 @@ def record(session: str, kind: str, ref: str, **extra) -> None:
     try:
         line = json.dumps({"ts": time.time(), "kind": kind, "ref": ref, **extra})
         path = _file(session)
-        with path.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-        lines = path.read_text(encoding="utf-8").splitlines()
-        if len(lines) > 2 * _MAX_ENTRIES:
-            produced = [x for x in lines if '"kind": "produced"' in x]
-            reads = [x for x in lines if '"kind": "produced"' not in x][-_MAX_ENTRIES:]
-            keep = [x for x in lines if x in set(produced) or x in set(reads)]
-            tmp = path.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text("\n".join(keep) + "\n", encoding="utf-8")
-            os.replace(tmp, path)
+        # A separate lock file: locking the data file itself would let a waiter append to the inode the trim swapped
+        # out. Appends and the trim are serialised across parallel hooks (second sweep pass #5).
+        with path.with_suffix(".lock").open("a") as lock:
+            _lock(lock)
+            with path.open("a", encoding="utf-8") as f:
+                f.write(line + "\n")
+            _trim(path)
     except OSError:
         pass
 
@@ -88,9 +108,13 @@ def is_deliverable_document(path: str) -> bool:
 
 
 def claude_link(text: str) -> str | None:
-    """The first claude.ai link in a tool's response (an Artifact publish or a Claude Docs create)."""
-    m = _CLAUDE_LINK.search(text or "")
-    return m.group(0).rstrip(".,)") if m else None
+    """The produced item's claude.ai link in a tool's response: an artifact link first (a result can also mention the
+    gallery, claude.ai/code/artifacts, before it; sweep C4), else the first claude.ai link."""
+    links = [m.group(0).rstrip(".,)") for m in _CLAUDE_LINK.finditer(text or "")]
+    for link in links:
+        if re.search(r"/artifact/[A-Za-z0-9_-]+", link):
+            return link
+    return links[0] if links else None
 
 
 def produced_from_tool(tool_name: str, tool_input: dict, tool_response) -> str | None:

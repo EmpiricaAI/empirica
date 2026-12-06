@@ -196,3 +196,34 @@ def test_a_citation_of_a_file_outside_any_repo_gets_no_identity(tmp_path, monkey
     finally:
         db.close()
     assert tuple(row) == (None, None)
+
+
+def test_postflight_source_nodes_work_on_plain_tuple_rows():
+    """Second sweep B8: dict(row) raised on a plain tuple and the bare except returned no nodes."""
+    from empirica.cli.command_handlers._workflow_postflight import _cortex_graph_source_nodes
+
+    conn = sqlite3.connect(":memory:")  # no row_factory: plain tuples
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, title TEXT, source_type TEXT, description TEXT, source_url TEXT, visibility TEXT, cortex_uuid TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('s1', 'Doc', 'document', NULL, 'https://x.example/a', 'shared', 'c-1')"
+    )
+    nodes = _cortex_graph_source_nodes(__import__("types").SimpleNamespace(conn=conn), ["s1"], set())
+    assert [n["ref"] for n in nodes] == ["s1"] and nodes[0]["data"]["cortex_uuid"] == "c-1"
+
+
+def test_nudge_reads_json_config_input(monkeypatch, capsys):
+    """Second sweep B6: with stdin config, a search-tagged artifact was never nudged and a cited one was."""
+    import argparse
+
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    monkeypatch.delenv("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE", raising=False)
+    args = argparse.Namespace(source_ids=None, cite_title=None, evidence_refs=None, epistemic_source=None)
+    alc._warn_unsourced_citations_if_needed(args, "a plain finding", config={"epistemic_source": "search"})
+    assert "source-provenance" in capsys.readouterr().err
+    alc._warn_unsourced_citations_if_needed(
+        args, "a plain finding", config={"epistemic_source": "search", "cite_title": "X"}
+    )
+    assert "source-provenance" not in capsys.readouterr().err

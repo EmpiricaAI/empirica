@@ -233,7 +233,7 @@
           {
             "type": "command",
             "command": "python3 PLUGIN_DIR/hooks/source-prompt.py",
-            "timeout": 10,
+            "timeout": 30,
             "allowFailure": true
           }
         ]

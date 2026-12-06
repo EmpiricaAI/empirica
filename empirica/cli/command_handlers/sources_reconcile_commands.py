@@ -419,8 +419,11 @@ def _catalogue_held(cortex_url, api_key) -> set[str] | None:
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8") or "[]")
+        if isinstance(data, dict) and data.get("has_more"):
+            return None  # more than one page: an incomplete list would re-push held bodies AND hide missing ones
         rows = data.get("sources", data) if isinstance(data, dict) else data
-        return {r.get("source_id") or r.get("id") for r in rows if r.get("body_hash") or r.get("retained_at")}
+        held = {r.get("source_id") or r.get("id") for r in rows if r.get("body_hash") or r.get("retained_at")}
+        return {h for h in held if h}
     except Exception:
         return None
 

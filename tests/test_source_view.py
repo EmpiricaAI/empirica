@@ -197,3 +197,12 @@ def test_json_is_pretty_printed():
 
     page = sv.render_html(_text_view("x.json", '{"a":1,"b":[1,2]}'))
     assert '"a": 1,\n  "b": [' in _h.unescape(re.sub(r"<[^>]+>", "", page))
+
+
+def test_a_pdf_address_whose_file_is_not_a_pdf_is_not_embedded(tmp_path):
+    """Second sweep A5: the embed took the file's own type, so an .svg behind a 'pdf' address could run script."""
+    f = tmp_path / "y.svg"
+    f.write_text("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>")
+    view = {"title": "T", "type": "document", "display": "pdf", "visibility": "local", "id": "x", "path": str(f)}
+    page = sv.render_html(view)
+    assert "<embed" not in page and "not a PDF" in page

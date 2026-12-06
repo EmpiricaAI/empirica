@@ -167,3 +167,32 @@ def test_a_document_at_the_repository_root_counts_as_registered(tmp_path, monkey
     conn.execute("INSERT INTO epistemic_sources VALUES ('r', 'README.md', 'README.md')")
     assert sp.registered(conn, str(tmp_path / "README.md")) is True
     assert sp.registered(conn, str(tmp_path / "docs" / "README.md")) is False
+
+
+def test_parallel_records_lose_nothing_across_a_trim(monkeypatch, tmp_path):
+    """Second sweep pass #5: an append between the trim's read and its swap was lost."""
+    import subprocess
+    import sys
+    import textwrap
+
+    script = textwrap.dedent(
+        """
+        import sys
+        from empirica.core import source_prompt as sp
+        sp._MAX_ENTRIES = 20
+        for n in range(40):
+            sp.record("par", "read", f"/w/{sys.argv[1]}/{n}.md")
+        sp.record("par", "produced", f"/w/{sys.argv[1]}/out.md")
+        """
+    )
+    env = {**__import__("os").environ, "HOME": str(tmp_path / "home")}
+    procs = [subprocess.Popen([sys.executable, "-c", script, str(k)], env=env) for k in range(6)]
+    assert all(p.wait(timeout=60) == 0 for p in procs)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    produced = {e["ref"] for e in sp.entries("par", 0.0, "produced")}
+    assert produced == {f"/w/{k}/out.md" for k in range(6)}
+
+
+def test_the_artifact_link_wins_over_the_gallery_link():
+    text = "See your gallery at https://claude.ai/code/artifacts. Published: https://claude.ai/code/artifact/abc123."
+    assert sp.claude_link(text) == "https://claude.ai/code/artifact/abc123"

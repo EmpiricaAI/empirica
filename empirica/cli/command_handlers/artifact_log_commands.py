@@ -137,18 +137,24 @@ def _detect_external_citations(text: str | None) -> list[str]:
     return found
 
 
-def _has_explicit_source(args) -> bool:
+def _has_explicit_source(args, config: dict | None = None) -> bool:
     """True if the artifact names where it came from: --source ids, --cite (an inline source), or --evidence refs.
 
     --epistemic-source is not provenance: it says HOW the artifact was reached (search, intuition), not WHAT it came
     from. Counting it as provenance silenced the nudge on exactly the search-based artifacts that need a source: 5 of 232
     in 30 days cited one (goal 26056aa1, 2026-12-03)."""
+    cfg = config or {}
     return bool(
-        getattr(args, "source_ids", None) or getattr(args, "cite_title", None) or getattr(args, "evidence_refs", None)
+        getattr(args, "source_ids", None)
+        or getattr(args, "cite_title", None)
+        or getattr(args, "evidence_refs", None)
+        or cfg.get("source_ids")
+        or cfg.get("cite_title")
+        or cfg.get("evidence_refs")
     )
 
 
-def _warn_unsourced_citations_if_needed(args, *texts: str | None) -> None:
+def _warn_unsourced_citations_if_needed(args, *texts: str | None, config: dict | None = None) -> None:
     """Prompt for a source when an artifact shows it came from something but names none. Non-blocking; the artifact still
     logs (David 2026-12-03: prompt now, check at POSTFLIGHT, never block logging).
 
@@ -157,7 +163,7 @@ def _warn_unsourced_citations_if_needed(args, *texts: str | None) -> None:
     model sees, so JSON output stays clean and the prompt still reaches it. EMPIRICA_SUPPRESS_PROVENANCE_NUDGE=1 silences it."""
     import os
 
-    if os.environ.get("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE") or _has_explicit_source(args):
+    if os.environ.get("EMPIRICA_SUPPRESS_PROVENANCE_NUDGE") or _has_explicit_source(args, config):
         return
     citations: list[str] = []
     for text in texts:
@@ -165,7 +171,11 @@ def _warn_unsourced_citations_if_needed(args, *texts: str | None) -> None:
         if len(citations) >= 3:
             citations = citations[:3]
             break
-    searched = getattr(args, "epistemic_source", None) in ("search", "mixed")
+    # JSON-config input carries the same fields as the flags (second sweep B6: config input was never nudged).
+    searched = (getattr(args, "epistemic_source", None) or (config or {}).get("epistemic_source")) in (
+        "search",
+        "mixed",
+    )
     if not citations and not searched:
         return
     reads: list[str] = []
@@ -1391,7 +1401,7 @@ def handle_finding_log_command(args):
         epistemic_source = (config_data or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)
 
         # Content-aware provenance nudge (non-blocking)
-        _warn_unsourced_citations_if_needed(args, finding)
+        _warn_unsourced_citations_if_needed(args, finding, config=config_data)
 
         # Store to SQLite (durable)
         finding_id = db.log_finding(
@@ -1551,7 +1561,7 @@ def handle_unknown_log_command(args):
             print_project_context(quiet=True)
 
         # Content-aware provenance nudge (non-blocking)
-        _warn_unsourced_citations_if_needed(args, unknown)
+        _warn_unsourced_citations_if_needed(args, unknown, config=config_data)
         due_ok, due_at = _due_or_refuse(config_data, args, ctx["output_format"])
         if not due_ok:
             return 1
@@ -2112,7 +2122,7 @@ def handle_deadend_log_command(args):
         epistemic_source = (config_data or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)
 
         # Content-aware provenance nudge (non-blocking)
-        _warn_unsourced_citations_if_needed(args, approach, why_failed)
+        _warn_unsourced_citations_if_needed(args, approach, why_failed, config=config_data)
 
         # Store to SQLite (durable)
         source_ids = _resolve_source_ids(args, ctx, db, locals().get("config_data"))
@@ -2268,7 +2278,7 @@ def handle_assumption_log_command(args):
         epistemic_source = (config_data or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)
 
         # Content-aware provenance nudge (non-blocking)
-        _warn_unsourced_citations_if_needed(args, assumption)
+        _warn_unsourced_citations_if_needed(args, assumption, config=config_data)
         due_ok, due_at = _due_or_refuse(config_data, args, ctx["output_format"])
         if not due_ok:
             return 1
@@ -2479,7 +2489,7 @@ def handle_decision_log_command(args):
         alternatives_json = json.dumps(alternatives_list) if alternatives_list else None
 
         # Content-aware provenance nudge (non-blocking)
-        _warn_unsourced_citations_if_needed(args, choice, rationale)
+        _warn_unsourced_citations_if_needed(args, choice, rationale, config=config_data)
 
         # Store to SQLite (durable)
         source_ids = _resolve_source_ids(args, ctx, db, locals().get("config_data"))
