@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The listener wakes named sessions: the input-box rule may carry the session name (named panes were never woken).
 - The session-end Cortex sync keeps the project id on an older core; statusline practitioner counts show `?` instead
   of a clean 0 when no session belongs to the practitioner.
-- **Security:** `filelock>=4.3.0` (30 advisories published 2026-12-05; transitive via huggingface_hub and torch).
+- **Security:** `filelock>=4.3.0` in the `api` extra (30 advisories published 2026-12-05; it arrives through fastembed).
 - The source-prompt hook costs about 23 ms per matched tool call (was 52 ms), keeps every produced document until
   POSTFLIGHT, and matches registered paths by whole path parts.
 
