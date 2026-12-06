@@ -207,7 +207,10 @@ class WakeResult:
     method: str  # 'tmux-send-keys' | 'unreachable'
 
 
-_PANE_RULE = re.compile(r"^[─━]{8,}$")
+# The input box's rule. A named session draws its name into it ("──── empirica-mesh-support ─"), so the rule may carry
+# one run of text between single spaces and a closing run of rule characters (prop_l7desotn, Philipp's seat: named
+# panes were never woken). Plain text, a short rule, or text without a closing rule is still not a rule.
+_PANE_RULE = re.compile(r"^[─━]{8,}(?: \S(?:.*\S)? [─━]+)?$")
 _PANE_SPINNER = re.compile(r"…\s*\(\d+[ms]")  # "Zesting… (12s", "Cogitating… (1m 5s"
 _PANE_BUSY_HINTS = ("esc to interrupt", "Running…")
 _PANE_CHOICE = re.compile(r"^\s*❯\s*\d+\.\s")  # "❯ 1. Yes": a dialog's selected option

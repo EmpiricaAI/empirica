@@ -235,3 +235,28 @@ def test_the_wake_types_a_visible_marker_because_a_blank_prompt_starts_no_turn(t
     keys = fake.sent[0][4:]
     assert keys == [ia.WAKE_MARKER, "Enter"], keys
     assert ia.WAKE_MARKER.strip(), "a marker of only whitespace would be the same dead wake"
+
+
+# --- a named session draws its name into the rule (prop_l7desotn, Philipp's seat; confirmed on cockpit-tv 2026-12-06) --
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "─" * 70 + " empirica-mesh-support ─",
+        "─" * 40 + " Fleet maintenance: empirica listener setup and monitoring ─",
+        "━" * 30 + " x ━━",
+    ],
+)
+def test_a_named_sessions_rule_still_frames_the_prompt(rule):
+    screen = "\n".join(["● Done.", "", rule, "❯ ", RULE, STATUS])
+    idle, reason = ia.pane_is_idle(screen)
+    assert idle, reason
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["❯ 1. Yes", "─ short ─", "text " + "─" * 12, "─" * 12 + " draft text", "─" * 12 + "  ─", "─" * 12 + " a b"],
+)
+def test_near_misses_are_not_a_rule(line):
+    assert not ia._PANE_RULE.match(line)
