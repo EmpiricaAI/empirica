@@ -7,6 +7,7 @@ Parser definitions are modularized in the parsers/ subdirectory.
 
 import argparse
 import json
+import re
 import sys
 import time
 
@@ -945,6 +946,34 @@ def _print_deprecation_notice(command, argv: list[str] | None = None, parser=Non
         pass
 
 
+def _removed_command_hint(word: str) -> str | None:
+    """'X was removed in V; use Y' for a command name config/removed_names.yaml records, instead of argparse's list of
+    every command (1.18.0 sweep: the replacement was recorded but nothing read it)."""
+    if not word or word.startswith("-"):
+        return None
+    try:
+        from pathlib import Path
+
+        import yaml
+
+        data = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "removed_names.yaml").read_text()) or {}
+    except Exception:
+        return None
+    for row in data.get("removed") or []:
+        name = str((row or {}).get("name") or "")
+        if name in (word, f"empirica {word}"):
+            use = row.get("replaced_by")
+            is_command = bool(use) and re.fullmatch(r"[a-z][a-z0-9-]*", str(use)) is not None
+            tail = f"; use `empirica {use}`" if is_command else (f"; use {use}" if use else "")
+            when = str(row.get("removed_in") or "")
+            guide = " See docs/guides/UPGRADE_TO_1.18.md." if when == "1.18.0" else ""
+            if when == "never existed":
+                return f"`empirica {word}` does not exist{tail}."
+            release = f" in {when}" if re.match(r"^\d+\.\d+", when) else ""
+            return f"`empirica {word}` was removed{release}{tail}.{guide}"
+    return None
+
+
 def main(args=None):
     """Main CLI entry point"""
     start_time = time.time()
@@ -976,6 +1005,10 @@ def main(args=None):
         # Stash the category for the handler below
         parsed_args._help_category = help_category
     else:
+        hint = _removed_command_hint(raw_args[0] if raw_args else "")
+        if hint:
+            print(hint, file=sys.stderr)
+            sys.exit(2)
         parsed_args = parser.parse_args(args)
 
     if not parsed_args.command:

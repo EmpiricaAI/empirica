@@ -59,5 +59,7 @@ removed:
   - {name: "checkpoint-load --format", removed_in: "1.18.0", replaced_by: "checkpoint-load --output", allowed_in: []}
   - {name: "delete-artifacts --dry-run", removed_in: "1.18.0", replaced_by: "nothing: preview is the default", allowed_in: []}
   - {name: "search_trajectories", removed_in: "1.18.0", replaced_by: "empirica project-search", allowed_in: []}
+  - {name: "skills/message-cleanup", removed_in: "1.18.0", replaced_by: "the message-cleanup command; its opt-in loop runs it",
+     allowed_in: []}
   - {name: "services-audit-cron", removed_in: "1.18.0", replaced_by: "the services-auditor skill's scheduling section",
      allowed_in: []}

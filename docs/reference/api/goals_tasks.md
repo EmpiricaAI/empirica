@@ -438,8 +438,6 @@ Generated from source. Every entry below exists; the signatures are the real one
 - `query_goals(self, session_id: str | None=None, is_completed: bool | None=None, scope: ScopeVector | None=None) -> list[Goal]` — Query goals with filters
 - `close(self)` — Close database connection
 - `mark_goals_stale(self, session_id: str, stale_reason: str='memory_compact') -> int` — Mark all in_progress goals for a session as stale
-- `get_stale_goals(self, session_id: str | None=None, project_id: str | None=None) -> list[dict[str, Any]]` — Get stale goals for a session or project
-- `refresh_goal(self, goal_id: str) -> bool` — Mark a stale goal as refreshed (AI has regained context)
 
 
 ### `empirica/core/tasks/repository.py`

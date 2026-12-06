@@ -94,7 +94,7 @@ class TestSingularAliasesRemoved:
         for alias in ("goal-add-task", "goal-complete-task"):
             rc, _out, err = _run([alias, "--help"])
             assert rc != 0
-            assert "invalid choice" in err
+            assert "invalid choice" in err or "was removed in 1.18.0" in err  # the 1.18.0 hint names the replacement
 
 
 # The "silent success on phantom UUID" regression is pinned at the repo

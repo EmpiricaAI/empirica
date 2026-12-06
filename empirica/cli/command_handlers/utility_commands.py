@@ -70,7 +70,9 @@ def handle_efficiency_report(args):
                 type_label = saving_type.replace("_", " ").title()
                 print(f"  {type_label:.<30} {data['tokens']:,} tokens ({data['count']}x)")
         else:
-            print("\n  (No token savings logged yet)")
+            print(
+                "\n  (Token savings are no longer recorded: their logger was removed in 1.18.0. This report goes in 1.19.0.)"
+            )
 
         print("━" * 60)
 

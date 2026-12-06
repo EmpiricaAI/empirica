@@ -266,7 +266,9 @@ def test_refdoc_add_cli_command_is_removed():
     )
     # Argparse exits 2 on unknown command + writes "invalid choice" to stderr
     assert proc.returncode != 0
-    assert "invalid choice: 'refdoc-add'" in (proc.stderr or proc.stdout)
+    assert "invalid choice: 'refdoc-add'" in (proc.stderr or proc.stdout) or "`empirica refdoc-add` was removed" in (
+        proc.stderr or proc.stdout
+    )
 
 
 def test_source_add_does_not_double_write_to_refdocs(db):

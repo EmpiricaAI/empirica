@@ -17,4 +17,5 @@ commands: []
 
 # Flags on their way out (goal 95c3ee16): aliases and no-ops kept for compatibility. Using one prints a notice; the command
 # still runs. Each entry: command, flag (as typed, with --), since, remove_in, replacement (a flag, or null), reason.
-flags: []
+flags:
+  - {command: efficiency-report, flag: --session-id, since: "1.18.0", remove_in: "1.19.0", replacement: null, reason: "its token-savings report has no writer since the token-saving logger was removed in 1.18.0"}

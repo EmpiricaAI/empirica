@@ -105,3 +105,29 @@ def test_a_smuggled_second_command_stays_denied(gate, name):
 )
 def test_the_inert_trailer_allowlist(gate, trailer, inert):
     assert gate._heredoc_trailer_is_inert(trailer) is inert
+
+
+# --- the kept aliases (1.18.0 sweep: the gate never classified them) ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        f"empirica preflight - << 'EOF'\n{P}\nEOF",
+        f"echo '{P}' | empirica preflight -",
+        f"empirica postflight - << 'EOF'\n{P}\nEOF",
+    ],
+)
+def test_the_kept_preflight_and_postflight_aliases_pass_like_their_full_forms(gate, cmd):
+    full = cmd.replace("empirica preflight ", "empirica preflight-submit ").replace(
+        "empirica postflight ", "empirica postflight-submit "
+    )
+    # The alias behaves exactly as its full form in every classifier the gate consults
+    for check in ("is_safe_empirica_statement", "is_transition_command"):
+        assert getattr(gate, check)(cmd) == getattr(gate, check)(full), check
+    if "<<" in cmd:
+        assert gate.is_safe_empirica_statement(cmd) is True
+
+
+def test_the_preflight_alias_is_a_transition_command(gate):
+    assert gate.is_transition_command(f"empirica preflight - << 'EOF'\n{P}\nEOF") is True

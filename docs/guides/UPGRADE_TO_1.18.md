@@ -10,7 +10,7 @@ tables below, and every removed name is recorded so it cannot come back unnotice
 ## Quick upgrade
 
 ```bash
-pip install --upgrade empirica empirica-mcp
+pip install --upgrade empirica
 empirica setup-claude-code --force          # refresh hooks + plugin skills (two skills are gone)
 empirica doctor                             # green = ready
 ```
@@ -78,7 +78,7 @@ The aliases people actually used (`gc`, `gl`, `goal-create`, `goal-complete`, `p
 
 ## Removed from the Python API
 
-`empirica.core.epistemic_trajectory.search_trajectories` is gone; call `search_epistemics`, which it wrapped.
+`empirica.core.epistemic_trajectory.search_trajectories` is gone. From the command line use `empirica project-search`; in Python, `search_epistemics` in `empirica.core.qdrant.epistemics_store`, which it wrapped (its arguments differ: `query_text` and `filters`).
 
 ---
 

@@ -439,19 +439,21 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.17.23
+## What's New in 1.18.0
 
-- `empirica auth login --remote` shows key hints in a terminal:
-- Sessions record their practitioner again
-- Source pipeline: a PDF is recognised by its contents (and an svg or html behind a pdf address is never embedded); the produced-documents record survives parall…
-- When several local sources share one Cortex entry, Cortex shows the most open visibility any of them holds, so moving one to local never hides another that is…
+- 28 command aliases
+- Five commands:
+- Four flags that were aliases or no-ops:
+- Two skills:
+- The trajectory search function of the Python API (use `empirica project-search`, or `search_epistemics` in Python; the upgrade guide names it).
+- The roadmap is forecast again:
 
 The full entry is in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.17.23** — `empirica auth login --remote` shows key hints in a terminal:
 - **1.17.22** — Artifacts cite what they came from, and documents you produce become sources
-- **1.17.21** — Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry…
 
 ## What's Coming
 

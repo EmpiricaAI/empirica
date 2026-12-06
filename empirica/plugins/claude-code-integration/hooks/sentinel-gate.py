@@ -753,6 +753,7 @@ TRANSITION_COMMANDS = (
     "empirica project-switch",  # Switch active project context
     "empirica project-list",  # List available projects
     "empirica preflight-submit",  # Start new epistemic cycle (was missing = chicken-and-egg bug)
+    "empirica preflight",  # its kept alias (1.18.0 sweep)
     "git add",  # Stage work from completed transaction
     "git commit",  # Commit work from completed transaction
 )
@@ -891,6 +892,9 @@ EMPIRICA_TIER2_PREFIXES = (
     "empirica preflight-submit",
     "empirica check-submit",
     "empirica postflight-submit",
+    # The kept short aliases (1.18.0 removed the unused ones; these stay): the gate never knew them (1.18.0 sweep).
+    "empirica preflight",
+    "empirica postflight",
     "empirica finding-log",
     "empirica unknown-log",
     "empirica deadend-log",
