@@ -8,11 +8,10 @@
 
 ## Overview
 
-Epistemic tracking stores the self-assessment vectors a practitioner reports at PREFLIGHT, CHECK and POSTFLIGHT, and offers three ways to read them back:
+Epistemic tracking stores the self-assessment vectors a practitioner reports at PREFLIGHT, CHECK and POSTFLIGHT, and offers two ways to read them back:
 
 - **CLI**: `epistemics-show` and `epistemics-list` print a session's recorded assessments.
 - **Snapshots**: `EpistemicStateSnapshot` packages the 13 vectors, a delta and a short semantic + narrative summary so another session or AI can be primed with them.
-- **Trajectory search**: `search_trajectories` looks for sessions with a similar learning trajectory (needs Qdrant).
 
 The vectors are beliefs the practitioner holds about its own state. Grounding them in observations (tests, git, artifacts) is the job of the post-test step, not of this module.
 
@@ -225,29 +224,6 @@ How much each phase-dependent vector counts depends on the transaction's `work_t
 
 ---
 
-## Trajectory Search
-
-`search_trajectories` finds sessions with a similar learning trajectory (requires Qdrant).
-
-> **Deprecated:** goes away in 1.18.0; use `empirica project-search`.
-
-```python
-from empirica.core.epistemic_trajectory import search_trajectories
-
-results = search_trajectories(
-    project_id="proj-123",
-    query="OAuth2 authentication learning",
-    limit=10,                  # default 5
-)
-
-for traj in results:
-    print(traj["session_id"], traj["deltas"]["know"], traj["calibration_accuracy"])
-```
-
-> **Known limitation:** `min_learning_delta` and `calibration_quality` are accepted and turned into a filter dict, but the search function (`empirica/core/qdrant/epistemics_store.py`) never applies it, so they do not narrow the results today. Filter the returned list yourself.
-
----
-
 ## Integration with Epistemic Transactions
 
 1. **PREFLIGHT** records the baseline assessment.
@@ -299,7 +275,7 @@ if postflight and preflight:
 
 - `empirica/data/epistemic_snapshot.py`: `EpistemicStateSnapshot`, `ContextSummary`, `create_snapshot`
 - `empirica/data/snapshot_provider.py`: `EpistemicSnapshotProvider`
-- `empirica/core/epistemic_trajectory.py`: `search_trajectories`
+- `empirica/core/epistemic_trajectory.py`: `compute_deltas`, `flatten_vectors`, `extract_trajectory`, `store_trajectory`
 - `empirica/core/bayesian_beliefs.py`: `BayesianBeliefManager`
 - `empirica/cli/command_handlers/epistemics_commands.py`: CLI handlers
 - `empirica/cli/parsers/epistemics_parsers.py`: argument parsers
