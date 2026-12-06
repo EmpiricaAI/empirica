@@ -1514,8 +1514,12 @@ def _prune_retired_skills(source_dir: Path, plugin_dir: Path) -> list[str]:
     if not installed.is_dir():
         return []
     retired = _retired_names()
+    owned = _read_skill_manifest(plugin_dir).get("skills")
+    owned_names = set(owned) if isinstance(owned, (dict, list)) else None  # None: an install that predates the manifest
     pruned = []
     for d in installed.iterdir():
+        if owned_names is not None and d.name not in owned_names:
+            continue  # not installed by Empirica (a Cortex-bundle or personal skill): never pruned, whatever its name
         # A skill is recorded by its name, or as skills/<name> when a command of that name stays (message-cleanup)
         if d.is_dir() and (d.name in retired or f"skills/{d.name}" in retired) and not (shipped / d.name).exists():
             shutil.rmtree(d, ignore_errors=True)
@@ -1533,7 +1537,9 @@ def _sync_plugin_files_in_place(source_dir: Path, plugin_dir: Path) -> None:
         return [f for f in files if f in ("__pycache__", ".git", ".pyc")]
 
     shutil.copytree(source_dir, plugin_dir, ignore=_ignore, dirs_exist_ok=True)
-    _prune_retired_skills(source_dir, plugin_dir)
+    pruned = _prune_retired_skills(source_dir, plugin_dir)
+    if pruned:
+        print(f"plugin-sync: removed retired skills {', '.join(sorted(pruned))}", file=sys.stderr)
     hooks_dir = plugin_dir / "hooks"
     if hooks_dir.exists():
         for h in list(hooks_dir.glob("*.py")) + list(hooks_dir.glob("*.sh")):

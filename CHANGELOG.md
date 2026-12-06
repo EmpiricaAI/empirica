@@ -27,6 +27,10 @@ release. The [upgrade guide](docs/guides/UPGRADE_TO_1.18.md) maps each name to i
 
 Every removed name is recorded, and a test fails if one comes back.
 
+### Deprecated
+
+- `efficiency-report --session-id`: its token-savings report has had no writer since 1.18.0 and goes in 1.19.0.
+
 ### Added
 
 - **The roadmap is forecast again:** What's Coming shows five predictions for the 1.18 line and 1.19, each with its

@@ -121,7 +121,7 @@ Deliberately not Tier 1: `auth token` (can refresh and rewrite stored credential
 
 ## Between transactions
 
-After POSTFLIGHT a new cycle must start without a chicken-and-egg. These are allowed while the loop is closed: safe Bash, safe `empirica` statements, the pause/resume toggles, and `TRANSITION_COMMANDS`: `cd `, `empirica session-create`, `project-bootstrap`, `project-init`, `project-switch`, `project-list`, `preflight-submit`, `git add`, `git commit`.
+After POSTFLIGHT a new cycle must start without a chicken-and-egg. These are allowed while the loop is closed: safe Bash, safe `empirica` statements, the pause/resume toggles, and `TRANSITION_COMMANDS`: `cd `, `empirica session-create`, `project-bootstrap`, `project-init`, `project-switch`, `project-list`, `preflight-submit` (and its alias `preflight`), `git add`, `git commit`.
 
 A multi-statement transition is allowed only if every segment is a transition command or a plain producer (`echo`, `cat`, `printf`), as in `echo '{...}' | empirica preflight-submit -` or `cd /path && empirica preflight-submit - <<'EOF'`. The heredoc must close with nothing after it, and anything on the delimiter line must be inert: `2>&1` and pipes into `head`, `tail`, `wc`, `grep`, `rg`, `cut`, `tr`, `cat`, `jq`. A PREFLIGHT that shares its Bash call with anything else is refused, and the deny says so instead of repeating "run PREFLIGHT". Likewise a command substitution whose inner command is not a read is named as the cause of the refusal.
 

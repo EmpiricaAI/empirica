@@ -52,3 +52,25 @@ def test_the_hint_reads_right_for_every_kind_of_entry():
     assert (
         cli_core._removed_command_hint("refdoc-add") == "`empirica refdoc-add` was removed; use `empirica source-add`."
     )
+
+
+def test_the_hint_skips_global_options():
+    parser = cli_core.create_argument_parser()
+    assert cli_core._first_command_word(parser, ["--verbose", "goal-list"]) == "goal-list"
+    assert cli_core._first_command_word(parser, ["-v", "fl", "x"]) == "fl"
+    assert cli_core._first_command_word(parser, ["--version"]) == ""
+
+
+def test_a_skill_empirica_did_not_install_is_never_pruned(tmp_path: Path):
+    """Second pass #3: with an ownership manifest, only skills Empirica installed can be pruned, whatever their name."""
+    import json
+
+    source, installed = tmp_path / "src", tmp_path / "inst"
+    (source / "skills").mkdir(parents=True)
+    for name in ("services-audit-cron", "agent-spawn"):
+        (installed / "skills" / name).mkdir(parents=True)
+    manifest = {"owner": "empirica", "version": "1.17.23", "skills": {"services-audit-cron": {}}}
+    (installed / "skills" / ".empirica-skills.json").write_text(json.dumps(manifest))
+    pruned = scc._prune_retired_skills(source, installed)
+    assert pruned == ["services-audit-cron"]  # agent-spawn is a removed name, but a skill Empirica never installed
+    assert (installed / "skills" / "agent-spawn").is_dir()

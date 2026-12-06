@@ -446,9 +446,9 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 - Four flags that were aliases or no-ops:
 - Two skills:
 - The trajectory search function of the Python API (use `empirica project-search`, or `search_epistemics` in Python; the upgrade guide names it).
-- The roadmap is forecast again:
+- `efficiency-report --session-id`: its token-savings report has had no writer since 1.18.0 and goes in 1.19.0.
 
-The full entry is in the [CHANGELOG](CHANGELOG.md).
+Plus 1 more entry in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 

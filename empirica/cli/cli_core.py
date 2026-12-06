@@ -946,6 +946,20 @@ def _print_deprecation_notice(command, argv: list[str] | None = None, parser=Non
         pass
 
 
+def _first_command_word(parser, raw_args: list[str]) -> str:
+    """The command word after any global options (--verbose, -v, --config VALUE)."""
+    takes_value = {
+        opt
+        for act in getattr(parser, "_actions", [])
+        if act.option_strings and act.nargs != 0
+        for opt in act.option_strings
+    }
+    i = 0
+    while i < len(raw_args) and raw_args[i].startswith("-"):
+        i += 2 if raw_args[i] in takes_value else 1
+    return raw_args[i] if i < len(raw_args) else ""
+
+
 def _subcommand_names(parser) -> set[str]:
     """Every command name the parser accepts (the subparsers' choices)."""
     import argparse
@@ -1015,7 +1029,7 @@ def main(args=None):
         # Stash the category for the handler below
         parsed_args._help_category = help_category
     else:
-        first = raw_args[0] if raw_args else ""
+        first = _first_command_word(parser, raw_args)
         # The removed-names file is read only for a word the parser does not know (about 11 ms; never on a live command)
         hint = _removed_command_hint(first) if first and first not in _subcommand_names(parser) else None
         if hint:
