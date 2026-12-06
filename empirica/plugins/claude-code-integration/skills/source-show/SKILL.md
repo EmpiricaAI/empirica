@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex; and the rest of a source's life: cite, register, find, check, re-point, archive, sync."
-version: 1.6.0
+version: 1.6.1
 ---
 
 # Showing a source or artifact
@@ -50,10 +50,10 @@ pane runs, and the phone when they are away (a local item stays here unless `--u
   what a browser renders), and no viewer pane either. **Ask** before opening one, because it changes their tmux layout.
   On yes, rerun with `--create-pane`; otherwise offer `--to browser` (the page opens from `~/Downloads/empirica-show`).
 - **A local item to the phone** (`error: local`): it is refused by default, because a local item never leaves the
-  machine unasked (David 2026-12-05). Offer the two ways, in one question: `--upload-once` (a copy for them alone,
-  deleted by Cortex after 24 hours; the item stays local and out of Cortex's catalogue), or sharing it with their
-  organisation for lasting access (a visibility change). Never pick one for them, and never change its visibility on
-  your own. `--to pane` and `--to browser` never leave the machine, and `--to auto` keeps a local item here.
+  machine unasked (David 2026-12-05). Suggest promoting it to shared first (lasting access, and it can then reach the
+  phone; a visibility change). Only for what must stay private (client, personal or contact data) offer `--upload-once`:
+  a copy for them alone, deleted by Cortex after 24 hours, while the item stays local and out of Cortex's catalogue.
+  Ask as one question with sharing as the recommended option; never change its visibility on your own. `--to pane` and `--to browser` never leave the machine, and `--to auto` keeps a local item here.
   `too_large` or `limit_reached`: say so and offer the browser.
 - **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work, and `--to auto`
   uses them even when the person is away.

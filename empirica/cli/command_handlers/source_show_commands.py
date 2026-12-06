@@ -542,9 +542,10 @@ def _to_phone(args, item: dict, done, share_with: str | None = None) -> int:
             # David 2026-12-05: refuse by default; the item never leaves the machine unasked.
             share = f"empirica update-artifacts (type {item['kind']}, id {item['id']}, visibility shared)"
             hint = (
-                "this item is local and never leaves the machine unasked. To send it to your phone: --upload-once (a "
-                f"copy for you alone, deleted after 24 h), or share it with your organisation for lasting access ({share})."
-                " --to pane or --to browser show it here."
+                "this item is local, so it never leaves the machine unasked. Share it with your organisation for "
+                f"lasting access, and it can reach your phone: {share}. If it must stay private (client, personal or "
+                "contact data): --upload-once sends a copy for you alone, deleted after 24 h. --to pane or --to browser "
+                "show it here."
             )
             return done({"ok": False, "error": "local", "hint": hint}, f"❌ {hint}")
         return _upload_local(args, item, cortex_url, bearer, done)

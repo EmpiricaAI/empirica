@@ -25,9 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **A local item is refused for the phone by default.** It never leaves the machine unasked: `--upload-once` sends a
-  copy for you alone (deleted after 24 hours), or share it with your organisation for lasting access. `--to auto`
-  keeps a local item on this machine.
+- **A local item is refused for the phone by default.** It never leaves the machine unasked; the answer suggests
+  promoting it to shared, and for private material `--upload-once` sends a copy for you alone (deleted after 24 hours).
+  `--to auto` keeps a local item on this machine.
 - The browser page is written to `~/Downloads/empirica-show/` (snap browsers cannot read hidden folders), with media
   embedded in the page.
 
