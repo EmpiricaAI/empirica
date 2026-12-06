@@ -448,7 +448,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 - A local item is refused for the phone by default
 - The browser page is written to `~/Downloads/empirica-show/` (snap browsers cannot read hidden folders), with media embedded in the page.
 
-Plus 5 more entries in the [CHANGELOG](CHANGELOG.md).
+Plus 6 more entries in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
