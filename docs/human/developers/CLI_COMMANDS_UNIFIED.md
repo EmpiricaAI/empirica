@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.17.23
-**Generated:** 2026-12-06 13:51:59 UTC
+**Generated:** 2026-12-06 14:12:53 UTC
 **Total commands:** 241 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer

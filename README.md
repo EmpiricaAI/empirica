@@ -444,6 +444,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 - `empirica auth login --remote` shows key hints in a terminal:
 - Sessions record their practitioner again
 - Source pipeline: a PDF is recognised by its contents (and an svg or html behind a pdf address is never embedded); the produced-documents record survives parall…
+- When several local sources share one Cortex entry, Cortex shows the most open visibility any of them holds, so moving one to local never hides another that is…
 
 The full entry is in the [CHANGELOG](CHANGELOG.md).
 
