@@ -1,13 +1,13 @@
 # CLI Command Aliases
 
-**Generated:** 2026-02-08 | **Updated:** 2026-03-19
+**Generated:** 2026-02-08 | **Updated:** 2026-12-06
 **Purpose:** Quick shortcuts for common Empirica commands
 
 ---
 
-> **Going away in 1.18.0.** The aliases nobody used in a 30-day census (2026-11-20) print a deprecation notice from 1.17.14 and
-> are removed in 1.18.0: the list, with the full command each stands for, is `empirica/config/deprecated_commands.yaml`.
-> Aliases that were used (such as `gl`) stay. Use the full command names in anything you write down.
+> **Removed in 1.18.0.** The aliases nobody used in a 30-day census (2026-11-20) printed a deprecation notice from 1.17.14
+> and were removed in 1.18.0; `empirica/config/removed_names.yaml` lists them. The aliases that were used stay. Use the
+> full command names in anything you write down.
 
 ## Why Aliases?
 
@@ -20,47 +20,47 @@ Aliases reduce typing for frequently used commands. They're especially useful fo
 ### Epistemic Transactions
 | Command | Aliases | Description |
 |---------|---------|-------------|
-| `preflight-submit` | `pre`, `preflight` | Submit PREFLIGHT assessment |
-| `postflight-submit` | `post`, `postflight` | Submit POSTFLIGHT assessment |
+| `preflight-submit` | `preflight` | Submit PREFLIGHT assessment |
+| `postflight-submit` | `postflight` | Submit POSTFLIGHT assessment |
 
 ### Session Management
 | Command | Aliases | Description |
 |---------|---------|-------------|
-| `session-create` | `sc` | Create new session |
-| `sessions-list` | `sl`, `session-list` | List all sessions |
-| `sessions-show` | `session-show` | Show session details |
-| `sessions-export` | `session-export` | Export session to JSON |
-| `sessions-resume` | `sr`, `session-resume` | Resume previous session |
+| `session-create` | — | Create new session |
+| `sessions-list` | `session-list` | List all sessions |
+| `sessions-show` | — | Show session details |
+| `sessions-export` | — | Export session to JSON |
+| `sessions-resume` | — | Resume previous session |
 
 ### Goals
 | Command | Aliases | Description |
 |---------|---------|-------------|
 | `goals-create` | `gc`, `goal-create` | Create new goal |
-| `goals-list` | `gl`, `goal-list` | List goals |
+| `goals-list` | `gl` | List goals |
 | `goals-complete` | `goal-complete` | Mark goal complete |
-| `goals-progress` | `goal-progress` | Check goal progress |
-| `goals-add-task` | `goal-add-task` | Add task to goal |
-| `goals-complete-task` | `goal-complete-task` | Complete a task |
+| `goals-progress` | — | Check goal progress |
+| `goals-add-task` | — | Add task to goal |
+| `goals-complete-task` | — | Complete a task |
 
 ### Logging (Breadcrumbs)
 | Command | Aliases | Description |
 |---------|---------|-------------|
-| `finding-log` | `fl` | Log a finding |
-| `unknown-log` | `ul` | Log an unknown |
-| `deadend-log` | `de` | Log a dead-end |
+| `finding-log` | — | Log a finding |
+| `unknown-log` | — | Log an unknown |
+| `deadend-log` | — | Log a dead-end |
 
 ### Messaging
 | Command | Aliases | Description |
 |---------|---------|-------------|
-| `message-send` | `msg-send` | Send message to AI |
-| `message-inbox` | `msg-inbox` | Check inbox |
-| `message-read` | `msg-read` | Read specific message |
-| `message-reply` | `msg-reply` | Reply to message |
+| `message-send` | — | Send message to AI |
+| `message-inbox` | — | Check inbox |
+| `message-read` | — | Read specific message |
+| `message-reply` | — | Reply to message |
 
 ### Project
 | Command | Aliases | Description |
 |---------|---------|-------------|
-| `project-bootstrap` | `pb`, `bootstrap` | Bootstrap project context |
+| `project-bootstrap` | — | Bootstrap project context |
 | `project-list` | — | List all projects |
 | `project-switch` | — | Switch active project |
 | `project-search` | — | Semantic search in project context |
@@ -77,14 +77,14 @@ Aliases reduce typing for frequently used commands. They're especially useful fo
 ## Usage Examples
 
 ```bash
-# Transaction shortcuts (pre and post go in 1.18.0; use the full names):
+# Transactions:
 empirica preflight-submit ...
 empirica postflight-submit ...
 
 # Quick goal creation:
 empirica gc --objective "Fix bug"
 
-# Breadcrumbs (fl, ul and de go in 1.18.0; use the full names):
+# Breadcrumbs:
 empirica finding-log --finding "Found root cause" --impact 0.7
 empirica unknown-log --unknown "Need to investigate X"
 empirica deadend-log --approach "Tried Y" --why-failed "Z"

@@ -23,8 +23,8 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.17.23
-**Generated:** 2026-12-06 14:12:53 UTC
-**Total commands:** 241 (across 23 categories)
+**Generated:** 2026-12-06 17:28:20 UTC
+**Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
 `empirica <command> --help` — the generator extracts the same `help`
@@ -64,10 +64,10 @@ require `--session-id` (`project-bootstrap`, `sessions-show`,
 |---|---|---|
 | [session](#session) | 8 | `session-create`, `sessions-list`, `sessions-show`, … |
 | [workflow](#workflow) | 4 | `preflight-submit`, `check`, `check-submit`, … |
-| [goals](#goals) | 16 | `goals-create`, `goals-list`, `goals-search`, … |
+| [goals](#goals) | 14 | `goals-create`, `goals-list`, `goals-search`, … |
 | [logging](#logging) | 28 | `finding-log`, `finding-resolve`, `unknown-log`, … |
 | [project](#project) | 18 | `project-init`, `project-update`, `project-list`, … |
-| [workspace](#workspace) | 18 | `workspace-init`, `workspace-map`, `workspace-list`, … |
+| [workspace](#workspace) | 17 | `workspace-init`, `workspace-map`, `workspace-list`, … |
 | [checkpoint](#checkpoint) | 7 | `checkpoint-create`, `checkpoint-load`, `checkpoint-list`, … |
 | [sync](#sync) | 6 | `sync-config`, `sync-push`, `sync-pull`, … |
 | [profile](#profile) | 4 | `profile-sync`, `profile-prune`, `profile-status`, … |
@@ -90,7 +90,7 @@ require `--session-id` (`project-bootstrap`, `sessions-show`,
 
 ## session
 
-#### `empirica session-create`  _(aliases: `sc`)_
+#### `empirica session-create`
 
 Create new session (AI-first: use config file, Legacy: use flags)
 
@@ -115,7 +115,7 @@ Create new session (AI-first: use config file, Legacy: use flags)
 - `--auto-init` — optional · flag
   Auto-initialize .empirica/ if not present in git repo (prevents orphaned sessions)
 
-#### `empirica sessions-list`  _(aliases: `session-list`, `sl`)_
+#### `empirica sessions-list`  _(aliases: `session-list`)_
 
 List all sessions
 
@@ -130,7 +130,7 @@ List all sessions
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
-#### `empirica sessions-show`  _(aliases: `session-show`)_
+#### `empirica sessions-show`
 
 Show detailed session info
 
@@ -145,7 +145,7 @@ Show detailed session info
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
-#### `empirica sessions-export`  _(aliases: `session-export`)_
+#### `empirica sessions-export`
 
 Export session to JSON
 
@@ -158,7 +158,7 @@ Export session to JSON
 - `--output` / `-o` — optional
   Output file path (default: session_<id>.json)
 
-#### `empirica sessions-resume`  _(aliases: `session-resume`, `sr`)_
+#### `empirica sessions-resume`
 
 Resume previous sessions
 
@@ -199,7 +199,7 @@ Create epistemic continuity across memory compaction boundaries
 - `--verbose` — optional · flag
   Show detailed operation info
 
-#### `empirica transaction-adopt`  _(aliases: `tx-adopt`)_
+#### `empirica transaction-adopt`
 
 Adopt an orphaned transaction from a different instance (e.g., after tmux restart)
 
@@ -220,7 +220,7 @@ Adopt an orphaned transaction from a different instance (e.g., after tmux restar
 
 ## workflow
 
-#### `empirica preflight-submit`  _(aliases: `pre`, `preflight`)_
+#### `empirica preflight-submit`  _(aliases: `preflight`)_
 
 Open an epistemic transaction. Records baseline vectors + task context as the starting measurement point. Must be called before praxic work (Edit/Write/state-changing Bash); the Sentinel gate holds it until then, beyond a small budget of project-local edits. Pairs with check-submit (mid-cycle gate) and postflight-submit (close). AI-first: pass JSON via stdin or a config file path.
 
@@ -256,9 +256,7 @@ Run an epistemic check WITHOUT submitting it as the gate decision. Use this to p
 - `--findings` — optional
   Investigation findings logged this transaction, as a JSON array (legacy mode). Usually unnecessary — the gate reads logged findings from the active transaction directly.
 - `--unknowns` — optional
-  Open unknowns at the gate, as a JSON array (legacy mode). Usually unnecessary — the gate reads logged unknowns from the active transaction directly. See also --remaining-unknowns.
-- `--remaining-unknowns` — optional
-  Alias for --unknowns (legacy compatibility shim).
+  Open unknowns at the gate, as a JSON array (legacy mode). Usually unnecessary — the gate reads logged unknowns from the active transaction directly.
 - `--confidence` — optional · type=`float`
   Caller-asserted confidence 0.0–1.0 (legacy `check` only); it wins over a `confidence` in the payload and is echoed back as `confidence`. Without it the command decides on 1 - uncertainty and reports no `confidence`. `check-submit` ignores it and reports `claim_confidence` instead.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
@@ -291,7 +289,7 @@ Submit a check assessment AND apply the gate decision. Pass `decision`=`proceed`
 - `--verbose` — optional · flag
   Echo extra operation info to stderr (DB paths, timing, debug detail). Doesn't affect the structured output on stdout.
 
-#### `empirica postflight-submit`  _(aliases: `post`, `postflight`)_
+#### `empirica postflight-submit`  _(aliases: `postflight`)_
 
 Close the epistemic transaction. Records final vectors + a reasoning narrative describing what changed since PREFLIGHT. Triggers the grounded-calibration pipeline (compares your beliefs to deterministic evidence: git, lint, tests, artifact logs). Run after committing the work — uncommitted edits are invisible to the change/state/do evidence sensors.
 
@@ -305,8 +303,6 @@ Close the epistemic transaction. Records final vectors + a reasoning narrative d
   Epistemic vectors as a JSON dict (legacy mode). Prefer passing them inside the config-file payload instead. Example: '{"know":0.7, "uncertainty":0.2, "context":0.6, "engagement":0.9}'
 - `--reasoning` — optional
   Free-text describing what changed from PREFLIGHT to POSTFLIGHT (legacy mode). Surface what you learned, what surprised you, what you shipped, what residual unknowns carry into the next transaction.
-- `--changes` — optional
-  Deprecated alias for --reasoning. Use --reasoning instead.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json — AI-friendly, machine-parsable). Use `human` when reading by eye at the terminal.
 - `--verbose` — optional · flag
@@ -367,7 +363,7 @@ Create a new goal — the unit of tracked work. One per coherent deliverable: a 
 - `--verbose` — optional · flag
   Show detailed operation info
 
-#### `empirica goals-list`  _(aliases: `goal-list`, `gl`)_
+#### `empirica goals-list`  _(aliases: `gl`)_
 
 List goals in the current project. Default: active (in_progress). Use --status {planned,in_progress,completed,all,drift} for finer filtering; "drift" surfaces goals where the status text disagrees with is_completed (data-integrity check). Scope-* flags filter on goal-shape vectors (breadth, duration, coordination). For semantic queries, use goals-search.
 
@@ -469,7 +465,7 @@ Start working on a goal: link it to the BEADS issue, optionally run PREFLIGHT, a
 - `--verbose` — optional · flag
   Show detailed operation info
 
-#### `empirica goals-add-task`  _(aliases: `goal-add-task`)_
+#### `empirica goals-add-task`
 
 Decompose a goal into trackable units. One task per distinct piece of work you'll execute (read this, edit that, write these tests). Decompose at PREFLIGHT, not retroactively — tasks added after the work is done are self-graded checkboxes, not tracked units. Close each with goals-complete-task + --evidence as you finish.
 
@@ -509,7 +505,7 @@ Add dependency between goals (Goal A depends on Goal B)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
-#### `empirica goals-complete-task`  _(aliases: `goal-complete-task`)_
+#### `empirica goals-complete-task`
 
 Close a task with evidence of completion. Always pass --evidence: commit SHA, test result, file path, link — whatever proves the work landed. Empty completions inflate the goal-completion vector without grounding it. Close as-you-go, not batched at the end.
 
@@ -533,7 +529,7 @@ Dump the full task list for a goal (id, description, status, evidence, importanc
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
-#### `empirica goals-progress`  _(aliases: `goal-progress`)_
+#### `empirica goals-progress`
 
 Show task-level progress for a single goal: how many tasks total, how many completed, with their evidence. Useful before deciding whether to close the goal (goals-complete) or whether more tasks are needed.
 
@@ -610,35 +606,11 @@ With --goal-id: ABANDON that goal (status='abandoned', not delivered; there is n
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
-#### `empirica goals-get-stale`
-
-Deprecated, goes away in 1.18.0: the stale goal status was removed in migration 038, so this does nothing.
-
-**Arguments:**
-
-- `--session-id` — optional
-  Filter by session ID
-- `--project-id` — optional
-  Filter by project ID
-- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
-  Output format
-
-#### `empirica goals-refresh`
-
-Deprecated, goes away in 1.18.0: the stale goal status was removed in migration 038, so this does nothing.
-
-**Arguments:**
-
-- `--goal-id` — **required**
-  Goal UUID to refresh
-- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
-  Output format
-
 ---
 
 ## logging
 
-#### `empirica finding-log`  _(aliases: `fl`)_
+#### `empirica finding-log`
 
 Log a discovery — something concrete you NOW know that wasn't obvious before. Use for: facts surfaced from a read/grep, patterns observed in the codebase, verified assumptions, resolved unknowns, behaviors confirmed by experiment. The core building block of the project knowledge graph. --impact 0.0-1.0 weights how much it matters. Pair with --source <id> when the finding came from external material.
 
@@ -710,7 +682,7 @@ Resolve/supersede a finding — kept for history, dropped from live retrieval (P
 - `--verbose` — optional · flag
   Show detailed operation info
 
-#### `empirica unknown-log`  _(aliases: `ul`)_
+#### `empirica unknown-log`
 
 Log an open question — something you'd need to know before acting confidently, but don't yet. Use when investigation surfaces a gap (file not read yet, behavior unclear, decision pending input). The Sentinel CHECK gate reads open unknowns as a signal you may still be noetic. Close with `unknown-resolve` once answered (ideally with a finding link).
 
@@ -822,7 +794,7 @@ Close an open unknown — pass the answer as --resolved-by and optionally link t
 - `--verbose` — optional · flag
   Show detailed operation info
 
-#### `empirica deadend-log`  _(aliases: `de`)_
+#### `empirica deadend-log`
 
 Log an approach that didn't work. Use when you tried something and the result rules out a path (lib X doesn't support Y, refactor strategy hit a wall, fix attempt made things worse). Differs from mistake-log (an error you made) — dead-ends are about the approach. CHECK reads dead-ends as evidence of search effort. --why-failed is load-bearing.
 
@@ -1329,8 +1301,6 @@ Remove stale, duplicate, or test-noise artifacts from the ledger. Unlike resolve
   Print the input JSON schema and exit
 - `--apply` — optional · flag
   Actually delete (default is preview only)
-- `--dry-run` — optional · flag
-  Accepted for compatibility — preview is the default, so this is a no-op
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format
 - `--verbose` — optional · flag
@@ -1512,7 +1482,7 @@ Switch to a different project with clear context banner
 - `--claude-session-id` — optional
   Claude Code conversation UUID (for instance isolation)
 
-#### `empirica project-bootstrap`  _(aliases: `pb`, `bootstrap`)_
+#### `empirica project-bootstrap`
 
 Show epistemic breadcrumbs for project
 
@@ -2144,21 +2114,6 @@ Show one engagement's record + its membership edges.
 - `--verbose` — optional · flag
   Verbose output
 
-#### `empirica engagement-walk`
-
-BFS the membership graph from an engagement (default depth 2).
-
-**Arguments:**
-
-- `engagement_id` — **required**
-  Engagement id (full value or unambiguous prefix)
-- `--depth` — optional · type=`int` · default=`2`
-  Max traversal depth (default: 2)
-- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
-  Output format
-- `--verbose` — optional · flag
-  Verbose output
-
 ---
 
 ## checkpoint
@@ -2195,9 +2150,7 @@ Load latest checkpoint for session
 - `--phase` — optional
   Filter by specific phase (optional)
 - `--output` — optional · type=`choice` · choices={table, json} · default=`table`
-  Output format (also accepts --output json)
-- `--format` — optional · type=`choice` · choices={json, table}
-  Output format (deprecated, use --output)
+  Output format
 - `--verbose` — optional · flag
   Show detailed operation info
 
@@ -5059,7 +5012,7 @@ Analyze goal feasibility
 - `--verbose` — optional · flag
   Show detailed analysis
 
-#### `empirica goals-activate`  _(aliases: `goal-activate`)_
+#### `empirica goals-activate`
 
 Flip a planned goal to in_progress and link it to the OPEN transaction (run PREFLIGHT first; with no open transaction it still activates but says it did not link). Use when you're ready to start work on a goal created earlier as planned (collaborative pre-scoping). Differs from goals-claim — activate is the same-AI status transition; claim is the lifecycle hook (branch, BEADS).
 
@@ -5070,7 +5023,7 @@ Flip a planned goal to in_progress and link it to the OPEN transaction (run PREF
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format
 
-#### `empirica goals-archive`  _(aliases: `goal-archive`)_
+#### `empirica goals-archive`
 
 Archive completed and abandoned goals that ended more than N days ago so the lists don't grow unbounded (mirrors source-archive). Archived goals drop out of goals-list unless --include-archived; goals-reopen un-archives. Dry-run by default; pass --apply to archive.
 
@@ -5108,7 +5061,7 @@ Bulk close stale, duplicate, or planned-never-activated goals (dry-run by defaul
 - `--verbose` — optional · flag
   Show detailed output
 
-#### `empirica goals-reopen`  _(aliases: `goal-reopen`)_
+#### `empirica goals-reopen`
 
 REPAIR verb — undo an accidental or premature completion. Reopening is not the normal way to resume related work: when live work touches a closed goal's territory, create a new goal framed on the current work instead. Completed goals are similarity references, and reactivating one competes with the live problem for attention.
 
@@ -5131,44 +5084,6 @@ Embed all lessons into Qdrant for semantic search
   Force re-embed all
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format
-
-#### `empirica log-token-saving`
-
-Log a token saving event
-
-**Arguments:**
-
-- `--session-id` — **required**
-  Session ID
-- `--type` — **required** · type=`choice` · choices={doc_awareness, finding_reuse, mistake_prevention, handoff_efficiency}
-  Type of token saving
-- `--tokens` — **required** · type=`int`
-  Tokens saved
-- `--evidence` — **required**
-  What was avoided/reused
-- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
-  Output format
-
-#### `empirica mco-load`
-
-Load MCO (Meta-Agent Configuration Object) configuration
-
-**Arguments:**
-
-- `--session-id` — optional
-  Session UUID (optional, for inference)
-- `--ai-id` — optional
-  AI identifier (optional, for model/persona inference)
-- `--snapshot` — optional
-  Path to pre_summary snapshot (for post-compact reload)
-- `--model` — optional
-  Explicit model override (claude_haiku, claude_sonnet, gpt4, etc.)
-- `--persona` — optional
-  Explicit persona override (researcher, implementer, reviewer, etc.)
-- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
-  Output format
-- `--verbose` — optional · flag
-  Show detailed output
 
 #### `empirica mesh`
 
@@ -5320,7 +5235,7 @@ Remove expired messages
   Show what would be removed without removing
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
 
-#### `empirica message-inbox`  _(aliases: `msg-inbox`, `mi`)_
+#### `empirica message-inbox`
 
 Check inbox for messages addressed to this agent
 
@@ -5341,7 +5256,7 @@ Check inbox for messages addressed to this agent
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
 - `--verbose` — optional · flag
 
-#### `empirica message-read`  _(aliases: `msg-read`, `mr`)_
+#### `empirica message-read`
 
 Mark a message as read
 
@@ -5357,7 +5272,7 @@ Mark a message as read
   Your machine hostname (optional)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
 
-#### `empirica message-reply`  _(aliases: `msg-reply`)_
+#### `empirica message-reply`
 
 Reply to a message
 
@@ -5381,7 +5296,7 @@ Reply to a message
   Your session ID (optional)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
 
-#### `empirica message-send`  _(aliases: `msg-send`, `ms`)_
+#### `empirica message-send`
 
 Send message to another agent via git notes
 

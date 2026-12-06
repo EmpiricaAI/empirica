@@ -1002,7 +1002,7 @@ def test_a_goal_created_before_the_prompt_does_not_carry_over(tmp_path):
         ),
         ("empirica goal-create --objective x", True),  # aliases
         ("empirica gc --objective x", True),
-        ("empirica goal-add-task --goal-id g --description d", True),
+        ("empirica goal-add-task --goal-id g --description d", False),  # alias removed in 1.18.0
         ("~/.local/bin/empirica goals-create --objective x", True),  # path-qualified
         ('empirica goals-create --objective x --status "planned"', False),  # quoted value is still planned
         ("empirica goals-create --objective x --status=planned", False),

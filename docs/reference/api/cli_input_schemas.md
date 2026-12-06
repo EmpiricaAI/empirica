@@ -106,7 +106,7 @@ runs grounded verification, and produces a calibration score.
 - `vectors: dict[str, float]` — Final vector values (required)
 - `reasoning: str` — Retrospective explanation (optional, max 5000 chars)
 - `learnings: str` — Key learnings from the transaction (optional, max 5000 chars)
-- `goal_id: str` — Optional goal UUID for goal-progress linkage
+- `goal_id: str` — Optional goal UUID for goal progress linkage
 - `claims: list[dict]` — Verdicts for the claims declared at PREFLIGHT or CHECK:
   `{claim|index|id, verdict: held|refuted|untested, evidence}`. Anything not
   adjudicated is recorded `untested` and reported as a gap.

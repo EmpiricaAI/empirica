@@ -19,3 +19,45 @@ removed:
   - {name: "EMPIRICA_SESSION_ID", removed_in: "1.8.x", replaced_by: "session resolution by instance", allowed_in: []}
   - {name: "refdoc-add", removed_in: "goal 3d6aeb08", replaced_by: "source-add",
      allowed_in: ["empirica/data/schema/projects_schema.py", "empirica/cli/parsers/checkpoint_parsers.py"]}
+  # Removed in 1.18.0 (goal 17a05c2f) after a release of notice in config/deprecated_commands.yaml. A short alias is guarded
+  # as `empirica <alias>` and a flag as `<command> <flag>`: bare, they are ordinary words or flags other commands still take.
+  - {name: "empirica bootstrap", removed_in: "1.18.0", replaced_by: "project-bootstrap", allowed_in: []}
+  - {name: "empirica de", removed_in: "1.18.0", replaced_by: "deadend-log", allowed_in: []}
+  - {name: "empirica fl", removed_in: "1.18.0", replaced_by: "finding-log", allowed_in: []}
+  - {name: "goal-activate", removed_in: "1.18.0", replaced_by: "goals-activate", allowed_in: []}
+  - {name: "goal-add-task", removed_in: "1.18.0", replaced_by: "goals-add-task", allowed_in: []}
+  - {name: "goal-archive", removed_in: "1.18.0", replaced_by: "goals-archive", allowed_in: []}
+  - {name: "goal-complete-task", removed_in: "1.18.0", replaced_by: "goals-complete-task", allowed_in: []}
+  - {name: "goal-list", removed_in: "1.18.0", replaced_by: "goals-list", allowed_in: []}
+  - {name: "goal-progress", removed_in: "1.18.0", replaced_by: "goals-progress", allowed_in: []}
+  - {name: "goal-reopen", removed_in: "1.18.0", replaced_by: "goals-reopen", allowed_in: []}
+  - {name: "empirica mi", removed_in: "1.18.0", replaced_by: "message-inbox", allowed_in: []}
+  - {name: "empirica mr", removed_in: "1.18.0", replaced_by: "message-read", allowed_in: []}
+  - {name: "empirica ms", removed_in: "1.18.0", replaced_by: "message-send", allowed_in: []}
+  - {name: "msg-inbox", removed_in: "1.18.0", replaced_by: "message-inbox", allowed_in: []}
+  - {name: "msg-read", removed_in: "1.18.0", replaced_by: "message-read", allowed_in: []}
+  - {name: "msg-reply", removed_in: "1.18.0", replaced_by: "message-reply", allowed_in: []}
+  - {name: "msg-send", removed_in: "1.18.0", replaced_by: "message-send", allowed_in: []}
+  - {name: "empirica pb", removed_in: "1.18.0", replaced_by: "project-bootstrap", allowed_in: []}
+  - {name: "empirica post", removed_in: "1.18.0", replaced_by: "postflight-submit", allowed_in: []}
+  - {name: "empirica pre", removed_in: "1.18.0", replaced_by: "preflight-submit", allowed_in: []}
+  - {name: "empirica sc", removed_in: "1.18.0", replaced_by: "session-create", allowed_in: []}
+  - {name: "session-export", removed_in: "1.18.0", replaced_by: "sessions-export", allowed_in: []}
+  - {name: "session-resume", removed_in: "1.18.0", replaced_by: "sessions-resume", allowed_in: []}
+  - {name: "session-show", removed_in: "1.18.0", replaced_by: "sessions-show", allowed_in: []}
+  - {name: "empirica sl", removed_in: "1.18.0", replaced_by: "sessions-list", allowed_in: []}
+  - {name: "empirica sr", removed_in: "1.18.0", replaced_by: "sessions-resume", allowed_in: []}
+  - {name: "tx-adopt", removed_in: "1.18.0", replaced_by: "transaction-adopt", allowed_in: []}
+  - {name: "empirica ul", removed_in: "1.18.0", replaced_by: "unknown-log", allowed_in: []}
+  - {name: "mco-load", removed_in: "1.18.0", replaced_by: null, allowed_in: []}
+  - {name: "log-token-saving", removed_in: "1.18.0", replaced_by: null, allowed_in: []}
+  - {name: "engagement-walk", removed_in: "1.18.0", replaced_by: "empirica-workspace's CRM", allowed_in: []}
+  - {name: "goals-get-stale", removed_in: "1.18.0", replaced_by: null, allowed_in: []}
+  - {name: "goals-refresh", removed_in: "1.18.0", replaced_by: null, allowed_in: []}
+  - {name: "check --remaining-unknowns", removed_in: "1.18.0", replaced_by: "check --unknowns", allowed_in: []}
+  - {name: "postflight-submit --changes", removed_in: "1.18.0", replaced_by: "postflight-submit --reasoning", allowed_in: []}
+  - {name: "checkpoint-load --format", removed_in: "1.18.0", replaced_by: "checkpoint-load --output", allowed_in: []}
+  - {name: "delete-artifacts --dry-run", removed_in: "1.18.0", replaced_by: "nothing: preview is the default", allowed_in: []}
+  - {name: "search_trajectories", removed_in: "1.18.0", replaced_by: "empirica project-search", allowed_in: []}
+  - {name: "services-audit-cron", removed_in: "1.18.0", replaced_by: "the services-auditor skill's scheduling section",
+     allowed_in: []}
