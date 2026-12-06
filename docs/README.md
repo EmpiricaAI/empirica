@@ -35,7 +35,7 @@ docs/
 │   ├── api/                  # Python API by module
 │   └── epistemic/            # Epistemic vector reference
 │
-├── guides/                   # AI workflow guides
+├── guides/                   # Workflow and upgrade guides
 └── examples/                 # Configuration examples (YAML, JSON)
 ```
 
@@ -50,6 +50,7 @@ docs/
 | [Getting Started](human/end-users/01_START_HERE.md) | First-time setup + plain-English overview |
 | [Epistemic Vectors](human/end-users/05_EPISTEMIC_VECTORS_EXPLAINED.md) | Understanding the 13 vectors |
 | [Claude Code Setup](human/developers/CLAUDE_CODE_SETUP.md) | Developer integration |
+| [Upgrading to 1.18](guides/UPGRADE_TO_1.18.md) | What 1.18 removed and what to use instead (older upgrade guides: [guides](guides/README.md#upgrading)) |
 
 ### For AI Systems
 
@@ -70,7 +71,7 @@ Query documentation semantically:
 ```bash
 # Topic lookup
 empirica docs-explain --topic "epistemic vectors"
-empirica docs-explain --topic "CASCADE workflow"
+empirica docs-explain --topic "noetic and praxic phases"
 
 # Question answering
 empirica docs-explain --question "How do I create a session?"

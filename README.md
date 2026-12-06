@@ -64,7 +64,7 @@ You see:   empirica  │ POST 85% │ G1 U2 A0 F3/D1 │ Δ … │ 41%ctx │ �
 
 **You direct. The AI measures.**
 
-Empirica's CLI has 240+ commands spanning investigation, measurement, calibration, and memory — like a cockpit instrument panel. You don't need to learn any of them. The AI reads the instruments, operates the controls, and reports back in natural language. The statusline gives you the flight data at a glance.
+Empirica's CLI has 230+ commands spanning investigation, measurement, calibration, and memory — like a cockpit instrument panel. You don't need to learn any of them. The AI reads the instruments, operates the controls, and reports back in natural language. The statusline gives you the flight data at a glance.
 
 For power users, direct CLI access is always available: `empirica goals-list`, `empirica calibration-report`, `empirica project-search --task "..."`, and more.
 
@@ -399,7 +399,7 @@ rather say so than let you find out mid-project.
 | **[getempirica.com](https://getempirica.com)** | Training course, interactive guides, deep explanations |
 | **[Natural Language Guide](docs/human/end-users/EMPIRICA_NATURAL_LANGUAGE_GUIDE.md)** | How to collaborate with AI using Empirica |
 | **[Getting Started](docs/human/end-users/01_START_HERE.md)** | First-time setup and concepts |
-| **[CLI Reference](docs/human/developers/CLI_COMMANDS_UNIFIED.md)** | All 240+ commands documented |
+| **[CLI Reference](docs/human/developers/CLI_COMMANDS_UNIFIED.md)** | All 230+ commands documented |
 | **[Cockpit guide](docs/guides/COCKPIT.md)** | One command brings up a tmux layout of all your practices, keeps each one's identity, and restarts any that died. Covers profiles, SSH and two harnesses in one practice |
 | **[Vocabulary](docs/reference/TAXONOMY.md#46-what-a-project-is-and-what-work-is-being-done)** | Project type, domain, work type and criticality: what each means, where it is set and how long it lasts |
 | **[Artifact graph](docs/reference/ARTIFACT_GRAPH.md)** | Findings, unknowns, assumptions, decisions and the rest: how they link, how each changes state, where they are stored, who owns them and how they are shared, with diagrams |

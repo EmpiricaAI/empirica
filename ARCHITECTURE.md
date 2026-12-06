@@ -185,8 +185,8 @@ Largest `core/` subsystems: `cockpit` (26), `canonical` (22), `qdrant` (20),
 
 An architecture document that lists no problems is marketing.
 
-- **The CLI surface is too large.** 280 subcommands including aliases. The
-  default answer to "add a verb" is *no* — prefer a flag on an existing one.
+- **The CLI surface is too large.** 245 subcommands including aliases (236 commands) after 1.18.0 removed 37
+  names. The default answer to "add a verb" is *no* — prefer a flag on an existing one.
 - **Three storage layers cost consistency.** They are written at different
   moments and can disagree; reconciliation is explicit work, not automatic.
 - **Retrieval quality is the ceiling.** Everything downstream of "surface the
