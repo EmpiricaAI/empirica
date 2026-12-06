@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never sent as an empty stub); `file://` addresses resolve; text cut mid-character or not UTF-8 still shows; the pane
   keeps the title on screen; phone uploads check size first and allow slow connections more time; non-ASCII titles
   reach Cortex.
+- The listener wakes named sessions: the input-box rule may carry the session name (named panes were never woken).
 - The session-end Cortex sync keeps the project id on an older core; statusline practitioner counts show `?` instead
   of a clean 0 when no session belongs to the practitioner.
 - The source-prompt hook costs about 23 ms per matched tool call (was 52 ms), keeps every produced document until
