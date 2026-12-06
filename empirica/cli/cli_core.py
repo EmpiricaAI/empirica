@@ -946,6 +946,16 @@ def _print_deprecation_notice(command, argv: list[str] | None = None, parser=Non
         pass
 
 
+def _subcommand_names(parser) -> set[str]:
+    """Every command name the parser accepts (the subparsers' choices)."""
+    import argparse
+
+    for action in getattr(parser, "_actions", []):
+        if isinstance(action, argparse._SubParsersAction):
+            return set(action.choices)
+    return set()
+
+
 def _removed_command_hint(word: str) -> str | None:
     """'X was removed in V; use Y' for a command name config/removed_names.yaml records, instead of argparse's list of
     every command (1.18.0 sweep: the replacement was recorded but nothing read it)."""
@@ -1005,7 +1015,9 @@ def main(args=None):
         # Stash the category for the handler below
         parsed_args._help_category = help_category
     else:
-        hint = _removed_command_hint(raw_args[0] if raw_args else "")
+        first = raw_args[0] if raw_args else ""
+        # The removed-names file is read only for a word the parser does not know (about 11 ms; never on a live command)
+        hint = _removed_command_hint(first) if first and first not in _subcommand_names(parser) else None
         if hint:
             print(hint, file=sys.stderr)
             sys.exit(2)
