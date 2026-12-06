@@ -155,3 +155,15 @@ def test_a_claude_doc_counts_only_when_the_container_creates_one():
     link = "https://claude.ai/artifact/abc"
     assert sp.produced_from_tool(doc, {"container": {"kind": "project", "id": "recreate-q3"}}, {"link": link}) is None
     assert sp.produced_from_tool("mcp__claude_ai_Claude_Docs__create", {"title": "Plan"}, {"link": link}) == link
+
+
+def test_a_document_at_the_repository_root_counts_as_registered(tmp_path, monkeypatch):
+    """Second sweep pass #4: source-add --path README.md stores 'README.md'; the produced ref is absolute."""
+    from empirica.core.sources import canonical_path
+
+    monkeypatch.setattr(canonical_path, "project_root", lambda explicit=None: tmp_path)
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, source_url TEXT, canonical_path TEXT)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('r', 'README.md', 'README.md')")
+    assert sp.registered(conn, str(tmp_path / "README.md")) is True
+    assert sp.registered(conn, str(tmp_path / "docs" / "README.md")) is False

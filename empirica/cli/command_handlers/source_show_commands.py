@@ -737,8 +737,10 @@ def _show_in_typed_pane(item: dict) -> dict | None:
         via, command = "less", f"less -R {shlex.quote(path)}"
     # Nothing derived from the item is typed into the pane's shell (1.17.22 sweep A1: shlex.quote is POSIX quoting, and
     # fish ran $(...) from a crafted file name). The pane runs a fixed launcher that sh reads instead.
-    launcher = _browser_dir() / "pane-view.sh"
-    _private_write(launcher, f"#!/bin/sh\n{command}\n")
+    # One launcher per pane (two windows showing at once never swap items), and exec, so the viewer replaces the
+    # launcher's sh: tmux then reports glow/bat/less, and the next show closes it first (second sweep pass #1, #6).
+    launcher = _browser_dir() / f"pane-view-{re.sub(r'[^A-Za-z0-9]', '', pane)}.sh"
+    _private_write(launcher, f"#!/bin/sh\nexec {command}\n")
     if not re.fullmatch(r"[A-Za-z0-9_./-]+", str(launcher)):
         return None  # a home path no shell can take unquoted: fall back to the watch viewer or the browser
     if (_tmux("display-message", "-p", "-t", pane, "#{pane_in_mode}") or "").strip() == "1":
@@ -752,13 +754,16 @@ def _show_in_typed_pane(item: dict) -> dict | None:
     _tmux("send-keys", "-t", pane, "Enter")
     time.sleep(0.5)
     now = (_tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") or "").strip()
-    started = now in _OUR_VIEWERS | {"sh"}
+    started = now in _OUR_VIEWERS
     return {"ok": True, "to": "pane", "pane": pane, "via": via, "path": path, "started": started}
 
 
 def _to_pane(args, item: dict, done) -> int:
     shown = _show_in_typed_pane(item)
     if shown:
+        if shown.get("started") is False:
+            note = f"sent to pane {shown['pane']}, but {shown['via']} did not start there"
+            return done(shown, f"🖥  {item['kind']} {item['id'][:8]} {note}")
         return done(shown, f"🖥  {item['kind']} {item['id'][:8]} shown in pane {shown['pane']} ({shown['via']})")
     pane = find_pane()
     if pane is None:

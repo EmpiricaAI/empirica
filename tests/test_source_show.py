@@ -613,6 +613,8 @@ def test_markdown_goes_to_the_shell_pane_of_this_window_with_glow(db, monkeypatc
     assert len(typed) == 1 and typed[0].startswith("sh ") and "notes" not in typed[0]  # nothing from the item is typed
     script = Path(typed[0][3:]).read_text()
     assert "glow -p " in script and str(tmp_path / "notes.md") in script and "PAGER='less -R'" in script
+    # exec, so tmux reports the viewer and the next show closes it; one launcher per pane (second sweep pass #1, #6)
+    assert "\nexec " in script and Path(typed[0][3:]).name == "pane-view-2.sh"
 
 
 def test_code_goes_to_the_shell_pane_with_bat(db, monkeypatch, capsys, tmp_path):

@@ -330,7 +330,9 @@ class BreadcrumbRepository(BaseRepository):
             from empirica.core.source_view import _local_path
 
             identity = _compute_content_identity(_local_path(str(url)))
-            if str(identity.get("canonical_path") or "").startswith("/"):
+            from empirica.core.sources.canonical_path import PORTABLE
+
+            if identity.get("path_portability") != PORTABLE:
                 # A citation of a file outside any repository: no identity, so its body is never pushed to Cortex
                 # (source_view never reads outside the practice either; 1.17.22 sweep B2).
                 return

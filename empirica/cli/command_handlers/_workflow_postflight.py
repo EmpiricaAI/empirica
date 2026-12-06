@@ -2345,7 +2345,11 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
         conversation = get_claude_session_id()
         if not conversation:
             # Outside Claude Code, or the conversation could not be told: nothing was recorded to check. Said, not silent.
-            logger.info("POSTFLIGHT produced-documents check skipped: no Claude conversation id")
+            if os.environ.get("CLAUDECODE"):  # inside Claude Code an id is expected: its absence is worth saying
+                print(
+                    "⚠ POSTFLIGHT produced-documents check skipped: this conversation's id was not found",
+                    file=sys.stderr,
+                )
             return None
         db = SessionDatabase()
         try:

@@ -130,6 +130,17 @@ def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
     return None
 
 
+def _repo_relative(ref: str) -> str | None:
+    """``ref`` relative to its project root, as source-add stores a path inside the repository; None otherwise."""
+    try:
+        from empirica.core.sources.canonical_path import PORTABLE, normalise
+
+        stored, portability = normalise(ref)
+        return stored if portability == PORTABLE else None
+    except Exception:
+        return None
+
+
 def registered(conn, ref: str) -> bool:
     """True when a source row names this path or URL: as given, or a path whose last two parts are the same whole
     parts (never a suffix of a longer folder name, never a LIKE wildcard; 1.17.22 sweep C1)."""
@@ -144,6 +155,7 @@ def registered(conn, ref: str) -> bool:
             return False
         tail = "/".join(Path(ref).parts[-2:])
         name = Path(ref).name
+        relative = _repo_relative(ref)  # a document at the repository root is stored as 'README.md' (sweep pass 2 #4)
         rows = conn.execute(
             "SELECT source_url, canonical_path FROM epistemic_sources WHERE instr(source_url, ?) > 0 "
             "OR instr(canonical_path, ?) > 0",
@@ -154,7 +166,7 @@ def registered(conn, ref: str) -> bool:
     for row in rows:
         for value in row:
             v = str(value or "").removeprefix("file://")
-            if v == tail or v.endswith("/" + tail):
+            if v == tail or v.endswith("/" + tail) or (relative and v == relative):
                 return True
     return False
 

@@ -77,7 +77,6 @@ dependencies = [
                                 # which walks declared requirements rather than installed
                                 # back-references. Direct pin so the audited env is on the fixed line.
     "multidict>=6.9.1",         # Security: CVE-2026-104874 (6.7.0-6.9.0) reference leak in items-view union/subtraction, remote memory growth. Transitive via aiohttp/yarl; direct pin
-    "filelock>=4.3.0",          # Security: 30 advisories published 2026-12-05 (CVE-2026-144333..144405; one fixed in 4.2.12, 29 in 4.3.0). Transitive via huggingface_hub/torch; direct pin
 
     # Optional but commonly used
     "anthropic>=0.39.0",        # Anthropic SDK for adapters
@@ -115,6 +114,7 @@ api = [
     # extra failed to resolve there and an updater backtracked a seat to 1.15.1 (autonomy, 2026-11-19). Without it the
     # server reports embeddings as unavailable and everything else in the extra works. Lift the marker when cp315 wheels ship.
     "fastembed>=0.9.1; python_version < '3.15'",
+    "filelock>=4.3.0",              # Security: CVE-2026-144333..144405 (30 advisories, 2026-12-05; 29 fixed in 4.3.0). Transitive via fastembed -> tokenizers -> huggingface_hub; direct pin
 ]
 
 # Vector search features
