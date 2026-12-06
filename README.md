@@ -294,7 +294,7 @@ Empirica doesn't replace or reinvent anything Claude Code already does. Claude C
 
 The result: Claude Code's native capabilities, enhanced with measurement, gating, and calibration feedback that compounds over time.
 
-**29 skills ship with the plugin.** They are *lazy*: a skill does nothing until it loads, so what matters is when each one fires. The eight a new reader meets first:
+**27 skills ship with the plugin.** They are *lazy*: a skill does nothing until it loads, so what matters is when each one fires. The eight a new reader meets first:
 
 | Skill | Fires when | What it gives you |
 |---|---|---|
@@ -307,7 +307,7 @@ The result: Claude Code's native capabilities, enhanced with measurement, gating
 | `/eat-the-broccoli` | Before a release, after a refactor, or when something smells off | A quality sweep plus a hunt for the defects that pass every test |
 | `/empirica-constitution` | You are unsure which skill fits | The index: routes a situation to the skill that covers it |
 
-The mesh skills (sending and receiving between practices) ship with the Cortex bundle. All 29, grouped by job: **[Skills reference](docs/reference/SKILLS.md)**
+The mesh skills (sending and receiving between practices) ship with the Cortex bundle. All 27, grouped by job: **[Skills reference](docs/reference/SKILLS.md)**
 
 ---
 

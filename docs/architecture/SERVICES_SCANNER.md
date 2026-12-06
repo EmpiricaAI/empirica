@@ -28,7 +28,7 @@ empirica services-audit ─► scan --save ─► diff vs previous history entry
 | `empirica/cli/command_handlers/scan_commands.py`, `empirica/cli/parsers/scan_parsers.py` | `scan`, `scan-history`, `scan-show`, `scan-diff`, `services-audit` |
 | `empirica/core/cockpit/services_view.py` | Reads the last snapshot for the cockpit |
 | `empirica/plugins/claude-code-integration/skills/services-auditor/corpus/` | Five framework files the auditor cites (shipped with the skill) |
-| `empirica/plugins/claude-code-integration/skills/services-auditor/` | The judgment skill; its "Scheduling an unattended audit" section is the cron wiring (the `services-audit-cron` skill goes in 1.18.0) |
+| `empirica/plugins/claude-code-integration/skills/services-auditor/` | The judgment skill; its "Scheduling an unattended audit" section is the cron wiring |
 
 ## Commands
 
