@@ -28,8 +28,8 @@
 # Quote `made_in`: an unquoted 1.10 loads as the number 1.1. Quote the `on` key of a revision too: unquoted, `on:` is the boolean true in YAML 1.1.
 
 forecast:
-  made_in: "1.16.1"
-  made_on: "2026-11-12"
+  made_in: "1.17.23"
+  made_on: "2026-12-06"
 
 items:
   - id: correctness-backlog
@@ -339,3 +339,63 @@ items:
     resolved_in: "1.17.21"
     made_in: "1.17.20"
     reason: "Graded at 1.17.21: `empirica provision-practice --from-org-map` reads the member's map from Cortex (GET /v1/orgs/me/map, schema 0.2.0 vendored and checked), provisions the member's own functions' practices and the shared ones with their template's type, domain and skills, the map's repository, and its harness, and lists what it skips. Verified against the schema's sample map in tests; not yet run on a live organisation's map."
+
+  - id: deprecated-surface-removed
+    title: The deprecated commands and flags are gone
+    prediction: "1.18.0 removes the 37 command names and flags its deprecation list marks for that release, and none of them works again in any 1.18 release."
+    confidence: 0.9
+    evidence: measured
+    basis: "The deprecation list holds 37 entries due in 1.18.0 (counted for this forecast), the removal is in progress, and two tests fail once the version reaches 1.18.0 while any of them remains; removed names are recorded so they stay gone."
+    falsifier: "Running any of the 37 names from the 1.17.23 deprecation list with a 1.18 release does anything other than refuse as an unknown command or flag."
+    horizon: "1.18.0"
+    steered: true
+    status: predicted
+    made_in: "1.17.23"
+
+  - id: practitioner-recorded
+    title: Sessions say which conversation they belong to
+    prediction: "At least 9 in 10 sessions created in Claude Code under a 1.18 release record the conversation they belong to, so the per-practitioner statusline counts are real."
+    confidence: 0.8
+    evidence: measured
+    basis: "Measured on this practice before 1.17.23: 0 of 868 sessions recorded it, because the id came only from a terminal file that was stale. 1.17.23 reads the conversation's own environment variable inside its process tree; checked live in a shell, a sandbox and an inherited terminal pane."
+    falsifier: "Count sessions created after the 1.18.0 tag in a practice used from Claude Code, and find fewer than 90% with a practitioner id."
+    horizon: "1.18.2"
+    steered: true
+    status: predicted
+    made_in: "1.17.23"
+
+  - id: citations-held
+    title: Searched findings name their source where a practice asks for it
+    prediction: "In a practice that turns on held citations, at least 1 in 4 findings tagged as coming from a search, logged during the 1.18 line, link to the source they came from."
+    confidence: 0.45
+    evidence: measured
+    basis: "Measured for this forecast: 0 of 17 search-tagged findings cited a source in the three days after a prompt to cite shipped, and 5 of 233 in the month before. A prompt alone does not move it; POSTFLIGHT holding produced documents to registration did. Held citations follow that pattern behind a per-practice setting, off by default, so no one is forced to cite."
+    falsifier: "In this practice, with held citations on, count search-tagged findings logged between the release that adds the setting and the 1.18.5 tag; fewer than 25% have a source link."
+    horizon: "1.18.5"
+    steered: true
+    status: predicted
+    made_in: "1.17.23"
+
+  - id: sources-follow-ups
+    title: Sources travel in groups and from outside the practice
+    prediction: "Within the 1.18 line, several sources can be sent to a phone or shared in one message, and a source whose file lives outside the practice can be shown without reading anything the practice does not own."
+    confidence: 0.55
+    evidence: reviewed
+    basis: "Both are designed on the core side and depend on one change in the show service to accept a list; the single-source path they extend was verified on the phone, both cockpit panes and the browser in 1.17.22."
+    falsifier: "By the 1.18.5 tag, sending two sources in one command produces two separate links, or showing a source whose file is outside the practice either fails or reads that file without the owner's consent."
+    horizon: "1.18.5"
+    steered: true
+    status: predicted
+    made_in: "1.17.23"
+
+  - id: transactions-over-sessions
+    title: The transaction, not the session, is the unit of work
+    prediction: "1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, a goal's status changes are kept as history, and one command creates a project."
+    confidence: 0.5
+    evidence: reviewed
+    basis: "Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a history table and the merge of the two project-creation commands are designed but not built. A minor release is reserved for a change in how Empirica works, which this is."
+    falsifier: "In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice; or two separate commands still create projects."
+    horizon: "1.19.0"
+    steered: true
+    status: predicted
+    made_in: "1.17.23"
