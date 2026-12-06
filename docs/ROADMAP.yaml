@@ -349,7 +349,8 @@ items:
     falsifier: "Running any of the 37 names from the 1.17.23 deprecation list with a 1.18 release does anything other than refuse as an unknown command or flag."
     horizon: "1.18.0"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.18.0"
     made_in: "1.17.23"
 
   - id: practitioner-recorded
