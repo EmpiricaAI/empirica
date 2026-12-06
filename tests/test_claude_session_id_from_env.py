@@ -1,0 +1,48 @@
+"""The Claude conversation id comes from CLAUDE_CODE_SESSION_ID first (goal c492895d, 2026-12-06).
+
+On David's seat the TTY session file held a null id, so 0 of 868 sessions recorded their practitioner and the
+practitioner statusline view counted nothing. Claude Code sets CLAUDE_CODE_SESSION_ID for every process in a
+conversation; the TTY file stays the fallback for shells outside it.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+
+from empirica.utils import session_resolver as _pinned
+
+
+def _real():
+    """A fresh copy of session_resolver: conftest pins get_claude_session_id for the whole suite."""
+    spec = importlib.util.spec_from_file_location("_session_resolver_real", _pinned.__file__)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_environment_id_wins(monkeypatch):
+    sr = _real()
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "conv-123")
+    monkeypatch.setattr(sr, "get_tty_session", lambda: {"claude_session_id": None})
+    assert sr.get_claude_session_id() == "conv-123"
+
+
+def test_without_it_the_tty_file_answers(monkeypatch):
+    sr = _real()
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.setattr(sr, "get_tty_session", lambda: {"claude_session_id": "from-tty"})
+    assert sr.get_claude_session_id() == "from-tty"
+
+
+def test_a_new_session_records_its_practitioner(monkeypatch, tmp_path):
+    from empirica.data.session_database import SessionDatabase
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "conv-xyz")
+    monkeypatch.setattr(_pinned, "get_claude_session_id", _real().get_claude_session_id)
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        sid = db.create_session(ai_id="t")
+        row = db.conn.execute("SELECT practitioner_id FROM sessions WHERE session_id = ?", (sid,)).fetchone()
+    finally:
+        db.close()
+    assert row[0] == "conv-xyz"

@@ -230,6 +230,9 @@ def isolate_empirica_instance():
         import empirica.utils.session_resolver as _sr
 
         mp.setattr(_sr, "get_claude_session_id", lambda: f"test-cc-{os.getpid()}", raising=False)
+        # The real resolver now reads CLAUDE_CODE_SESSION_ID first (goal c492895d): a suite run inside Claude Code must
+        # not see the developer's conversation through it either.
+        mp.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     except Exception:
         pass
 

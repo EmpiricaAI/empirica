@@ -605,6 +605,12 @@ def get_claude_session_id() -> str | None:
     Returns:
         Claude Code conversation UUID or None if not available.
     """
+    # Claude Code sets CLAUDE_CODE_SESSION_ID for every process in a conversation, and it is the same id hooks receive
+    # as session_id. The TTY file is a fallback for shells outside that tree: it can be stale or hold a null id (0 of
+    # 868 sessions on one seat recorded a practitioner, goal c492895d).
+    env_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if env_id:
+        return env_id
     session = get_tty_session()
     return session.get("claude_session_id") if session else None
 
