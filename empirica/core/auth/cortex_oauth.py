@@ -124,8 +124,84 @@ def parse_pasted_code(pasted: str, expected_state: str) -> str:
     return code
 
 
+_KEY_HINT = "  c  copy the link    Enter  paste the code    q  cancel\n"
+
+
+def _osc52(text: str) -> str:
+    """The OSC 52 sequence that puts ``text`` on the clipboard of the terminal the person sits at (through ssh and tmux
+    with set-clipboard on)."""
+    import base64
+
+    return f"\x1b]52;c;{base64.b64encode(text.encode()).decode()}\a"
+
+
+def _read_code_with_keys(authorize_url: str, *, read_burst, write, read_line) -> str:
+    """The key loop for --remote in a terminal (goal 686188a2): c copies the link, Enter prompts for the code, q cancels.
+    read_burst returns the bytes that arrived together: a paste arrives as a burst, a key alone, so a pasted code that
+    starts with 'c' is the code, never the copy key."""
+    write(_KEY_HINT)
+    while True:
+        burst = read_burst()
+        if not burst:
+            raise RuntimeError("no input to paste the code into (stdin closed)")
+        text = burst.decode("utf-8", "ignore")
+        if len(burst) > 1:  # a paste: the code, up to the end of its line
+            return text.replace("\r", "\n").split("\n", 1)[0].strip()
+        if text == "c":
+            write(_osc52(authorize_url) + "  ✓ link copied to your clipboard (where the terminal allows it)\n")
+            continue
+        if text in ("q", "\x03", "\x04"):
+            raise RuntimeError("sign-in cancelled")
+        write("Paste the code the page shows: " + ("" if text in ("\r", "\n", "o") else text))
+        rest = read_line()
+        return ((text if text not in ("\r", "\n", "o") else "") + rest).strip()
+
+
+def _terminal_keys(authorize_url: str) -> str | None:
+    """The key loop on a real terminal, or None when stdin or stderr is not one (pipes, CI): the plain prompt then."""
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        return None
+    try:
+        import os
+        import select
+        import termios
+        import tty
+    except ImportError:  # Windows: no termios
+        return None
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+
+    def read_burst() -> bytes:
+        tty.setcbreak(fd)
+        try:
+            data = os.read(fd, 1)
+            while data and select.select([fd], [], [], 0.03)[0]:
+                more = os.read(fd, 4096)
+                if not more:
+                    break
+                data += more
+            return data
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+    def write(text: str) -> None:
+        print(text, end="", file=sys.stderr, flush=True)
+
+    def read_line() -> str:
+        try:
+            return input()
+        except EOFError:
+            return ""
+
+    return _read_code_with_keys(authorize_url, read_burst=read_burst, write=write, read_line=read_line)
+
+
 def _read_pasted_code(authorize_url: str) -> str:
-    """Default reader for --remote: the URL is already on stderr; ask for the code on stderr, read it from stdin."""
+    """Default reader for --remote: the URL is already on stderr. In a terminal, key hints (c copies the link, Enter
+    pastes, q cancels); otherwise ask for the code on stderr and read it from stdin."""
+    keyed = _terminal_keys(authorize_url)
+    if keyed is not None:
+        return keyed
     print("Sign in there, then paste the code the page shows here: ", end="", file=sys.stderr, flush=True)
     try:
         return input()
