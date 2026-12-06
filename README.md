@@ -439,31 +439,22 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.17.22
+## What's New in 1.17.23
 
-- Artifacts cite what they came from, and documents you produce become sources
-- `source-show --to pane` puts each type where it reads best
-- Sources render formatted
-- `source-show --share-with <org.tenant.practice>`
-- A local item is refused for the phone by default
-- The browser page is written to `~/Downloads/empirica-show/` (snap browsers cannot read hidden folders), with media embedded in the page.
+- `empirica auth login --remote` shows key hints in a terminal:
+- Sessions record their practitioner again
+- Source pipeline: a PDF is recognised by its contents (and an svg or html behind a pdf address is never embedded); the produced-documents record survives parall…
 
-Plus 6 more entries in the [CHANGELOG](CHANGELOG.md).
+The full entry is in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.17.22** — Artifacts cite what they came from, and documents you produce become sources
 - **1.17.21** — Changes how a team practice works for every member: after upgrading, each member runs `empirica project-register` in their clone and commits the `owners` entry…
-- **1.17.20** — `empirica history-import --from <old practice>` copies your local history into the practice you are in
 
 ## What's Coming
 
-Empirica's own forecast, made in 1.16.1 from its open work, the demand it has measured and its known weak spots. Each prediction carries a confidence, the evidence behind it and the observation that would prove it wrong, and is graded when it ships or is dropped. The word beside the confidence says how the basis is known: **measured** by a command, **reviewed** in the code, **reported** by someone else, or **inferred**; weaker evidence cannot carry a higher confidence. **planned** means a goal for it already existed when we predicted it: those are scored separately, because delivering planned work is not foresight.
-
-| Direction | Confidence | Why we expect it | What would change our mind |
-|---|---|---|---|
-| **Planned work carries what brings it back**: At least half of the planned goals created between the 1.15.0 release and 2026-12-10 carry a due date or a release condition. | 40% (measured, planned) | Measured on this practice on 2026-11-12, two days after 1.15.0 added due dates, 3 of the 7 planned goals created since carry one. From 1.16.1 a goal can come back when a release is tagged, and the forecast pass proposes a date or a release for every planned goal it creates. | Count planned goals created after the 1.15.0 tag and before 2026-12-10 in this practice, and find that fewer than half have a due_at. |
-
-Forecast record: 14 shipped (0 of them not on the plan when predicted), 2 dropped, 0 retracted, 0 superseded so far.
+Forecast record: 15 shipped (0 of them not on the plan when predicted), 2 dropped, 0 retracted, 0 superseded so far.
 
 ## Privacy & Data
 

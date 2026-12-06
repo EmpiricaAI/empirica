@@ -289,7 +289,8 @@ items:
     falsifier: Count planned goals created after the 1.15.0 tag and before 2026-12-10 in this practice, and find that fewer than half have a due_at.
     horizon: "1.17.21"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.17.23"
     revisions:
       - "on": "2026-11-13"
         from: 0.55
@@ -307,6 +308,10 @@ items:
         from: 0.4
         to: 0.4
         reason: "Past its 1.17.20 horizon, with the window open to 2026-12-10, so the horizon moves to 1.17.21. Measured today: 6 of the 14 goals still planned that were created since 1.15.0 carried a due date (43%). The forecast pass that day then gave a date to the other 8, so the count now reads 16 of 16, but by the pass's own hand, not by goals created with one. The confidence holds until the 2026-12-10 measurement, which should count goals created after today separately."
+      - "on": "2026-12-06"
+        from: 0.4
+        to: 0.4
+        reason: "Graded at the 1.17.23 cut, four days before the window closes: 18 of the 18 goals still planned that were created since 1.15.0 carry a due date, and 7 of the 7 created after the 2026-11-28 forecast pass carried one when they were created (the separate count that revision asked for). The prediction (at least half) holds on goals created with a date, not only on the pass's backfill. It still undercounts goals created as planned and since started."
 
   - id: cortex-connect
     title: A local practice moves onto Cortex in one command
