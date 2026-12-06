@@ -5,6 +5,24 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.23] - 2026-12-06
+
+### Added
+
+- **`empirica auth login --remote` shows key hints in a terminal:** `c` copies the link to your clipboard (OSC 52, so
+  it reaches the machine you sit at through ssh and tmux), Enter pastes the code, `q` cancels. A paste is read whole,
+  however many bursts it arrives in; without a terminal the plain prompt is unchanged.
+
+### Fixed
+
+- **Sessions record their practitioner again.** The Claude conversation id now comes from `CLAUDE_CODE_SESSION_ID`
+  inside that conversation's processes (the TTY file could be stale or empty), so the practitioner statusline view
+  counts; a tmux pane that merely inherited the variable is not attributed to the conversation.
+- Source pipeline: a PDF is recognised by its contents (and an svg or html behind a pdf address is never embedded);
+  the produced-documents record survives parallel tool calls through a trim; the artifact link chosen from a publish
+  result is the artifact's own; the provenance nudge reads JSON-config input; POSTFLIGHT source nodes work with any
+  row type; a Cortex catalogue longer than one page is treated as unknown instead of complete.
+
 ## [1.17.22] - 2026-12-05
 
 ### Added
