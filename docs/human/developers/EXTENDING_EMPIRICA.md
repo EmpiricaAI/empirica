@@ -1,6 +1,6 @@
 # Extending Empirica
 
-**Version:** 1.17.23 | **Status:** Production
+**Version:** 1.18.0 | **Status:** Production
 
 Build applications on top of Empirica's epistemic foundation.
 

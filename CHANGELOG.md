@@ -23,7 +23,7 @@ release. The [upgrade guide](docs/guides/UPGRADE_TO_1.18.md) maps each name to i
   default).
 - **Two skills:** `/message-cleanup` (its loop runs the command) and `/services-audit-cron` (scheduling lives in
   `/services-auditor`).
-- `search_trajectories` from the Python API (use `search_epistemics`).
+- `search_trajectories` from the Python API (use `empirica project-search`, or `search_epistemics` in Python).
 
 Every removed name is recorded, and a test fails if one comes back.
 

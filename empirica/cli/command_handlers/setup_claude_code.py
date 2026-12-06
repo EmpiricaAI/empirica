@@ -31,7 +31,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 PLUGIN_NAME = "empirica"
-PLUGIN_VERSION = "1.17.23"
+PLUGIN_VERSION = "1.18.0"
 # Written into the installed plugin dir; the empirica version its files came
 # from. Drives drift-sync (empirica plugin-sync / session-init auto-heal).
 PLUGIN_VERSION_STAMP = ".plugin-version"
@@ -1495,16 +1495,45 @@ def _write_plugin_version_stamp(plugin_dir: Path, version: str | None = None, ai
         logger.debug("plugin writer stamp not written: %s", exc)
 
 
+def _retired_names() -> set[str]:
+    """Names config/removed_names.yaml records as removed (the live inventory; nothing here repeats it)."""
+    try:
+        import yaml
+
+        data = yaml.safe_load((Path(__file__).resolve().parents[2] / "config" / "removed_names.yaml").read_text()) or {}
+        return {str(r.get("name")) for r in data.get("removed") or [] if isinstance(r, dict) and r.get("name")}
+    except Exception:
+        return set()
+
+
+def _prune_retired_skills(source_dir: Path, plugin_dir: Path) -> list[str]:
+    """Remove an installed skill that Empirica retired: absent from the shipped plugin AND recorded as removed. The
+    in-place sync never deletes otherwise, so a skill removed in a release stayed loadable after the upgrade (1.18.0
+    sweep). A skill the person added themselves is not in the removed list and is kept."""
+    installed, shipped = plugin_dir / "skills", source_dir / "skills"
+    if not installed.is_dir():
+        return []
+    retired = _retired_names()
+    pruned = []
+    for d in installed.iterdir():
+        # A skill is recorded by its name, or as skills/<name> when a command of that name stays (message-cleanup)
+        if d.is_dir() and (d.name in retired or f"skills/{d.name}" in retired) and not (shipped / d.name).exists():
+            shutil.rmtree(d, ignore_errors=True)
+            pruned.append(d.name)
+    return pruned
+
+
 def _sync_plugin_files_in_place(source_dir: Path, plugin_dir: Path) -> None:
     """Overwrite installed plugin files from source IN PLACE (no rmtree), so it
     is safe to run from a hook executing inside plugin_dir. Refreshes + adds
-    files; does NOT prune files removed from source (the full clean rebuild is
-    `setup-claude-code --force`, which rmtrees first)."""
+    files; prunes only skills Empirica retired (config/removed_names.yaml), never other files removed from source
+    (the full clean rebuild is `setup-claude-code --force`, which rmtrees first)."""
 
     def _ignore(_directory, files):
         return [f for f in files if f in ("__pycache__", ".git", ".pyc")]
 
     shutil.copytree(source_dir, plugin_dir, ignore=_ignore, dirs_exist_ok=True)
+    _prune_retired_skills(source_dir, plugin_dir)
     hooks_dir = plugin_dir / "hooks"
     if hooks_dir.exists():
         for h in list(hooks_dir.glob("*.py")) + list(hooks_dir.glob("*.sh")):
