@@ -237,5 +237,5 @@ def test_a_sibling_still_shared_keeps_the_cortex_row_shared(cur, monkeypatch):
     cur.execute("INSERT INTO epistemic_sources (id, cortex_uuid, visibility) VALUES ('s-sib', 'c-uuid-1', 'shared')")
     monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
     monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append(body) or (200, {"ok": True}))
-    gc._source_visibility_to_cortex(cur, "s-held", "local")
-    assert sent == [{"visibility": "shared"}]
+    out = gc._source_visibility_to_cortex(cur, "s-held", "local")
+    assert sent == [{"visibility": "shared"}] and out["sent"] == "shared" and "still shared" in out["hint"]

@@ -74,3 +74,14 @@ def test_inside_a_pid_namespace_the_environment_id_is_trusted(monkeypatch):
     monkeypatch.setattr(sr, "_descends_from", lambda pid: False)
     monkeypatch.setattr(sr, "_in_pid_namespace", lambda: True)
     assert sr.get_claude_session_id() == "conv-sbx"
+
+
+def test_a_container_init_is_not_a_sandbox(monkeypatch, tmp_path):
+    """Round two: tini, runit or bash as pid 1 is not Claude Code's sandbox; only bwrap is."""
+    sr = _real()
+    for comm, expected in (("bwrap\n", True), ("tini\n", False), ("runit\n", False), ("systemd\n", False)):
+        f = tmp_path / "comm"
+        f.write_text(comm)
+        real_path = sr.Path
+        monkeypatch.setattr(sr, "Path", lambda p, _f=f, _r=real_path: _f if p == "/proc/1/comm" else _r(p))
+        assert sr._in_pid_namespace() is expected, comm

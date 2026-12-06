@@ -597,11 +597,13 @@ def write_tty_session(
 
 
 def _in_pid_namespace() -> bool:
-    """True inside a PID namespace (a sandbox): pid 1 is not the system's init."""
+    """True inside Claude Code's Linux sandbox: bubblewrap with its own PID namespace, where pid 1 is bwrap. Only that
+    sandbox, by name: a container or a host whose init is not systemd (tini, runit, s6) is not a reason to trust an
+    inherited variable (1.17.23 second pass, round two)."""
     try:
-        return Path("/proc/1/comm").read_text().strip() not in ("systemd", "init", "launchd")
+        return Path("/proc/1/comm").read_text().strip() == "bwrap"
     except OSError:
-        return False  # no /proc (macOS, Windows): no namespace to account for
+        return False  # no /proc (macOS sandbox-exec keeps one PID space; descent works there)
 
 
 def _descends_from(pid: str | None, max_depth: int = 40) -> bool:

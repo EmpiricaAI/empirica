@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the produced-documents record survives parallel tool calls through a trim; the artifact link chosen from a publish
   result is the artifact's own; the provenance nudge reads JSON-config input; POSTFLIGHT source nodes work with any
   row type; a Cortex catalogue longer than one page is treated as unknown instead of complete.
+- When several local sources share one Cortex entry, Cortex shows the most open visibility any of them holds, so moving
+  one to local never hides another that is still shared.
 
 ## [1.17.22] - 2026-12-05
 
