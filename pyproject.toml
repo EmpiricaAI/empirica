@@ -77,6 +77,7 @@ dependencies = [
                                 # which walks declared requirements rather than installed
                                 # back-references. Direct pin so the audited env is on the fixed line.
     "multidict>=6.9.1",         # Security: CVE-2026-104874 (6.7.0-6.9.0) reference leak in items-view union/subtraction, remote memory growth. Transitive via aiohttp/yarl; direct pin
+    "filelock>=4.3.0",          # Security: 30 advisories published 2026-12-05 (CVE-2026-144333..144405; one fixed in 4.2.12, 29 in 4.3.0). Transitive via huggingface_hub/torch; direct pin
 
     # Optional but commonly used
     "anthropic>=0.39.0",        # Anthropic SDK for adapters
