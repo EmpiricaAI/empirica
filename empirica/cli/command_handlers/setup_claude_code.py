@@ -1515,7 +1515,12 @@ def _prune_retired_skills(source_dir: Path, plugin_dir: Path) -> list[str]:
         return []
     retired = _retired_names()
     owned = _read_skill_manifest(plugin_dir).get("skills")
-    owned_names = set(owned) if isinstance(owned, (dict, list)) else None  # None: an install that predates the manifest
+    if isinstance(owned, dict):
+        owned_names = set(owned)
+    elif isinstance(owned, list):
+        owned_names = {x if isinstance(x, str) else str((x or {}).get("name", "")) for x in owned}
+    else:
+        owned_names = None  # an install that predates the manifest
     pruned = []
     for d in installed.iterdir():
         if owned_names is not None and d.name not in owned_names:

@@ -1031,7 +1031,10 @@ def main(args=None):
     else:
         first = _first_command_word(parser, raw_args)
         # The removed-names file is read only for a word the parser does not know (about 11 ms; never on a live command)
-        hint = _removed_command_hint(first) if first and first not in _subcommand_names(parser) else None
+        before = raw_args[: raw_args.index(first)] if first in raw_args else raw_args
+        asks_help = any(a in ("-h", "--help", "--version") for a in before)
+        unknown = first and first not in _subcommand_names(parser) and not asks_help
+        hint = _removed_command_hint(first) if unknown else None
         if hint:
             print(hint, file=sys.stderr)
             sys.exit(2)

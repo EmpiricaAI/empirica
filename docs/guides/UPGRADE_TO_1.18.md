@@ -67,8 +67,8 @@ The aliases people actually used (`gc`, `gl`, `goal-create`, `goal-complete`, `p
 
 `handoff-create --remaining-unknowns` is a different flag and stays.
 
-`efficiency-report --session-id` still works but prints a deprecation notice: its token-savings report has no writer
-since 1.18.0, and the flag goes in 1.19.0.
+`efficiency-report --session-id` still works but is deprecated: its token-savings report has no writer since 1.18.0, and
+the flag goes in 1.19.0.
 
 ## Removed skills
 

@@ -74,3 +74,10 @@ def test_a_skill_empirica_did_not_install_is_never_pruned(tmp_path: Path):
     pruned = scc._prune_retired_skills(source, installed)
     assert pruned == ["services-audit-cron"]  # agent-spawn is a removed name, but a skill Empirica never installed
     assert (installed / "skills" / "agent-spawn").is_dir()
+
+
+def test_help_and_version_win_over_the_hint(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli_core.main(["--version", "goal-list"])
+    out = capsys.readouterr()
+    assert exc.value.code == 0 and "was removed" not in out.err
