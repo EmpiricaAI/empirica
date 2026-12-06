@@ -406,7 +406,7 @@ rather say so than let you find out mid-project.
 | **[Architecture](docs/architecture/)** | Technical reference for contributors |
 | **[Claude Code Setup](docs/human/developers/CLAUDE_CODE_SETUP.md)** | Install + system prompt + plugin wiring |
 | **[Changelog](CHANGELOG.md)** | Full release history — every version since 1.0 |
-| **[Upgrade to 1.14](docs/guides/UPGRADE_TO_1.14.md)** | Migration guide for the 1.13.x → 1.14 jump — one behaviour change that can refuse work, and it refuses in the safe direction. Older guides (1.10, 1.11, 1.13) live in [docs/guides/](docs/guides/) |
+| **[Upgrade to 1.18](docs/guides/UPGRADE_TO_1.18.md)** | Migration guide for the 1.17.x → 1.18 jump: deprecated aliases, commands, flags and two skills are removed, each with its replacement. Older guides (1.10, 1.11, 1.13, 1.14) live in [docs/guides/](docs/guides/) |
 
 ---
 

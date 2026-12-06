@@ -5,6 +5,33 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] - 2026-12-06
+
+A release that removes, and adds no behaviour. Everything below printed a deprecation notice for at least one 1.17
+release. The [upgrade guide](docs/guides/UPGRADE_TO_1.18.md) maps each name to its replacement.
+
+### Removed
+
+- **28 command aliases** nobody used in a 30-day census, among them `bootstrap`/`pb`, `sc`, `sl`, `sr`, `pre`, `post`,
+  `fl`, `ul`, `de`, the singular `goal-*` task and list aliases, `msg-*` and `mi`/`mr`/`ms`, `session-show/-resume/-export`
+  and `tx-adopt`. The aliases people use (`gc`, `gl`, `goal-create`, `goal-complete`, `preflight`, `postflight`,
+  `session-list`) stay.
+- **Five commands:** `goals-get-stale` and `goals-refresh` (the stale status they served was removed earlier),
+  `mco-load`, `log-token-saving` and `engagement-walk` (unused), with the code behind them.
+- **Four flags that were aliases or no-ops:** `check --remaining-unknowns` (use `--unknowns`), `postflight-submit
+  --changes` (`--reasoning`), `checkpoint-load --format` (`--output`), `delete-artifacts --dry-run` (a dry run is the
+  default).
+- **Two skills:** `/message-cleanup` (its loop runs the command) and `/services-audit-cron` (scheduling lives in
+  `/services-auditor`).
+- `search_trajectories` from the Python API (use `search_epistemics`).
+
+Every removed name is recorded, and a test fails if one comes back.
+
+### Added
+
+- **The roadmap is forecast again:** What's Coming shows five predictions for the 1.18 line and 1.19, each with its
+  confidence, the evidence behind it and what would prove it wrong.
+
 ## [1.17.23] - 2026-12-06
 
 ### Added
