@@ -612,7 +612,7 @@ def test_markdown_goes_to_the_shell_pane_of_this_window_with_glow(db, monkeypatc
     assert code == 0 and out["pane"] == "%2" and out["via"] == "glow"
     assert len(typed) == 1 and typed[0].startswith("sh ") and "notes" not in typed[0]  # nothing from the item is typed
     script = Path(typed[0][3:]).read_text()
-    assert "glow -p " in script and str(tmp_path / "notes.md") in script and "PAGER='less -R'" in script
+    assert "glow -p " in script and str(tmp_path / "notes.md") in script and "export PAGER='less -R'" in script
     # exec, so tmux reports the viewer and the next show closes it; one launcher per pane (second sweep pass #1, #6)
     assert "\nexec " in script and Path(typed[0][3:]).name == "pane-view-2.sh"
 
@@ -741,3 +741,26 @@ def test_a_crafted_file_name_is_never_typed_into_the_shell(db, monkeypatch, caps
     capsys.readouterr()
     typed = [a[-1] for a in sent if "-l" in a]
     assert typed and all("PWNED" not in t and "$" not in t for t in typed)
+
+
+def test_the_launcher_runs_under_sh(db, monkeypatch, capsys, tmp_path):
+    """The launcher must be valid sh: `exec PAGER=x cmd` is not (it execs a program named 'PAGER=x')."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("sh"):
+        pytest.skip("no sh")
+    sid = _file_source(db, tmp_path, "notes.md", 10)
+    sent = []
+    monkeypatch.setenv("TMUX_PANE", "%1")
+    monkeypatch.setattr(ss, "_open_db", _ns_db(db, tmp_path))
+    monkeypatch.setattr(ss, "_tmux", _fake_tmux(sent))
+    monkeypatch.setattr(ss, "_have", lambda command: True)
+    monkeypatch.setattr(ss.time, "sleep", lambda s: None)
+    ss.handle_source_show_command(_args(sid, to="pane"))
+    capsys.readouterr()
+    script = Path(next(a[-1] for a in sent if "-l" in a)[3:]).read_text().replace("exec glow -p", "exec echo")
+    probe = tmp_path / "probe.sh"
+    probe.write_text(script)
+    out = subprocess.run(["sh", str(probe)], capture_output=True, text=True, timeout=10)
+    assert out.returncode == 0 and str(tmp_path / "notes.md") in out.stdout

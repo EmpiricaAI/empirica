@@ -730,7 +730,7 @@ def _show_in_typed_pane(item: dict) -> dict | None:
     # The viewer's command, quoted for sh: glow pages through less -R, which passes colour but not other control
     # sequences (a source cannot write the clipboard with OSC 52; 1.17.22 sweep A3).
     if display == "markdown" and _have("glow"):
-        via, command = "glow", f"PAGER='less -R' glow -p {shlex.quote(path)}"
+        via, command = "glow", f"glow -p {shlex.quote(path)}"
     elif _have("bat"):
         via, command = "bat", f"bat --paging=always {shlex.quote(path)}"
     else:
@@ -740,7 +740,8 @@ def _show_in_typed_pane(item: dict) -> dict | None:
     # One launcher per pane (two windows showing at once never swap items), and exec, so the viewer replaces the
     # launcher's sh: tmux then reports glow/bat/less, and the next show closes it first (second sweep pass #1, #6).
     launcher = _browser_dir() / f"pane-view-{re.sub(r'[^A-Za-z0-9]', '', pane)}.sh"
-    _private_write(launcher, f"#!/bin/sh\nexec {command}\n")
+    # PAGER on its own line: `exec PAGER=... glow` would exec a program named 'PAGER=...' (third look, 2026-12-06).
+    _private_write(launcher, f"#!/bin/sh\nexport PAGER='less -R'\nexec {command}\n")
     if not re.fullmatch(r"[A-Za-z0-9_./-]+", str(launcher)):
         return None  # a home path no shell can take unquoted: fall back to the watch viewer or the browser
     if (_tmux("display-message", "-p", "-t", pane, "#{pane_in_mode}") or "").strip() == "1":
