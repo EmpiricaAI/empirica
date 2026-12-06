@@ -212,4 +212,5 @@ def test_a_real_pdf_without_an_extension_is_embedded(tmp_path):
     f = tmp_path / "report"
     f.write_bytes(b"%PDF-1.4 minimal")
     view = {"title": "T", "type": "document", "display": "pdf", "visibility": "local", "id": "x", "path": str(f)}
-    assert "<embed" in sv.render_html(view)
+    page = sv.render_html(view)
+    assert "<embed" in page and "data:application/pdf;base64," in page  # typed as a PDF, not octet-stream

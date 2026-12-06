@@ -65,3 +65,12 @@ def test_this_process_descends_from_itself():
 
     assert _real()._descends_from(str(os.getpid())) is True
     assert _real()._descends_from("not-a-pid") is False
+
+
+def test_inside_a_pid_namespace_the_environment_id_is_trusted(monkeypatch):
+    """Second pass: a bwrap sandbox hides CLAUDE_PID, so descent cannot be shown; the id came from the sandbox's launch."""
+    sr = _real()
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "conv-sbx")
+    monkeypatch.setattr(sr, "_descends_from", lambda pid: False)
+    monkeypatch.setattr(sr, "_in_pid_namespace", lambda: True)
+    assert sr.get_claude_session_id() == "conv-sbx"

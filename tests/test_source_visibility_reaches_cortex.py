@@ -17,9 +17,11 @@ from empirica.cli.command_handlers import graph_commands as gc
 @pytest.fixture
 def cur():
     conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE epistemic_sources (id TEXT PRIMARY KEY, cortex_uuid TEXT, visibility TEXT)")
-    conn.execute("INSERT INTO epistemic_sources VALUES ('s-held', 'c-uuid-1', 'local')")
-    conn.execute("INSERT INTO epistemic_sources VALUES ('s-never', NULL, 'shared')")
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT PRIMARY KEY, cortex_uuid TEXT, visibility TEXT, archived INTEGER DEFAULT 0)"
+    )
+    conn.execute("INSERT INTO epistemic_sources (id, cortex_uuid, visibility) VALUES ('s-held', 'c-uuid-1', 'local')")
+    conn.execute("INSERT INTO epistemic_sources (id, cortex_uuid, visibility) VALUES ('s-never', NULL, 'shared')")
     return conn.cursor()
 
 
@@ -227,3 +229,13 @@ def test_nudge_reads_json_config_input(monkeypatch, capsys):
         args, "a plain finding", config={"epistemic_source": "search", "cite_title": "X"}
     )
     assert "source-provenance" not in capsys.readouterr().err
+
+
+def test_a_sibling_still_shared_keeps_the_cortex_row_shared(cur, monkeypatch):
+    """B3 (cortex 8e8a260b, rule (a)): two local rows on one Cortex row; one moving to local must not hide the other."""
+    sent = []
+    cur.execute("INSERT INTO epistemic_sources (id, cortex_uuid, visibility) VALUES ('s-sib', 'c-uuid-1', 'shared')")
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.append(body) or (200, {"ok": True}))
+    gc._source_visibility_to_cortex(cur, "s-held", "local")
+    assert sent == [{"visibility": "shared"}]

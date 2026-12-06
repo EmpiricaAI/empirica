@@ -596,6 +596,14 @@ def write_tty_session(
         return False
 
 
+def _in_pid_namespace() -> bool:
+    """True inside a PID namespace (a sandbox): pid 1 is not the system's init."""
+    try:
+        return Path("/proc/1/comm").read_text().strip() not in ("systemd", "init", "launchd")
+    except OSError:
+        return False  # no /proc (macOS, Windows): no namespace to account for
+
+
 def _descends_from(pid: str | None, max_depth: int = 40) -> bool:
     """True when this process is ``pid`` or one of its descendants (walking parents)."""
     try:
@@ -632,8 +640,14 @@ def get_claude_session_id() -> str | None:
     env_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     # Only inside that conversation's process tree: a tmux server started from Claude Code's Bash tool passes the
     # variable to every later pane, which would then be attributed to the conversation forever (1.17.23 sweep).
-    if env_id and _descends_from(os.environ.get("CLAUDE_PID")):
+    if env_id and (_descends_from(os.environ.get("CLAUDE_PID")) or _in_pid_namespace()):
+        # Inside a PID-namespace sandbox (Claude Code's bwrap) the conversation's process is not visible, so descent
+        # cannot be shown; the variable came from the sandbox's own launch (1.17.23 second pass).
         return env_id
+    if env_id:
+        logger.debug(
+            "CLAUDE_CODE_SESSION_ID ignored: this process does not descend from CLAUDE_PID (an inherited value)"
+        )
     session = get_tty_session()
     return session.get("claude_session_id") if session else None
 

@@ -206,7 +206,7 @@ _MISSING_TEXT = {
 }
 
 
-def _embed(path: str) -> str:
+def _embed(path: str, mime: str | None = None) -> str:
     """A data: URI for a file up to 8 MB, so the page needs no link into the practice's hidden folders (snap browsers
     cannot read them, 2026-12-04); larger files keep a file:// link."""
     import base64
@@ -214,7 +214,7 @@ def _embed(path: str) -> str:
     p = Path(path)
     try:
         if p.stat().st_size <= _EMBED_MAX:
-            mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+            mime = mime or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
             return f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode('ascii')}"
     except OSError:
         pass
@@ -297,7 +297,9 @@ def render_html(view: dict) -> str:
         body = f'<img src="{esc(_embed(path))}" alt="{title}">'
     elif display == "pdf" and path:
         if _is_pdf(path):
-            body = f'<embed src="{esc(_embed(path))}" type="application/pdf" width="100%" height="90%">'
+            body = (
+                f'<embed src="{esc(_embed(path, "application/pdf"))}" type="application/pdf" width="100%" height="90%">'
+            )
         else:  # the address said pdf but the file is not one (svg, html): never embedded, it could run script (A5)
             body = f"<p>The file is not a PDF: {esc(Path(path).name)}</p>"
     elif display in ("audio", "video") and path:

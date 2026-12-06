@@ -2953,6 +2953,18 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
         from empirica.data.visibility import normalize_visibility
 
         visibility = normalize_visibility(row[1])
+    if cuuid:
+        # Several local rows can share one Cortex row (Cortex hash-matches within a practice, 8e8a260b): Cortex shows
+        # the most open tier any of them holds, so one row moving to local never hides a sibling still shared (B3).
+        rank = {"local": 0, "shared": 1, "public": 2}
+        tiers = [visibility] + [
+            normalize_visibility(r[0])
+            for r in cursor.execute(
+                "SELECT visibility FROM epistemic_sources WHERE cortex_uuid = ? AND id != ? AND COALESCE(archived, 0) = 0",
+                (cuuid, sid),
+            ).fetchall()
+        ]
+        visibility = max(tiers, key=lambda v: rank.get(v, 0))
     if not cuuid:
         if visibility in ("shared", "public"):
             return {

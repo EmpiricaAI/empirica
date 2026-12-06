@@ -172,7 +172,8 @@ def _warn_unsourced_citations_if_needed(args, *texts: str | None, config: dict |
             citations = citations[:3]
             break
     # JSON-config input carries the same fields as the flags (second sweep B6: config input was never nudged).
-    searched = ((config or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)) in (
+    tagged = (config or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)
+    searched = tagged in (
         "search",
         "mixed",
     )
@@ -189,9 +190,7 @@ def _warn_unsourced_citations_if_needed(args, *texts: str | None, config: dict |
         reads = recent_reads(session, time.time() - 6 * 3600) if session else []
     except Exception:
         reads = []
-    why = (
-        f"it cites {'; '.join(citations)}" if citations else f"it is tagged --epistemic-source {args.epistemic_source}"
-    )
+    why = f"it cites {'; '.join(citations)}" if citations else f"it is tagged --epistemic-source {tagged}"
     lines = [f"⚠ source-provenance: this artifact names no source, yet {why}. Name what it came from:"]
     for ref in reads:
         title = Path(ref).name if not ref.startswith("http") else ref
