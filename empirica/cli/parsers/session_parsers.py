@@ -11,18 +11,14 @@ Aliases:
 def add_session_parsers(subparsers):
     """Add session management command parsers"""
     # Sessions list command (with aliases for singular/short forms)
-    sessions_list_parser = subparsers.add_parser(
-        "sessions-list", aliases=["session-list", "sl"], help="List all sessions"
-    )
+    sessions_list_parser = subparsers.add_parser("sessions-list", aliases=["session-list"], help="List all sessions")
     sessions_list_parser.add_argument("--ai-id", help="Filter by AI identifier")
     sessions_list_parser.add_argument("--limit", type=int, default=50, help="Maximum sessions to show")
     sessions_list_parser.add_argument("--verbose", action="store_true", help="Show detailed info")
     sessions_list_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
     # Sessions show command
-    sessions_show_parser = subparsers.add_parser(
-        "sessions-show", aliases=["session-show"], help="Show detailed session info"
-    )
+    sessions_show_parser = subparsers.add_parser("sessions-show", help="Show detailed session info")
     sessions_show_parser.add_argument(
         "session_id",
         nargs="?",
@@ -42,9 +38,7 @@ def add_session_parsers(subparsers):
     session_snapshot_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
     # Sessions export command
-    sessions_export_parser = subparsers.add_parser(
-        "sessions-export", aliases=["session-export"], help="Export session to JSON"
-    )
+    sessions_export_parser = subparsers.add_parser("sessions-export", help="Export session to JSON")
     sessions_export_parser.add_argument(
         "session_id", nargs="?", help="Session ID or alias (latest, latest:active, latest:<ai_id>)"
     )
@@ -71,7 +65,6 @@ def add_session_parsers(subparsers):
     # Transaction adopt command - recover orphaned transactions after tmux restart
     tx_adopt_parser = subparsers.add_parser(
         "transaction-adopt",
-        aliases=["tx-adopt"],
         help="Adopt an orphaned transaction from a different instance (e.g., after tmux restart)",
     )
     tx_adopt_parser.add_argument(

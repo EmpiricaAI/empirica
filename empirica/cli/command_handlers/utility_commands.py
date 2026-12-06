@@ -1,5 +1,5 @@
 """
-Utility Commands - Token savings, efficiency reports, and Qdrant management.
+Utility Commands - efficiency reports and Qdrant management.
 
 Note: Session list/show/export commands live in session_commands.py.
 """
@@ -7,24 +7,6 @@ Note: Session list/show/export commands live in session_commands.py.
 import json
 
 from ..cli_utils import handle_cli_error
-
-
-def handle_log_token_saving(args):
-    """Log a token saving event"""
-    from empirica.data.session_database import SessionDatabase
-
-    db = SessionDatabase()
-
-    saving_id = db.log_token_saving(
-        session_id=args.session_id, saving_type=args.type, tokens_saved=args.tokens, evidence=args.evidence
-    )
-
-    db.close()
-
-    if args.output == "json":
-        print(json.dumps({"ok": True, "saving_id": saving_id, "tokens_saved": args.tokens, "type": args.type}))
-    else:
-        print(f"✅ Token saving logged: {args.tokens} tokens saved ({args.type})")
 
 
 def _print_usage_census(out: dict) -> None:

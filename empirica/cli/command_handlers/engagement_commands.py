@@ -7,7 +7,6 @@ diagnostic findings stay epistemic and link in via ``entity_artifacts``.
 Verbs:
 - engagement-list:   list engagements, filtered by domain / lifecycle / org
 - engagement-show:   one engagement + its membership edges
-- engagement-walk:   BFS the membership graph from an engagement
 
 **Authoring is not core's.** Creating or updating an engagement goes through
 the empirica-workspace CLI (``empirica-workspace engagement create|update``),
@@ -115,29 +114,3 @@ def handle_engagement_show_command(args):
                 print(f"  ← {m['entity_type']}:{m['entity_id'][:8]}{role}")
     except Exception as e:
         handle_cli_error(e, "engagement-show", getattr(args, "verbose", False))
-
-
-def handle_engagement_walk_command(args):
-    """engagement-walk — BFS the membership graph from an engagement."""
-    try:
-        output = getattr(args, "output", "human")
-        eid = args.engagement_id
-        depth = getattr(args, "depth", 2)
-        with WorkspaceDBRepository.open() as repo:
-            engagement = _resolve_engagement(repo, eid)
-            if engagement is None:
-                _emit_user_error(
-                    output,
-                    f"No engagement matches {eid!r}",
-                    error="engagement_not_found",
-                )
-            result = repo.walk_entity_graph("engagement", engagement["engagement_id"], max_depth=depth)
-        if output == "json":
-            print(json.dumps({"ok": True, **result}, indent=2, default=str))
-            return
-        for n in result["nodes"]:
-            print(f"{'  ' * n['depth']}{n['entity_type']}:{n['entity_id'][:8]}  {n.get('display_name', '')}")
-        if result["truncated"]:
-            print(f"\n  (truncated at depth {depth} — increase with --depth)")
-    except Exception as e:
-        handle_cli_error(e, "engagement-walk", getattr(args, "verbose", False))

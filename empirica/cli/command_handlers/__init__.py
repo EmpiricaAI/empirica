@@ -82,7 +82,6 @@ from .ecosystem_commands import (
 from .engagement_commands import (
     handle_engagement_list_command,
     handle_engagement_show_command,
-    handle_engagement_walk_command,
 )
 from .enp_commands import handle_enp_setup_command
 from .entity_commands import (
@@ -114,14 +113,12 @@ from .goal_commands import (
     handle_goals_complete_task_command,
     handle_goals_create_command,
     handle_goals_discover_command,
-    handle_goals_get_stale_command,
     handle_goals_get_tasks_command,
     handle_goals_list_command,
     handle_goals_mark_stale_command,
     handle_goals_progress_command,
     handle_goals_prune_command,
     handle_goals_ready_command,
-    handle_goals_refresh_command,
     handle_goals_reopen_command,
     handle_goals_resume_command,
     handle_goals_search_command,
@@ -161,7 +158,6 @@ from .monitor_commands import (
     handle_calibration_dispute_command,
     handle_calibration_report_command,
     handle_grounding_export_command,
-    handle_mco_load_command,
     handle_system_status_command,
     handle_trajectory_project_command,
 )
@@ -351,14 +347,12 @@ __all__ = [  # noqa: RUF022
     # NEW: Goal Management Commands (MCP v2 Integration)
     "handle_goals_create_command",
     "handle_goals_discover_command",
-    "handle_goals_get_stale_command",  # Get stale goals needing re-evaluation
     "handle_goals_get_tasks_command",
     "handle_goals_list_command",
     "handle_goals_mark_stale_command",  # Mark goals stale (manual)
     "handle_goals_progress_command",
     "handle_goals_prune_command",
     "handle_goals_ready_command",  # BEADS integration
-    "handle_goals_refresh_command",  # Refresh stale goal back to in_progress
     "handle_goals_resume_command",
     "handle_goals_search_command",
     # Handoff Reports commands (Phase 1.6)
@@ -387,7 +381,6 @@ __all__ = [  # noqa: RUF022
     # Loop / sentinel group dispatchers — re-exported for cli_core wildcard import
     "handle_loop_group_command",
     "handle_module_group_command",
-    "handle_mco_load_command",
     "handle_memory_compact_command",
     # Mistake Logging commands (Learning from Failures)
     "handle_mistake_log_command",
@@ -517,7 +510,6 @@ __all__ = [  # noqa: RUF022
     # Engagement substrate CLI
     "handle_engagement_list_command",
     "handle_engagement_show_command",
-    "handle_engagement_walk_command",
     # Practitioner presence CLI
     "handle_practitioner_group_command",
     # Session-end command

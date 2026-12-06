@@ -3,7 +3,7 @@
 The gate carried a hand-maintained allowlist against a CLI that exposes 279
 verbs. Measured 2026-07-27: **41 read-only verbs were on neither tier**, so they
 were denied before CHECK — the whole `engagement-*` family (a peer practice hit
-exactly that), `session-show`, `sources-map`, `projects-list`, and more.
+exactly that), `sessions-show`, `sources-map`, `projects-list`, and more.
 
 Why it matters beyond ergonomics: denying a READ teaches the practitioner to
 rubber-stamp a CHECK in order to look something up. That corrupts the gate's
@@ -43,8 +43,7 @@ def gate():
 PREVIOUSLY_GATED_READS = [
     "empirica engagement-list",
     "empirica engagement-show eng-1",
-    "empirica engagement-walk eng-1",
-    "empirica session-show abc",
+    "empirica sessions-show abc",
     "empirica sessions-list",
     "empirica source-list",
     "empirica source-get src-1",

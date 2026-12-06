@@ -8,7 +8,7 @@ Pins:
    are GONE — invoking them prints argparse's "invalid choice" error.
 3. --task-id is the canonical flag; --subtask-id no longer exists on
    goals-complete-task.
-4. New aliases (goal-add-task, goal-complete-task) work.
+4. The singular aliases those verbs once had are gone too (removed in 1.18.0, goal 17a05c2f).
 
 The clean-break decision means no backward-compat shim — old verbs are not
 deprecated, they're removed.
@@ -89,16 +89,12 @@ class TestSubtaskIdFlagRemoved:
         assert "--task-id" in err
 
 
-class TestNewAliases:
-    def test_goal_add_task_singular_alias(self):
-        rc, out, _err = _run(["goal-add-task", "--help"])
-        assert rc == 0
-        assert "--goal-id" in out
-
-    def test_goal_complete_task_singular_alias(self):
-        rc, out, _err = _run(["goal-complete-task", "--help"])
-        assert rc == 0
-        assert "--task-id" in out
+class TestSingularAliasesRemoved:
+    def test_the_singular_task_aliases_are_invalid_choices(self):
+        for alias in ("goal-add-task", "goal-complete-task"):
+            rc, _out, err = _run([alias, "--help"])
+            assert rc != 0
+            assert "invalid choice" in err
 
 
 # The "silent success on phantom UUID" regression is pinned at the repo

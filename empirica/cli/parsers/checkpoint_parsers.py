@@ -145,13 +145,7 @@ def add_checkpoint_parsers(subparsers):
     checkpoint_load_parser.add_argument("--session-id", required=True, help="Session ID")
     checkpoint_load_parser.add_argument("--max-age", type=int, default=24, help="Max age in hours (default: 24)")
     checkpoint_load_parser.add_argument("--phase", help="Filter by specific phase (optional)")
-    checkpoint_load_parser.add_argument(
-        "--output", choices=["table", "json"], default="table", help="Output format (also accepts --output json)"
-    )
-    # Add backward compatibility with --format
-    checkpoint_load_parser.add_argument(
-        "--format", dest="output", choices=["json", "table"], help="Output format (deprecated, use --output)"
-    )
+    checkpoint_load_parser.add_argument("--output", choices=["table", "json"], default="table", help="Output format")
     checkpoint_load_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")
 
     # Checkpoint list command
@@ -433,9 +427,7 @@ def add_checkpoint_parsers(subparsers):
     )
 
     # Project bootstrap command
-    project_bootstrap_parser = subparsers.add_parser(
-        "project-bootstrap", aliases=["pb", "bootstrap"], help="Show epistemic breadcrumbs for project"
-    )
+    project_bootstrap_parser = subparsers.add_parser("project-bootstrap", help="Show epistemic breadcrumbs for project")
     project_bootstrap_parser.add_argument(
         "--project-id", required=False, help="Project UUID or name (auto-detected from git remote if omitted)"
     )
@@ -737,15 +729,6 @@ def add_checkpoint_parsers(subparsers):
     engagement_show_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     engagement_show_parser.add_argument("--verbose", action="store_true", help="Verbose output")
 
-    engagement_walk_parser = subparsers.add_parser(
-        "engagement-walk",
-        help="BFS the membership graph from an engagement (default depth 2).",
-    )
-    engagement_walk_parser.add_argument("engagement_id", help="Engagement id (full value or unambiguous prefix)")
-    engagement_walk_parser.add_argument("--depth", type=int, default=2, help="Max traversal depth (default: 2)")
-    engagement_walk_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
-    engagement_walk_parser.add_argument("--verbose", action="store_true", help="Verbose output")
-
     entity_search_parser = subparsers.add_parser(
         "entity-search",
         help=(
@@ -1018,7 +1001,6 @@ def add_checkpoint_parsers(subparsers):
     # Finding log command
     finding_log_parser = subparsers.add_parser(
         "finding-log",
-        aliases=["fl"],
         help=(
             "Log a discovery — something concrete you NOW know that wasn't "
             "obvious before. Use for: facts surfaced from a read/grep, "
@@ -1106,7 +1088,6 @@ def add_checkpoint_parsers(subparsers):
     # Unknown log command
     unknown_log_parser = subparsers.add_parser(
         "unknown-log",
-        aliases=["ul"],
         help=(
             "Log an open question — something you'd need to know before "
             "acting confidently, but don't yet. Use when investigation "
@@ -1286,7 +1267,6 @@ def add_checkpoint_parsers(subparsers):
     # Dead end log command
     deadend_log_parser = subparsers.add_parser(
         "deadend-log",
-        aliases=["de"],
         help=(
             "Log an approach that didn't work. Use when you tried "
             "something and the result rules out a path (lib X doesn't "
@@ -1929,9 +1909,7 @@ Delete stale or non-pertinent artifacts from the epistemic chain.
 Accepts JSON with deletions array. Each item specifies type and id.
 Deletes from SQLite + Qdrant. Logs deletion as a decision for audit trail.
 
-PREVIEWS by default. Pass --apply to actually delete. --dry-run is still
-accepted (it was the documented flag) and is now a no-op, since preview is
-the default.
+PREVIEWS by default. Pass --apply to actually delete.
 
 Example:
   echo '{"deletions": [{"type": "finding", "id": "abc123"}], "reason": "Stale test data"}' | empirica delete-artifacts -
@@ -1954,11 +1932,6 @@ true) are removed per practice, from the practice you run it in:
     # design and the code was the bug (David's call, 2026-08-01).
     delete_artifacts_parser.add_argument(
         "--apply", action="store_true", help="Actually delete (default is preview only)"
-    )
-    delete_artifacts_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Accepted for compatibility — preview is the default, so this is a no-op",
     )
     delete_artifacts_parser.add_argument("--output", choices=["human", "json"], default="json", help="Output format")
     delete_artifacts_parser.add_argument("--verbose", action="store_true", help="Show detailed output")
@@ -2126,7 +2099,6 @@ Example:
     # Goals add-task command
     goals_add_task_parser = subparsers.add_parser(
         "goals-add-task",
-        aliases=["goal-add-task"],
         help=(
             "Decompose a goal into trackable units. One task per distinct "
             "piece of work you'll execute (read this, edit that, write "
@@ -2167,7 +2139,6 @@ Example:
     # Goals complete-task command
     goals_complete_task_parser = subparsers.add_parser(
         "goals-complete-task",
-        aliases=["goal-complete-task"],
         help=(
             "Close a task with evidence of completion. Always pass "
             "--evidence: commit SHA, test result, file path, link — "
@@ -2187,7 +2158,6 @@ Example:
     # Goals progress command
     goals_progress_parser = subparsers.add_parser(
         "goals-progress",
-        aliases=["goal-progress"],
         help=(
             "Show task-level progress for a single goal: how many "
             "tasks total, how many completed, with their evidence. "
@@ -2215,7 +2185,7 @@ Example:
     # Goals list command
     goals_list_parser = subparsers.add_parser(
         "goals-list",
-        aliases=["goal-list", "gl"],
+        aliases=["gl"],
         help=(
             "List goals in the current project. Default: active "
             "(in_progress). Use --status {planned,in_progress,completed,all,drift} "
@@ -2483,21 +2453,9 @@ written to git notes (breadcrumbs ref) for audit trail.
     )
     goals_mark_stale_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
-    # Goals get-stale command (retrieve stale goals needing re-evaluation)
-    goals_get_stale_parser = subparsers.add_parser(
-        "goals-get-stale",
-        help=(
-            "Deprecated, goes away in 1.18.0: the stale goal status was removed in migration 038, so this does nothing."
-        ),
-    )
-    goals_get_stale_parser.add_argument("--session-id", help="Filter by session ID")
-    goals_get_stale_parser.add_argument("--project-id", help="Filter by project ID")
-    goals_get_stale_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
-
     # Goals activate command (transition planned → in_progress, link to transaction)
     goals_activate_parser = subparsers.add_parser(
         "goals-activate",
-        aliases=["goal-activate"],
         help=(
             "Flip a planned goal to in_progress and link it to the OPEN "
             "transaction (run PREFLIGHT first; with no open transaction it "
@@ -2515,7 +2473,6 @@ written to git notes (breadcrumbs ref) for audit trail.
     # Goals reopen command (reverse a completed goal back to in_progress)
     goals_reopen_parser = subparsers.add_parser(
         "goals-reopen",
-        aliases=["goal-reopen"],
         help=(
             "REPAIR verb — undo an accidental or premature completion. Reopening "
             "is not the normal way to resume related work: when live work touches "
@@ -2533,7 +2490,6 @@ written to git notes (breadcrumbs ref) for audit trail.
     # Goals archive command (archive completed goals older than N days — hygiene)
     goals_archive_parser = subparsers.add_parser(
         "goals-archive",
-        aliases=["goal-archive"],
         help=(
             "Archive completed and abandoned goals that ended more than N days ago so "
             "the lists don't grow unbounded (mirrors source-archive). Archived goals drop "
@@ -2556,16 +2512,6 @@ written to git notes (breadcrumbs ref) for audit trail.
     goals_archive_parser.add_argument("--apply", action="store_true", help="Actually archive (default: dry-run report)")
     goals_archive_parser.add_argument("--output", choices=["human", "json"], default="json", help="Output format")
 
-    # Goals refresh command (mark stale goal as in_progress after regaining context)
-    goals_refresh_parser = subparsers.add_parser(
-        "goals-refresh",
-        help=(
-            "Deprecated, goes away in 1.18.0: the stale goal status was removed in migration 038, so this does nothing."
-        ),
-    )
-    goals_refresh_parser.add_argument("--goal-id", required=True, help="Goal UUID to refresh")
-    goals_refresh_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
-
     # Identity commands (NEW: Phase 2 - Cryptographic Trust / EEP-1)
     identity_create_parser = subparsers.add_parser(
         "identity-create", help="Create new AI identity with Ed25519 keypair"
@@ -2583,9 +2529,7 @@ written to git notes (breadcrumbs ref) for audit trail.
     identity_export_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
     # Sessions resume command
-    sessions_resume_parser = subparsers.add_parser(
-        "sessions-resume", aliases=["session-resume", "sr"], help="Resume previous sessions"
-    )
+    sessions_resume_parser = subparsers.add_parser("sessions-resume", help="Resume previous sessions")
     sessions_resume_parser.add_argument("--ai-id", help="Filter by AI ID")
     sessions_resume_parser.add_argument("--count", type=int, default=1, help="Number of sessions to retrieve")
     sessions_resume_parser.add_argument(
@@ -2596,7 +2540,7 @@ written to git notes (breadcrumbs ref) for audit trail.
 
     # Session create command (AI-first with config file support)
     session_create_parser = subparsers.add_parser(
-        "session-create", aliases=["sc"], help="Create new session (AI-first: use config file, Legacy: use flags)"
+        "session-create", help="Create new session (AI-first: use config file, Legacy: use flags)"
     )
 
     # AI-FIRST: Positional config file argument
