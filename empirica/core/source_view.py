@@ -55,6 +55,11 @@ def _missing_reason(root: Path, raw: str) -> str:
     if not raw:
         return "no_path"
     try:
+        if Path(raw).is_absolute() and Path(raw).is_dir():
+            return "folder"
+    except OSError:
+        pass
+    try:
         target = Path(raw).resolve() if Path(raw).is_absolute() else (root / raw).resolve()
         target.relative_to(root)
     except ValueError:
@@ -130,7 +135,13 @@ def _load_source(conn, source_id: str, root: Path) -> dict | None:
     if url.lower().startswith(("http://", "https://")):
         view["url"] = url
         return view
+    if url.lower().startswith("cortex://"):
+        view["missing"] = "cortex_link"
+        view["cortex_ref"] = url[len("cortex://") :]
+        return view
     path = _inside(root, url) or _inside(root, row.get("canonical_path") or "")
+    if not path and _added_here(conn, row):
+        path = _outside_ok(url) or _outside_ok(row.get("canonical_path") or "")
     if path:
         view["path"] = str(path)
         if display in ("text", "markdown"):
@@ -138,6 +149,38 @@ def _load_source(conn, source_id: str, root: Path) -> dict | None:
     else:
         view["missing"] = _missing_reason(root, url or row.get("canonical_path") or "")
     return view
+
+
+def _added_here(conn, row: dict) -> bool:
+    """True when this machine added the source: its session is in this practice's store and was not created by a
+    rebuild from notes (ai_id 'rebuilt'). A row that arrived from elsewhere is never followed outside the practice
+    (goal 4672a18c, David 2026-12-07)."""
+    sid = row.get("session_id")
+    if not sid:
+        return False
+    try:
+        hit = conn.execute("SELECT ai_id FROM sessions WHERE session_id = ? LIMIT 1", (sid,)).fetchone()
+    except Exception:
+        return False
+    return bool(hit) and str(hit[0] or "") != "rebuilt"
+
+
+def _outside_ok(raw: str) -> Path | None:
+    """An existing file outside the practice that may be shown: resolved (symlinks followed) and with no hidden folder or
+    file anywhere on its path (~/.ssh, ~/.config, a repo's .git), so a source can never read a private file."""
+    raw = _local_path(raw or "")
+    if not raw or not Path(raw).is_absolute():
+        return None
+    try:
+        target = Path(raw).resolve()
+    except (OSError, RuntimeError):
+        return None
+    if any(part.startswith(".") for part in target.parts[1:]):
+        return None
+    try:
+        return target if target.is_file() else None
+    except OSError:
+        return None
 
 
 def _load_artifact(conn, artifact_id: str) -> dict | None:
@@ -201,8 +244,10 @@ _EMBED_MAX = 8 * 1024 * 1024
 #: Said when a source's file is not shown, by reason (pass-2 audit: one message covered three different cases).
 _MISSING_TEXT = {
     "deleted": "The file is deleted (not found where it was recorded); re-point it with source-update.",
-    "outside_practice": "The file is outside practice; it is not read from here. Open it directly.",
+    "outside_practice": "The file is outside practice and was not added on this machine (or sits in a hidden folder), so it is not read from here. Open it directly.",
     "no_path": "This source records no path or address (no path).",
+    "folder": "This source is a folder, not a file: open the folder directly, or register the documents in it.",
+    "cortex_link": "A Cortex proposal, not a file: open it with `empirica mailbox show {ref}`.",
 }
 
 
@@ -276,6 +321,12 @@ def _text_html(text: str, name: str) -> str:
     return f"<pre>{html.escape(text)}</pre>"
 
 
+def missing_text(view: dict) -> str:
+    """Why this item's content is not shown, in words (with a Cortex link's reference filled in)."""
+    reason = view.get("missing") or ""
+    return _MISSING_TEXT.get(reason, reason).replace("{ref}", str(view.get("cortex_ref") or ""))
+
+
 def render_html(view: dict) -> str:
     """A self-contained page for one item. Every value is escaped; media embed the local file."""
     esc = html.escape
@@ -307,7 +358,7 @@ def render_html(view: dict) -> str:
     elif uri:
         body = f'<p><a href="{esc(uri)}">{esc(path or "")}</a></p>'
     else:
-        body = f"<p>{esc(_MISSING_TEXT.get(view.get('missing') or '', 'No content stored on this machine for this item.'))}</p>"
+        body = f"<p>{esc(missing_text(view) or 'No content stored on this machine for this item.')}</p>"
     desc = f"<p>{esc(view['description'])}</p>" if view.get("description") else ""
     if view.get("cites"):
         items = "".join(f"<li>{esc(c['title'])} <code>{esc(c['id'][:8])}</code></li>" for c in view["cites"])
@@ -347,7 +398,7 @@ def render_terminal(view: dict, max_lines: int | None = None) -> str:
     elif view.get("path"):
         parts.append(f"file: {view['path']}")
     if view.get("missing"):
-        parts.append(_MISSING_TEXT.get(view["missing"], view["missing"]))
+        parts.append(missing_text(view))
     for cited in view.get("cites") or []:
         parts.append(f"cites: {cited['title']} ({cited['id'][:8]}; open it with source-show {cited['id'][:8]})")
     out = _plain("\n".join(parts))
