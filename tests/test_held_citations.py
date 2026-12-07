@@ -92,3 +92,17 @@ def test_a_source_cited_by_prefix_counts_and_short_exemptions_are_named():
     c.execute("INSERT INTO project_findings VALUES ('f-other-00001', 'y', 's', 100, 'search')")
     refusal = uncited_artifacts_refusal(c, "s", 50, [{"ref": "f-oth", "reason": "short"}])
     assert "at least 8 characters" in refusal["message"] and "f-oth" in refusal["message"]
+
+
+def test_a_source_given_by_prefix_is_stored_as_its_full_id(tmp_path):
+    """Final look: --source abcd1234 was stored as typed, which source-show and graph prune read as dangling."""
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        sid = db.breadcrumbs.create_source(project_id="p", session_id=None, title="Spec", url="https://x.example/spec")
+        db.breadcrumbs._attach_sources("artifact-1", [sid[:8]])
+        row = db.conn.execute("SELECT to_id FROM artifact_edges WHERE from_id = 'artifact-1'").fetchone()
+    finally:
+        db.close()
+    assert row[0] == sid

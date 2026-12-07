@@ -244,6 +244,19 @@ class BreadcrumbRepository(BaseRepository):
 
         return finding_id
 
+    def _full_source_id(self, sid: str) -> str:
+        """The full id of the one source whose id starts with ``sid`` (8+ characters), else ``sid`` as given: an edge
+        stored as a prefix matched no reader that compares full ids (source-show, sources-check, graph prune)."""
+        if len(sid) < 8:
+            return sid
+        try:
+            rows = self._execute(
+                "SELECT id FROM epistemic_sources WHERE id = ? OR substr(id, 1, ?) = ? LIMIT 2", (sid, len(sid), sid)
+            ).fetchall()
+        except Exception:
+            return sid
+        return str(rows[0][0]) if len(rows) == 1 else sid
+
     def _attach_sources(self, artifact_id: str, source_ids: list[str] | None) -> None:
         """Write `sourced_from` edges (artifact → source) for each linked source.
 
@@ -260,6 +273,7 @@ class BreadcrumbRepository(BaseRepository):
             sid = str(sid).strip() if sid else ""
             if not sid:
                 continue
+            sid = self._full_source_id(sid)
             try:
                 self._execute(
                     "INSERT OR IGNORE INTO artifact_edges (from_id, to_id, relation) VALUES (?, ?, 'sourced_from')",
