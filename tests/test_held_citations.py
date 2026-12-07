@@ -63,3 +63,18 @@ def test_postflight_refuses_until_cited_or_exempted():
     assert (
         uncited_artifacts_refusal(c, "s", 50, [{"ref": "f1aaaaaa", "reason": ""}]) is not None
     )  # a reason is required
+
+
+def test_a_link_to_nothing_does_not_count_and_a_short_exemption_is_ignored():
+    from empirica.cli.command_handlers._workflow_postflight import uncited_artifacts_refusal
+
+    c = _store()
+    c.execute("CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT)")
+    c.execute("INSERT INTO epistemic_sources VALUES ('real-src', NULL)")
+    c.execute("INSERT INTO project_findings VALUES ('f-dangling-01', 'x', 's', 100, 'search')")
+    c.execute("INSERT INTO project_findings VALUES ('f-linked-0001', 'y', 's', 100, 'search')")
+    c.execute("INSERT INTO artifact_edges VALUES ('f-dangling-01', 'bogus', 'sourced_from')")
+    c.execute("INSERT INTO artifact_edges VALUES ('f-linked-0001', 'real-src', 'sourced_from')")
+    assert [i for _k, i, _t in sp.uncited_search_artifacts(c, "s", 50)] == ["f-dangling-01"]
+    refusal = uncited_artifacts_refusal(c, "s", 50, [{"ref": "f", "reason": "too short to count"}])
+    assert refusal and "f-dangling-01" in refusal["message"]  # the full id, usable in the edge command

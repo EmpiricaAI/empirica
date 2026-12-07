@@ -279,6 +279,7 @@ def test_archiving_the_last_user_deletes_by_the_cortex_id(cur, monkeypatch):
 def test_a_source_never_on_cortex_is_not_sent(cur, monkeypatch):
     from empirica.cli.command_handlers import artifact_log_commands as alc
 
+    cur.execute("UPDATE epistemic_sources SET visibility = 'local' WHERE id = 's-never'")  # a local source never synced
     monkeypatch.setattr(alc, "_push_source_archive_to_cortex", lambda *a: pytest.fail("never on Cortex"))
     assert alc._archive_on_cortex(cur, "s-never", "user_deleted", None) is None
 
@@ -287,3 +288,14 @@ def test_a_visibility_edit_on_an_archived_source_stays_local(cur, monkeypatch):
     cur.execute("UPDATE epistemic_sources SET archived = 1 WHERE id = 's-held'")
     monkeypatch.setattr(gc, "_patch_json", lambda *a: pytest.fail("archived: nothing to tell Cortex"))
     assert gc._source_visibility_to_cortex(cur, "s-held", "shared") is None
+
+
+def test_an_older_shared_source_without_a_cortex_id_is_archived_by_its_local_id(cur, monkeypatch):
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    deleted = []
+    monkeypatch.setattr(
+        alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or {"synced": True}
+    )
+    alc._archive_on_cortex(cur, "s-never", "user_deleted", None)  # shared, no cortex_uuid
+    assert deleted == ["s-never"]

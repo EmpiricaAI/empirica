@@ -3591,11 +3591,17 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
     open tier they hold; otherwise the Cortex row is archived, by the id Cortex knows it under (cortex_uuid, which can
     differ from the local id after a hash match)."""
     try:
-        row = cur.execute("SELECT cortex_uuid FROM epistemic_sources WHERE id = ?", (full_id,)).fetchone()
+        row = cur.execute("SELECT cortex_uuid, visibility FROM epistemic_sources WHERE id = ?", (full_id,)).fetchone()
     except sqlite3.OperationalError:  # a store that predates cortex_uuid: archive by the local id, as before
         return _push_source_archive_to_cortex(full_id, reason, target_id)
     cuuid = row[0] if row else None
     if not cuuid:
+        from empirica.data.visibility import normalize_visibility
+
+        # A shared source synced before cortex_uuid was recorded may still be on Cortex under its local id: archive it
+        # there as before. A local one never reached Cortex (1.18.1 sweep).
+        if row and normalize_visibility(row[1]) in ("shared", "public"):
+            return _push_source_archive_to_cortex(full_id, reason, target_id)
         return None
     from empirica.data.visibility import normalize_visibility
 

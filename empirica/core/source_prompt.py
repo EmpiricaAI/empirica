@@ -274,14 +274,25 @@ def uncited_search_artifacts(conn, session_id: str, since: float) -> list[tuple[
     mixed), that link no source (no sourced_from edge). A table without the columns is skipped."""
     out: list[tuple[str, str, str]] = []
     for kind, table, text_col in _CITABLE:
-        try:
-            rows = conn.execute(
-                f"SELECT id, {text_col} FROM {table} WHERE session_id = ? AND created_timestamp >= ? "
-                "AND epistemic_source IN ('search', 'mixed') AND NOT EXISTS ("
-                f"SELECT 1 FROM artifact_edges e WHERE e.from_id = {table}.id AND e.relation = 'sourced_from')",
-                (session_id, since),
-            ).fetchall()
-        except Exception:
+        # A link counts only when it reaches a real source (an edge to nothing, e.g. --source with a mistyped id, does
+        # not; 1.18.1 sweep). A store without the sources table falls back to the edge alone.
+        real = (
+            " AND (e.to_id IN (SELECT id FROM epistemic_sources) OR e.to_id IN "
+            "(SELECT cortex_uuid FROM epistemic_sources WHERE cortex_uuid IS NOT NULL))"
+        )
+        rows = None
+        for check in (real, ""):
+            try:
+                rows = conn.execute(
+                    f"SELECT id, {text_col} FROM {table} WHERE session_id = ? AND created_timestamp >= ? "
+                    "AND epistemic_source IN ('search', 'mixed') AND NOT EXISTS ("
+                    f"SELECT 1 FROM artifact_edges e WHERE e.from_id = {table}.id AND e.relation = 'sourced_from'{check})",
+                    (session_id, since),
+                ).fetchall()
+                break
+            except Exception:
+                continue
+        if rows is None:
             continue
         out.extend((kind, str(r[0]), str(r[1] or "")) for r in rows)
     return out

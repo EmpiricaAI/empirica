@@ -2346,7 +2346,8 @@ def uncited_artifacts_refusal(conn, session_id: str, since: float, exemptions) -
     exempt = [
         str(e["ref"])
         for e in (exemptions if isinstance(exemptions, list) else [])
-        if isinstance(e, dict) and e.get("ref") and str(e.get("reason") or "").strip()
+        # at least 8 characters, the prefix floor used elsewhere: 'a' would exempt about 1 in 16 artifacts (1.18.1 sweep)
+        if isinstance(e, dict) and len(str(e.get("ref") or "")) >= 8 and str(e.get("reason") or "").strip()
     ]
     missing = [
         (k, i, t)
@@ -2355,7 +2356,7 @@ def uncited_artifacts_refusal(conn, session_id: str, since: float, exemptions) -
     ]
     if not missing:
         return None
-    lines = "\n".join(f"  {k} {i[:8]}: {t[:80]}" for k, i, t in missing)
+    lines = "\n".join(f"  {k} {i}: {t[:80]}" for k, i, t in missing)  # full ids: edges do not resolve a prefix
     example = (
         '  echo \'{"nodes": [{"ref": "s", "type": "source", "data": {"title": "<title>", "url": "<path or url>"}}], '
         '"edges": [{"from": "<artifact id>", "to": "s", "relation": "sourced_from"}]}\' | empirica log-artifacts -'
