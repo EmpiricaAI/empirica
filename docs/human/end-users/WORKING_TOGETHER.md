@@ -4,8 +4,8 @@ Empirica works best when you and the AI work like pair programmers: you bring co
 investigation and measurement, and you think the problem through together. Treat it as an assistant taking orders and
 you lose most of what Empirica measures.
 
-The reason is practical, not a matter of tone. Empirica makes the AI state what it knows, what it doesn't, and what a
-change rests on, before it changes anything. A one-line order gives it little to investigate and nothing to be unsure
+The reason is practical, not a matter of tone. Empirica asks the AI to state what it knows, what it doesn't, and what a
+change rests on, before it changes anything substantial. A one-line order gives it little to investigate and nothing to be unsure
 about. A shared problem gives it room to find out, report back, and ask you the one question only you can answer.
 
 ---
@@ -41,11 +41,12 @@ the one thing you knew that it couldn't.
 
 1. **Open a problem, not an order.** Say what you see, what changed, and what matters ("since Tuesday's deploy", "this
    must not log anyone out"). Leave the diagnosis to the investigation.
-2. **Let it investigate before it acts.** Empirica separates finding out from changing things. The Sentinel won't let
-   the AI change code until it has recorded what the change rests on, so give it room for that step instead of asking
-   it to skip it.
+2. **Let it investigate before it acts.** Empirica separates finding out from changing things. Within a piece of work, the
+   Sentinel holds code changes until the AI has checked it is ready, by a CHECK or by naming at the start what the
+   change rests on, so give it room for that step instead of asking it to skip it.
 3. **Ask what it knows and what it doesn't.** "How sure are you?" and "what haven't you checked?" are good questions.
-   Its uncertainty is logged as open questions you can see, not smoothed over in fluent prose.
+   Its uncertainty is meant to be logged as open questions you can see (the statusline's `U` count), not smoothed over in
+   fluent prose.
 4. **Expect predicted answers, and rule on them.** When something is yours to decide, the AI should bring its
    recommendation and the reason, not an open question. You confirm in one word or override it.
 5. **Push back, and expect pushback.** If it is wrong, say why. If you are missing something, it should say so too,

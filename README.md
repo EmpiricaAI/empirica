@@ -63,12 +63,12 @@ AI:       "Found: sessions created before the deploy fail at token refresh. Not 
 
 You:      "Mobile uses a different flow, so it's fine. Go ahead."
 
-Empirica: [findings and the open question logged → Sentinel records what the fix rests on → fix + test → learning measured]
+Empirica: [findings and the open question logged → Sentinel checks readiness → fix + test → learning measured]
 
 You see:   empirica  │ POST 85% │ G1 U2 A0 F3/D1 │ Δ … │ 41%ctx │ 🔨 act - 🧠 Sonnet 5.5
 ```
 
-**You think it through together. The AI measures.** This matters for outcomes, not manners: Empirica makes the AI say
+**You think it through together. The AI measures.** This matters for outcomes, not manners: Empirica asks the AI to say
 what it knows, what it doesn't, and what a change rests on, and a shared problem gives it something to find out and a
 question to bring you. A one-line order gives it neither. **[Working together](docs/human/end-users/WORKING_TOGETHER.md)**
 sets out the principles: open a problem rather than an order, let it investigate before it acts, ask what it doesn't
@@ -452,8 +452,8 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 ## What's New in 1.18.1
 
 - Held citations, a per-practice setting, off by default
-- [Working together](docs/human/end-users/WORKING_TOGETHER.md):
-- Archiving a source updates Cortex by the id Cortex knows it under, and keeps the Cortex entry while another local source still uses it; a source that never rea…
+- A guide to working with the AI as a pair programmer
+- Archiving a source updates Cortex correctly
 - `plugin-sync` keeps its record of installed skills current, so a skill retired later is still removed; `-hv` before a removed command shows help.
 - The guides index lists every guide, with the upgrade guides first; command counts in the README and ARCHITECTURE follow the 1.18.0 removals.
 
@@ -462,7 +462,7 @@ The full entry is in the [CHANGELOG](CHANGELOG.md).
 **Earlier releases**
 
 - **1.18.0** — A release that removes, and adds no behaviour.
-- **1.17.23** — `empirica auth login --remote` shows key hints in a terminal:
+- **1.17.23** — `empirica auth login --remote` shows key hints in a terminal
 
 ## What's Coming
 

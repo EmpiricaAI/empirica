@@ -13,14 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.empirica/project.yaml`, POSTFLIGHT refuses while a finding, unknown, assumption, decision, dead end or mistake
   tagged as coming from a search names no source; link one, or exempt it with a reason. A prompt alone did not move
   citing (0 of 17 search-tagged findings cited a source after it shipped).
-- **[Working together](docs/human/end-users/WORKING_TOGETHER.md):** how to talk with an Empirica AI as a pair
-  programmer rather than give it orders, and why that changes outcomes. The README's "How You Use It" now shows such
+- **A guide to working with the AI as a pair programmer.** [Working together](docs/human/end-users/WORKING_TOGETHER.md)
+  explains how to talk with an Empirica AI rather than give it orders, and why that changes outcomes. The README's "How You Use It" now shows such
   an exchange.
 
 ### Fixed
 
-- Archiving a source updates Cortex by the id Cortex knows it under, and keeps the Cortex entry while another local
-  source still uses it; a source that never reached Cortex sends nothing.
+- **Archiving a source updates Cortex correctly.** It uses the id Cortex knows it under, and keeps the Cortex entry
+  while another local source still uses it; a source that never reached Cortex sends nothing.
 - `plugin-sync` keeps its record of installed skills current, so a skill retired later is still removed; `-hv`
   before a removed command shows help.
 - The guides index lists every guide, with the upgrade guides first; command counts in the README and ARCHITECTURE
@@ -61,7 +61,7 @@ Every removed name is recorded, and a test fails if one comes back.
 
 ### Added
 
-- **`empirica auth login --remote` shows key hints in a terminal:** `c` copies the link to your clipboard (OSC 52, so
+- **`empirica auth login --remote` shows key hints in a terminal.** `c` copies the link to your clipboard (OSC 52, so
   it reaches the machine you sit at through ssh and tmux), Enter pastes the code, `q` cancels. A paste is read whole,
   however many bursts it arrives in; without a terminal the plain prompt is unchanged.
 
