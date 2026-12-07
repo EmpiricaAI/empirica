@@ -52,17 +52,27 @@ Empirica tracks what AI knows, gates what it does, and compounds learning across
 
 ## How You Use It
 
-You talk to your AI normally. Empirica works in the background:
+You talk to your AI the way you would to a colleague you are pairing with: bring the problem and what you know,
+think it through together. Empirica works in the background:
 
 ```
-You:      "Fix the authentication bug in the login flow"
+You:      "Some users can't log in since Tuesday's deploy. Can you dig into it with me?"
 
-Empirica: [AI investigates → logs findings → passes Sentinel gate → implements fix → measures learning]
+AI:       "Found: sessions created before the deploy fail at token refresh. Not sure yet: whether mobile is
+           affected; I have no mobile logs. I'd fix the refresh path so nobody is logged out. OK?"
+
+You:      "Mobile uses a different flow, so it's fine. Go ahead."
+
+Empirica: [findings and the open question logged → Sentinel records what the fix rests on → fix + test → learning measured]
 
 You see:   empirica  │ POST 85% │ G1 U2 A0 F3/D1 │ Δ … │ 41%ctx │ 🔨 act - 🧠 Sonnet 5.5
 ```
 
-**You direct. The AI measures.**
+**You think it through together. The AI measures.** This matters for outcomes, not manners: Empirica makes the AI say
+what it knows, what it doesn't, and what a change rests on, and a shared problem gives it something to find out and a
+question to bring you. A one-line order gives it neither. **[Working together](docs/human/end-users/WORKING_TOGETHER.md)**
+sets out the principles: open a problem rather than an order, let it investigate before it acts, ask what it doesn't
+know, rule on its predicted answers, and push back both ways.
 
 Empirica's CLI has 230+ commands spanning investigation, measurement, calibration, and memory — like a cockpit instrument panel. You don't need to learn any of them. The AI reads the instruments, operates the controls, and reports back in natural language. The statusline gives you the flight data at a glance.
 

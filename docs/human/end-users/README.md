@@ -9,8 +9,9 @@
 1. **[01_START_HERE.md](01_START_HERE.md)** — Entry point + 3-step quick start
 2. **[02_INSTALLATION.md](02_INSTALLATION.md)** — All install options + verification
 3. **[FIRST_TIME_SETUP.md](FIRST_TIME_SETUP.md)** — Modern setup flow (`project-init` + `setup-claude-code`)
-4. **[04_QUICKSTART_CLI.md](04_QUICKSTART_CLI.md)** — Day-to-day CLI patterns
-5. **[05_EPISTEMIC_VECTORS_EXPLAINED.md](05_EPISTEMIC_VECTORS_EXPLAINED.md)** — The 13 vectors
+4. **[WORKING_TOGETHER.md](WORKING_TOGETHER.md)** — How to talk with the AI: pair programming, not directed assistance
+5. **[04_QUICKSTART_CLI.md](04_QUICKSTART_CLI.md)** — Day-to-day CLI patterns
+6. **[05_EPISTEMIC_VECTORS_EXPLAINED.md](05_EPISTEMIC_VECTORS_EXPLAINED.md)** — The 13 vectors
 
 ---
 
@@ -29,7 +30,8 @@
 | File | Purpose |
 |------|---------|
 | `05_EPISTEMIC_VECTORS_EXPLAINED.md` | The 13 vectors — Foundation / Meta / Phase-dependent |
-| `EMPIRICA_NATURAL_LANGUAGE_GUIDE.md` | How to guide an AI in natural language through the CASCADE workflow |
+| `WORKING_TOGETHER.md` | Collaboration principles: open a problem not an order, investigate first, predicted answers, pushback both ways |
+| `EMPIRICA_NATURAL_LANGUAGE_GUIDE.md` | How to guide an AI in natural language through the investigate → act cycle |
 | `ECOSYSTEM_OVERVIEW.md` | Where data lives (per-project / user-tenant / workspace) |
 
 ### Workflows
