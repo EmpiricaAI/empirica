@@ -449,21 +449,20 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.0
+## What's New in 1.18.1
 
-- 28 command aliases
-- Five commands:
-- Four flags that were aliases or no-ops:
-- Two skills:
-- The trajectory search function of the Python API (use `empirica project-search`, or `search_epistemics` in Python; the upgrade guide names it).
-- `efficiency-report --session-id`: its token-savings report has had no writer since 1.18.0 and goes in 1.19.0.
+- Held citations, a per-practice setting, off by default
+- [Working together](docs/human/end-users/WORKING_TOGETHER.md):
+- Archiving a source updates Cortex by the id Cortex knows it under, and keeps the Cortex entry while another local source still uses it; a source that never rea…
+- `plugin-sync` keeps its record of installed skills current, so a skill retired later is still removed; `-hv` before a removed command shows help.
+- The guides index lists every guide, with the upgrade guides first; command counts in the README and ARCHITECTURE follow the 1.18.0 removals.
 
-Plus 1 more entry in the [CHANGELOG](CHANGELOG.md).
+The full entry is in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.0** — A release that removes, and adds no behaviour.
 - **1.17.23** — `empirica auth login --remote` shows key hints in a terminal:
-- **1.17.22** — Artifacts cite what they came from, and documents you produce become sources
 
 ## What's Coming
 
