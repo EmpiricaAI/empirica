@@ -154,12 +154,27 @@ def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
     return None
 
 
-def _repo_relative(ref: str) -> str | None:
-    """``ref`` relative to its project root, as source-add stores a path inside the repository; None otherwise."""
+def _db_practice_root(conn) -> Path | None:
+    """The practice root of the database ``conn`` opened (<root>/.empirica/sessions/sessions.db), or None."""
+    try:
+        for row in conn.execute("PRAGMA database_list").fetchall():
+            if row[1] == "main" and row[2]:
+                db = Path(row[2])
+                return db.parents[2] if db.parent.name == "sessions" and db.parents[1].name == ".empirica" else None
+    except Exception:
+        return None
+    return None
+
+
+def _repo_relative(ref: str, conn=None) -> str | None:
+    """``ref`` relative to the practice the database belongs to, as source-add stores a path inside the repository;
+    None otherwise. The root comes from the database itself when it can (1.18.1: the instance's root could be another
+    practice's when the database was chosen from the transaction)."""
     try:
         from empirica.core.sources.canonical_path import PORTABLE, normalise
 
-        stored, portability = normalise(ref)
+        root = _db_practice_root(conn) if conn is not None else None
+        stored, portability = normalise(ref, root) if root else normalise(ref)
         return stored if portability == PORTABLE else None
     except Exception:
         return None
@@ -179,7 +194,9 @@ def registered(conn, ref: str) -> bool:
             return False
         tail = "/".join(Path(ref).parts[-2:])
         name = Path(ref).name
-        relative = _repo_relative(ref)  # a document at the repository root is stored as 'README.md' (sweep pass 2 #4)
+        relative = _repo_relative(
+            ref, conn
+        )  # a document at the repository root is stored as 'README.md' (sweep pass 2 #4)
         rows = conn.execute(
             "SELECT source_url, canonical_path FROM epistemic_sources WHERE instr(source_url, ?) > 0 "
             "OR instr(canonical_path, ?) > 0",

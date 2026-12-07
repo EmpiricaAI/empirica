@@ -201,3 +201,14 @@ def test_the_artifact_link_wins_over_the_gallery_link():
 def test_an_artifact_path_inside_a_query_string_is_not_the_link():
     text = "https://claude.ai/login?next=/artifact/abc then https://claude.ai/code/artifact/real"
     assert sp.claude_link(text) == "https://claude.ai/code/artifact/real"
+
+
+def test_the_repo_relative_root_comes_from_the_database(tmp_path):
+    """1.18.1: the root is the practice whose database is being checked, not whatever the instance resolves to."""
+    (tmp_path / ".empirica" / "sessions").mkdir(parents=True)
+    conn = sqlite3.connect(str(tmp_path / ".empirica" / "sessions" / "sessions.db"))
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, source_url TEXT, canonical_path TEXT)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('r', 'README.md', 'README.md')")
+    assert sp._db_practice_root(conn) == tmp_path
+    assert sp.registered(conn, str(tmp_path / "README.md")) is True
+    assert sp.registered(conn, "/some/other/practice/README.md") is False

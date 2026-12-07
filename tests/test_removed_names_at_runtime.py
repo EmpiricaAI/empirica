@@ -81,3 +81,21 @@ def test_help_and_version_win_over_the_hint(capsys):
         cli_core.main(["--version", "goal-list"])
     out = capsys.readouterr()
     assert exc.value.code == 0 and "was removed" not in out.err
+
+
+def test_a_combined_short_help_flag_wins_over_the_hint(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli_core.main(["-hv", "goal-list"])
+    assert exc.value.code == 0 and "was removed" not in capsys.readouterr().err
+
+
+def test_plugin_sync_keeps_the_skill_manifest_current(tmp_path: Path):
+    import json
+
+    source, installed = tmp_path / "src", tmp_path / "inst"
+    (source / "skills" / "new-skill").mkdir(parents=True)
+    (source / "skills" / "new-skill" / "SKILL.md").write_text("---\nname: new-skill\n---\n")
+    (installed / "skills").mkdir(parents=True)
+    scc._sync_plugin_files_in_place(source, installed)
+    manifest = json.loads((installed / "skills" / ".empirica-skills.json").read_text())
+    assert "new-skill" in manifest["skills"]

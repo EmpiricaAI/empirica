@@ -1542,9 +1542,15 @@ def _sync_plugin_files_in_place(source_dir: Path, plugin_dir: Path) -> None:
         return [f for f in files if f in ("__pycache__", ".git", ".pyc")]
 
     shutil.copytree(source_dir, plugin_dir, ignore=_ignore, dirs_exist_ok=True)
-    pruned = _prune_retired_skills(source_dir, plugin_dir)
+    pruned = _prune_retired_skills(source_dir, plugin_dir)  # reads the manifest of the previous install
     if pruned:
         print(f"plugin-sync: removed retired skills {', '.join(sorted(pruned))}", file=sys.stderr)
+    try:
+        # Keep the ownership manifest current, so a skill first installed by a sync can be pruned when it is retired
+        # (1.18.0 review: only the full setup wrote it). Names come from source, as in the full setup.
+        _write_skill_manifest(source_dir, plugin_dir)
+    except OSError as exc:
+        logger.debug("skill manifest not refreshed by plugin-sync: %s", exc)
     hooks_dir = plugin_dir / "hooks"
     if hooks_dir.exists():
         for h in list(hooks_dir.glob("*.py")) + list(hooks_dir.glob("*.sh")):
