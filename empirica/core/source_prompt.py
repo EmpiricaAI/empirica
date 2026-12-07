@@ -278,8 +278,9 @@ def uncited_search_artifacts(conn, session_id: str, since: float) -> list[tuple[
         # not; 1.18.1 sweep). A store without the sources table falls back to the edge alone.
         real = (
             " AND (e.to_id IN (SELECT id FROM epistemic_sources) OR e.to_id IN "
-            "(SELECT cortex_uuid FROM epistemic_sources WHERE cortex_uuid IS NOT NULL))"
-        )
+            "(SELECT cortex_uuid FROM epistemic_sources WHERE cortex_uuid IS NOT NULL) OR (length(e.to_id) >= 8 AND "
+            "EXISTS (SELECT 1 FROM epistemic_sources s WHERE substr(s.id, 1, length(e.to_id)) = e.to_id)))"
+        )  # a source cited by an id prefix (--source abcd1234) is stored as given, and counts
         rows = None
         for check in (real, ""):
             try:

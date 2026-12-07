@@ -78,3 +78,17 @@ def test_a_link_to_nothing_does_not_count_and_a_short_exemption_is_ignored():
     assert [i for _k, i, _t in sp.uncited_search_artifacts(c, "s", 50)] == ["f-dangling-01"]
     refusal = uncited_artifacts_refusal(c, "s", 50, [{"ref": "f", "reason": "too short to count"}])
     assert refusal and "f-dangling-01" in refusal["message"]  # the full id, usable in the edge command
+
+
+def test_a_source_cited_by_prefix_counts_and_short_exemptions_are_named():
+    from empirica.cli.command_handlers._workflow_postflight import uncited_artifacts_refusal
+
+    c = _store()
+    c.execute("CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT)")
+    c.execute("INSERT INTO epistemic_sources VALUES ('abcd1234-full-source-id', NULL)")
+    c.execute("INSERT INTO project_findings VALUES ('f-prefix-0001', 'x', 's', 100, 'search')")
+    c.execute("INSERT INTO artifact_edges VALUES ('f-prefix-0001', 'abcd1234', 'sourced_from')")
+    assert sp.uncited_search_artifacts(c, "s", 50) == []
+    c.execute("INSERT INTO project_findings VALUES ('f-other-00001', 'y', 's', 100, 'search')")
+    refusal = uncited_artifacts_refusal(c, "s", 50, [{"ref": "f-oth", "reason": "short"}])
+    assert "at least 8 characters" in refusal["message"] and "f-oth" in refusal["message"]

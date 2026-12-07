@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Archiving a source updates Cortex correctly.** It uses the id Cortex knows it under, and keeps the Cortex entry
-  while another local source still uses it; a source that never reached Cortex sends nothing.
+  while another local source still uses it; a local source sends nothing, and a shared one Cortex never received is
+  not reported as a failure.
 - `plugin-sync` keeps its record of installed skills current, so a skill retired later is still removed; `-hv`
   before a removed command shows help.
 - The guides index lists every guide, with the upgrade guides first; command counts in the README and ARCHITECTURE

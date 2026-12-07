@@ -3601,7 +3601,9 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
         # A shared source synced before cortex_uuid was recorded may still be on Cortex under its local id: archive it
         # there as before. A local one never reached Cortex (1.18.1 sweep).
         if row and normalize_visibility(row[1]) in ("shared", "public"):
-            return _push_source_archive_to_cortex(full_id, reason, target_id)
+            result = _push_source_archive_to_cortex(full_id, reason, target_id)
+            # 404: Cortex never received it, so there is nothing to archive there (not a sync failure)
+            return None if (result or {}).get("status") == 404 else result
         return None
     from empirica.data.visibility import normalize_visibility
 

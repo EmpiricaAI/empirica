@@ -2354,6 +2354,11 @@ def uncited_artifacts_refusal(conn, session_id: str, since: float, exemptions) -
         for k, i, t in uncited_search_artifacts(conn, session_id, since)
         if not any(i.startswith(x) for x in exempt)
     ]
+    ignored = [
+        str(e.get("ref"))
+        for e in (exemptions if isinstance(exemptions, list) else [])
+        if isinstance(e, dict) and e.get("ref") and len(str(e.get("ref"))) < 8
+    ]
     if not missing:
         return None
     lines = "\n".join(f"  {k} {i}: {t[:80]}" for k, i, t in missing)  # full ids: edges do not resolve a prefix
@@ -2367,7 +2372,8 @@ def uncited_artifacts_refusal(conn, session_id: str, since: float, exemptions) -
             f"This practice holds citations: {len(missing)} search-tagged artifact(s) logged in this transaction name no "
             f"source.\n{lines}\nLink each to what it came from (an existing source id works as the 'to' too):\n{example}\n"
             "or, if one came from no source, list it under source_exemptions with a one-line reason: "
-            '[{"ref": "<artifact id prefix>", "reason": "..."}]. Nothing was recorded; fix and submit again.'
+            '[{"ref": "<artifact id, at least 8 characters>", "reason": "..."}]. Nothing was recorded; fix and submit again.'
+            + (f" Ignored exemptions shorter than 8 characters: {', '.join(ignored)}." if ignored else "")
         ),
     }
 
