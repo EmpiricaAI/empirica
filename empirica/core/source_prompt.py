@@ -241,3 +241,47 @@ def recent_reads(session: str, since: float, limit: int = 3) -> list[str]:
         if len(out) >= limit:
             break
     return out
+
+
+# --- held citations (goal 26056aa1, David 2026-12-06: a per-practice setting, off by default) ------------------------
+
+#: Artifact tables that carry epistemic_source, with the column holding their text.
+_CITABLE = (
+    ("finding", "project_findings", "finding"),
+    ("unknown", "project_unknowns", "unknown"),
+    ("assumption", "assumptions", "assumption"),
+    ("decision", "decisions", "choice"),
+    ("dead_end", "project_dead_ends", "approach"),
+    ("mistake", "mistakes_made", "mistake"),
+)
+
+
+def citations_held(project_path) -> bool:
+    """True when the practice set `sources: {citations: held}` in .empirica/project.yaml. Off by default: some people
+    do not want sources forced ('might be seen as too academic')."""
+    try:
+        import yaml
+
+        data = yaml.safe_load((Path(project_path) / ".empirica" / "project.yaml").read_text(encoding="utf-8")) or {}
+        value = ((data.get("sources") or {}) if isinstance(data, dict) else {}).get("citations")
+    except Exception:
+        return False
+    return str(value or "").strip().lower() == "held"
+
+
+def uncited_search_artifacts(conn, session_id: str, since: float) -> list[tuple[str, str, str]]:
+    """(type, id, text) for artifacts logged in this session since ``since``, tagged as coming from a search (search or
+    mixed), that link no source (no sourced_from edge). A table without the columns is skipped."""
+    out: list[tuple[str, str, str]] = []
+    for kind, table, text_col in _CITABLE:
+        try:
+            rows = conn.execute(
+                f"SELECT id, {text_col} FROM {table} WHERE session_id = ? AND created_timestamp >= ? "
+                "AND epistemic_source IN ('search', 'mixed') AND NOT EXISTS ("
+                f"SELECT 1 FROM artifact_edges e WHERE e.from_id = {table}.id AND e.relation = 'sourced_from')",
+                (session_id, since),
+            ).fetchall()
+        except Exception:
+            continue
+        out.extend((kind, str(r[0]), str(r[1] or "")) for r in rows)
+    return out

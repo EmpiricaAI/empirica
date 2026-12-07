@@ -2338,6 +2338,62 @@ def unregistered_sources_refusal(conn, session: str, since: float, exemptions) -
     }
 
 
+def uncited_artifacts_refusal(conn, session_id: str, since: float, exemptions) -> dict | None:
+    """With held citations on (goal 26056aa1): a refusal while search-tagged artifacts logged in this transaction link no
+    source and are not exempted (an id prefix with a one-line reason under source_exemptions), else None."""
+    from empirica.core.source_prompt import uncited_search_artifacts
+
+    exempt = [
+        str(e["ref"])
+        for e in (exemptions if isinstance(exemptions, list) else [])
+        if isinstance(e, dict) and e.get("ref") and str(e.get("reason") or "").strip()
+    ]
+    missing = [
+        (k, i, t)
+        for k, i, t in uncited_search_artifacts(conn, session_id, since)
+        if not any(i.startswith(x) for x in exempt)
+    ]
+    if not missing:
+        return None
+    lines = "\n".join(f"  {k} {i[:8]}: {t[:80]}" for k, i, t in missing)
+    example = (
+        '  echo \'{"nodes": [{"ref": "s", "type": "source", "data": {"title": "<title>", "url": "<path or url>"}}], '
+        '"edges": [{"from": "<artifact id>", "to": "s", "relation": "sourced_from"}]}\' | empirica log-artifacts -'
+    )
+    return {
+        "uncited": [i for _k, i, _t in missing],
+        "message": (
+            f"This practice holds citations: {len(missing)} search-tagged artifact(s) logged in this transaction name no "
+            f"source.\n{lines}\nLink each to what it came from (an existing source id works as the 'to' too):\n{example}\n"
+            "or, if one came from no source, list it under source_exemptions with a one-line reason: "
+            '[{"ref": "<artifact id prefix>", "reason": "..."}]. Nothing was recorded; fix and submit again.'
+        ),
+    }
+
+
+def _held_citations_check(session_id: str, args) -> dict | None:
+    """The held-citations refusal for this POSTFLIGHT when the practice turned it on, else None. Never raises."""
+    try:
+        from empirica.core.source_prompt import _db_practice_root, citations_held
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            root = _db_practice_root(db.conn)
+            if root is None or not citations_held(root):
+                return None
+            row = db.conn.execute(
+                "SELECT MAX(timestamp) FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT'", (session_id,)
+            ).fetchone()
+            since = float(row[0]) if row and isinstance(row[0], (int, float)) else 0.0
+            return uncited_artifacts_refusal(db.conn, session_id, since, getattr(args, "source_exemptions", None))
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"⚠ POSTFLIGHT held-citations check did not run ({type(e).__name__}: {e})", file=sys.stderr)
+        return None
+
+
 def _produced_documents_check(session_id: str, args) -> dict | None:
     """The refusal for this POSTFLIGHT, or None. Window: since this session's latest PREFLIGHT. Never raises."""
     try:
@@ -2366,6 +2422,32 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
         # Fail open (POSTFLIGHT must not break on its own check), but visibly (1.17.22 sweep B7/C7).
         print(f"⚠ POSTFLIGHT produced-documents check did not run ({type(e).__name__}: {e})", file=sys.stderr)
         return None
+
+
+def _refuse_on_sources(session_id: str, args, output_format: str) -> int | None:
+    """Exit code 1 after printing the refusal when produced documents are unregistered, or (held citations on) when
+    search-tagged artifacts name no source; None when POSTFLIGHT may proceed."""
+    sources_refusal = _produced_documents_check(session_id, args)
+    citations_refusal = None if sources_refusal else _held_citations_check(session_id, args)
+    refusal = sources_refusal or citations_refusal
+    if not refusal:
+        return None
+    result = {
+        "ok": False,
+        "session_id": session_id,
+        "message": refusal["message"],
+        "persisted": False,
+        "loop_state": "open",
+    }
+    if sources_refusal:
+        result["unregistered_sources"] = sources_refusal["unregistered"]
+    else:
+        result["uncited_artifacts"] = refusal["uncited"]
+    if output_format == "json":
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"❌ {result['message']}")
+    return 1
 
 
 def handle_postflight_submit_command(args):
@@ -2407,21 +2489,9 @@ def handle_postflight_submit_command(args):
                 print(f"❌ {result['message']}")
             return 1  # a failed POSTFLIGHT exited 0 (0f68032f #5); nothing was written, the user can fix and retry
 
-        sources_refusal = _produced_documents_check(session_id, args)
-        if sources_refusal:
-            result = {
-                "ok": False,
-                "session_id": session_id,
-                "message": sources_refusal["message"],
-                "unregistered_sources": sources_refusal["unregistered"],
-                "persisted": False,
-                "loop_state": "open",
-            }
-            if output_format == "json":
-                print(json.dumps(result, indent=2))
-            else:
-                print(f"❌ {result['message']}")
-            return 1
+        refused = _refuse_on_sources(session_id, args, output_format)
+        if refused is not None:
+            return refused
 
         # warnings: collects soft-failures from stages 5-7
         warnings: list[dict] = []

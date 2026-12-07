@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex; and the rest of a source's life: cite, register, find, check, re-point, archive, sync."
-version: 1.6.1
+version: 1.6.2
 ---
 
 # Showing a source or artifact
@@ -66,7 +66,7 @@ Showing is one moment in a source's life. The rest, each one command:
 
 | Moment | Run |
 |---|---|
-| An artifact came from something read | `--cite "<title>" --cite-url "<path or url>"` on the log (or `source-add` then `--source <id>`); the log suggests this conversation's reads |
+| An artifact came from something read | `--cite "<title>" --cite-url "<path or url>"` on the log (or `source-add` then `--source <id>`); the log suggests this conversation's reads. A practice with `sources: {citations: held}` refuses POSTFLIGHT until search-tagged artifacts link one |
 | A document was produced (doc, PDF, `.md`, Claude artifact) | `source-add --path\|--url ... --praxic`; the hook prints it, POSTFLIGHT checks it |
 | Find what exists | `sources-map` (`--global` across practices; `--global --query` by words) |
 | Check files and links still resolve | `sources-check` (flags missing files and stale reviews) |
