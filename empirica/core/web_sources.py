@@ -1,0 +1,234 @@
+"""Web pages fetched during a transaction, ranked as source candidates (goal 34b9961d, David 2026-12-08).
+
+Measured 2026-12-08: 129 web pages fetched across the practices in five days, none registered as a source. Not every
+page should be: most are glances. These signals, all from data already recorded, rank the pages a transaction fetched
+so the practitioner links the ones its work rested on and skips the rest; nothing registers automatically.
+
+- named_in_claim: an artifact logged in this session within 30 minutes after the read names the site or a distinctive
+  word of its address (the strongest signal short of a citation: in a browsing session every page is near some claim);
+- just_before_claim / before_claim: an artifact followed within 10 / 30 minutes, with search_tagged and high_impact when
+  that artifact says so;
+- fetched_again: read more than once in this conversation;
+- read_elsewhere: read in another conversation on this machine;
+- reference_page: documentation, a specification, a paper, a standard, a pricing or data page (a weight, not a rule).
+
+A page already registered is not a candidate. Online pages are already public, so a link registers the page as shared
+(decision a7e2f353); a page read through the browser tools may have been signed in, so it stays local.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+
+from empirica.core import source_prompt as sp
+
+_WINDOW = 30 * 60
+_WEIGHTS = {
+    "named_in_claim": 0.4,
+    "just_before_claim": 0.3,
+    "before_claim": 0.15,
+    "search_tagged": 0.2,
+    "high_impact": 0.1,
+    "fetched_again": 0.1,
+    "read_elsewhere": 0.15,
+    "reference_page": 0.15,
+}
+_REFERENCE = re.compile(
+    r"(//docs\.|//developer\.|/docs?/|/documentation|/reference/|/api/|/specs?/|/spec\b|rfc-editor\.org|/rfc\d|"
+    r"w3\.org|iso\.org|arxiv\.org|doi\.org|/papers?/|\.pdf(?:$|\?)|github\.com/[^/]+/[^/]+/(?:blob|tree)/|"
+    r"/pricing|/datasheet|/benchmarks?)",
+    re.IGNORECASE,
+)
+_BROWSER_PREFIX = "mcp__claude-in-chrome__"
+#: Artifact tables, their text column, and whether they carry impact.
+_ARTIFACTS = (
+    ("finding", "project_findings", "finding"),
+    ("unknown", "project_unknowns", "unknown"),
+    ("assumption", "assumptions", "assumption"),
+    ("decision", "decisions", "choice"),
+    ("dead_end", "project_dead_ends", "approach"),
+    ("mistake", "mistakes_made", "mistake"),
+)
+
+
+def _is_web(ref: str) -> bool:
+    return ref.startswith(("http://", "https://")) and not ref.startswith("https://claude.ai/")
+
+
+def _fetched(conversation: str, since: float) -> dict[str, dict]:
+    """url -> {first ts, count, browser} for this conversation's web reads since ``since``."""
+    out: dict[str, dict] = {}
+    for e in sp.entries(conversation, since, "read"):
+        ref = str(e.get("ref") or "")
+        if not _is_web(ref):
+            continue
+        page = out.setdefault(ref, {"ts": float(e.get("ts") or 0), "count": 0, "browser": False})
+        page["count"] += 1
+        page["browser"] = page["browser"] or str(e.get("tool") or "").startswith(_BROWSER_PREFIX)
+    return out
+
+
+def _read_elsewhere(urls: list[str], conversation: str) -> set[str]:
+    """The urls another conversation on this machine read in the last 30 days (a plain text scan of the read logs)."""
+    found: set[str] = set()
+    if not urls:
+        return found
+    try:
+        recent = time.time() - 30 * 86400  # file age is real time, whatever ``now`` the ranking uses
+        files = [f for f in sp._dir().glob("*.jsonl") if f.stem != conversation and f.stat().st_mtime > recent]
+    except OSError:
+        return found
+    needles = {u: f'"ref": {json.dumps(u)}' for u in urls}
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        found.update(u for u, n in needles.items() if u not in found and n in text)
+        if len(found) == len(urls):
+            break
+    return found
+
+
+def _artifacts_after(conn, session_id: str, ts: float) -> list[dict]:
+    """The artifacts this session logged within the window after ``ts``, earliest first."""
+    found = []
+    for kind, table, text_col in _ARTIFACTS:
+        for cols in (f"id, {text_col}, created_timestamp, epistemic_source, impact", f"id, {text_col}, created_timestamp, epistemic_source"):  # fmt: skip
+            try:
+                rows = conn.execute(
+                    f"SELECT {cols} FROM {table} WHERE session_id = ? AND created_timestamp >= ? "
+                    "AND created_timestamp <= ? ORDER BY created_timestamp LIMIT 20",
+                    (session_id, ts, ts + _WINDOW),
+                ).fetchall()
+            except Exception:
+                continue
+            for row in rows:
+                found.append({"type": kind, "id": str(row[0]), "text": str(row[1] or ""), "at": float(row[2]),
+                              "epistemic_source": row[3], "impact": row[4] if len(row) > 4 else None})  # fmt: skip
+            break
+    return sorted(found, key=lambda a: a["at"])
+
+
+#: Words too common in URLs to say which page an artifact is about.
+_COMMON = frozenset(
+    [
+        "pricing",
+        "about",
+        "index",
+        "docs",
+        "help",
+        "blog",
+        "home",
+        "products",
+        "product",
+        "features",
+        "policies",
+        "policy",
+        "content",
+        "support",
+        "search",
+        "articles",
+        "article",
+        "news",
+        "contact",
+        "login",
+        "signup",
+        "terms",
+        "privacy",
+        "english",
+        "spanish",
+    ]
+)
+
+
+def _names(url: str) -> set[str]:
+    """Words that identify the page in prose: the site's own name (zapier from www.zapier.com) and distinctive path
+    words of six or more letters."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    labels = [x for x in (parsed.hostname or "").lower().split(".") if x and x != "www"]
+    names = {labels[-2]} if len(labels) >= 2 and len(labels[-2]) >= 4 else set()
+    for word in re.split(r"[^a-z0-9]+", parsed.path.lower()):
+        if len(word) >= 6 and word not in _COMMON and not word.isdigit():
+            names.add(word)
+    return names
+
+
+def _signals(page: dict, url: str, after: list[dict]) -> tuple[list[str], dict | None]:
+    """The claim signals for one page and the artifact it most likely supports."""
+    if not after:
+        return [], None
+    names = _names(url)
+    named = next((a for a in after if names and any(n in a["text"].lower() for n in names)), None)
+    near = named or after[0]
+    reasons = ["named_in_claim"] if named else []
+    reasons.append("just_before_claim" if near["at"] - page["ts"] <= 10 * 60 else "before_claim")
+    if near.get("epistemic_source") in ("search", "mixed"):
+        reasons.append("search_tagged")
+    if isinstance(near.get("impact"), (int, float)) and near["impact"] >= 0.7:
+        reasons.append("high_impact")
+    return reasons, near
+
+
+def link_command(url: str, artifact_id: str | None, visibility: str, title: str | None = None) -> str:
+    """The one call that registers the page and links it to the artifact that rests on it."""
+    payload = {
+        "nodes": [
+            {"ref": "s1", "type": "source", "data": {"title": title or url, "url": url, "visibility": visibility}}
+        ],
+        "edges": [{"from": artifact_id or "<artifact id>", "to": "s1", "relation": "sourced_from"}],
+    }
+    return "empirica log-artifacts - <<'EOF'\n" + json.dumps(payload) + "\nEOF"
+
+
+def candidates(conn, conversation: str, session_id: str, since: float, now: float | None = None, limit: int = 3):
+    """The pages this conversation fetched since ``since`` that are not yet sources, ranked by the signals above:
+    [{url, score, reasons, near, visibility, command}], at most ``limit``. Never raises."""
+    try:
+        now = now or time.time()
+        pages = {u: p for u, p in _fetched(conversation, since).items() if not sp.registered(conn, u)}
+        elsewhere = _read_elsewhere(list(pages), conversation)
+        ranked = []
+        for url, page in pages.items():
+            reasons, near = _signals(page, url, _artifacts_after(conn, session_id, page["ts"]))
+            if page["count"] > 1:
+                reasons.append("fetched_again")
+            if url in elsewhere:
+                reasons.append("read_elsewhere")
+            if _REFERENCE.search(url):
+                reasons.append("reference_page")
+            visibility = "local" if page["browser"] else "shared"
+            ranked.append({
+                "url": url,
+                "score": round(sum(_WEIGHTS[r] for r in reasons), 2),
+                "reasons": reasons,
+                "near": {"type": near["type"], "id": near["id"], "text": near["text"][:120]} if near else None,
+                "visibility": visibility,
+                "browser": page["browser"],
+                "command": link_command(url, near["id"] if near else None, visibility),
+                "_ts": page["ts"],
+            })  # fmt: skip
+        ranked.sort(key=lambda c: (-c["score"], c["_ts"]))
+        for c in ranked:
+            c.pop("_ts", None)
+        return ranked[:limit]
+    except Exception:
+        return []
+
+
+def postflight_candidates(conn, session_id: str, since: float) -> list[dict]:
+    """The candidates for this POSTFLIGHT's conversation, or [] outside Claude Code. Never raises."""
+    try:
+        from empirica.utils.session_resolver import get_claude_session_id
+
+        conversation = get_claude_session_id()
+        return candidates(conn, conversation, session_id, since) if conversation else []
+    except Exception:
+        return []
+
+
+__all__ = ["candidates", "link_command", "postflight_candidates"]

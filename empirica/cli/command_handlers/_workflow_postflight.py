@@ -2446,6 +2446,38 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
         return None
 
 
+def _attach_web_source_candidates(result: dict, session_id: str, output_format: str) -> None:
+    """Pages this transaction fetched that may be sources, ranked (goal 34b9961d): listed, never required. Never raises:
+    a failure is said on stderr, POSTFLIGHT is already saved."""
+    try:
+        from empirica.core.web_sources import postflight_candidates
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            row = db.conn.execute(
+                "SELECT MAX(timestamp) FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT'", (session_id,)
+            ).fetchone()
+            since = float(row[0]) if row and isinstance(row[0], (int, float)) else 0.0
+            found = postflight_candidates(db.conn, session_id, since) if since else []
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"⚠ POSTFLIGHT web-source candidates not computed ({type(e).__name__}: {e})", file=sys.stderr)
+        return
+    if not found:
+        return
+    result["web_source_candidates"] = found
+    if output_format != "json":
+        print(
+            "🌐 Pages fetched in this transaction that may be sources (link the ones the work rested on):",
+            file=sys.stderr,
+        )
+        for c in found:
+            near = f" before {c['near']['type']} {c['near']['id'][:8]}" if c.get("near") else ""
+            print(f"  {c['url']}  [{', '.join(c['reasons']) or 'no signal'}]{near}", file=sys.stderr)
+
+
 def _refuse_on_sources(session_id: str, args, output_format: str) -> int | None:
     """Exit code 1 after printing the refusal when produced documents are unregistered, or (held citations on) when
     search-tagged artifacts name no source; None when POSTFLIGHT may proceed."""
@@ -2751,6 +2783,9 @@ def handle_postflight_submit_command(args):
             result["auto_push"] = {"outcome": "error", "pushed": False, "reason": str(e)[:200]}
             if output_format != "json":
                 print(f"⚠️  auto-push errored (POSTFLIGHT unaffected): {e}", file=sys.stderr)
+
+        if result.get("ok") is not False:
+            _attach_web_source_candidates(result, session_id, output_format)
 
         if output_format == "json":
             print(json.dumps(result, indent=2))

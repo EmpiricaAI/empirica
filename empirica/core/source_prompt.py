@@ -151,6 +151,9 @@ def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
     if tool_name == "WebSearch":
         q = tool_input.get("query")
         return f"search:{q}" if q else None
+    if tool_name in ("mcp__claude-in-chrome__navigate", "mcp__cortex__scrape_url"):  # pages read another way (34b9961d)
+        url = tool_input.get("url")
+        return url if isinstance(url, str) and url.startswith(("http://", "https://")) else None
     return None
 
 
