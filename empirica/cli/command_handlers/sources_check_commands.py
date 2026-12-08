@@ -135,7 +135,7 @@ def find_moves(root: Path | None, missing: list[dict], sources: list[dict]) -> l
     """Where each missing local source's file went, when that can be told (goal 55e1b8c3), in falling certainty:
     ``git_rename`` (a rename git recorded, followed through later renames); ``same_content`` (exactly one file in the
     repository with the same name and the recorded content_hash); ``same_name`` (exactly one file with that name, not
-    a generic one, whose content differs or was never recorded: a suggestion, never applied by --repoint). Never
+    a generic one, whose content differs or was never recorded: a suggestion, never applied by --apply). Never
     writes."""
     if root is None or not (root / ".git").exists() or not missing:
         return []
@@ -446,6 +446,33 @@ def _should_probe(discovered_at, staleness_days: int, now: float) -> bool:
     return (now - ts) >= staleness_days * 86400
 
 
+def _format_moved(moved: list[dict]) -> list[str]:
+    if not moved:
+        return []
+    done = [m for m in moved if m.get("repointed")]
+    lines = [f"  MOVED:            {len(moved)}  ({len(done)} re-pointed)"]
+    for m in moved[:10]:
+        tag = "re-pointed" if m.get("repointed") else m["command"]
+        lines.append(f"    - {str(m.get('title'))[:40]} ({m.get('via')}) — {tag}")
+    if any(not m.get("repointed") and m.get("via") != "same_name" for m in moved):
+        lines.append("    (re-point the git_rename and same_content ones with: empirica sources-check --apply)")
+    if any(m.get("via") == "same_name" for m in moved):
+        lines.append("    (same_name: same file name, different content; check it, then run its command)")
+    return lines
+
+
+def _format_changed(changed: list[dict]) -> list[str]:
+    if not changed:
+        return []
+    done = [c for c in changed if c.get("refreshed")]
+    lines = [f"  CHANGED since registered: {len(changed)}  ({len(done)} refreshed)"]
+    for c in changed[:5]:
+        lines.append(f"    - {str(c.get('title'))[:44]}" + (" — refreshed" if c.get("refreshed") else ""))
+    if len(done) < len(changed):
+        lines.append("    (refresh their recorded content with: empirica sources-check --apply)")
+    return lines
+
+
 def _format_human(result: dict) -> str:
     lines = [
         f"🔗 sources-check — {result['checked']} URL(s) probed "
@@ -467,25 +494,14 @@ def _format_human(result: dict) -> str:
 
     local_missing = result.get("local_missing") or []
     not_a_locator = result.get("not_a_locator") or []
-    if result.get("local_ok") or local_missing or not_a_locator or result.get("moved"):
+    if result.get("local_ok") or local_missing or not_a_locator or result.get("moved") or result.get("changed"):
         lines.append(f"  Local files OK:   {result.get('local_ok', 0)}")
         if local_missing:
             lines.append(f"  MISSING on disk:  {len(local_missing)}")
             for r in local_missing[:5]:
                 lines.append(f"    - {str(r.get('title'))[:44]} — {r.get('status')}")
-        moved = result.get("moved") or []
-        if moved:
-            done = [m for m in moved if m.get("repointed")]
-            lines.append(f"  MOVED:            {len(moved)}  ({len(done)} re-pointed)")
-            for m in moved[:10]:
-                tag = "re-pointed" if m.get("repointed") else m["command"]
-                lines.append(f"    - {str(m.get('title'))[:40]} ({m.get('via')}) — {tag}")
-            if any(not m.get("repointed") and m.get("via") != "same_name" for m in moved):
-                lines.append(
-                    "    (re-point the git_rename and same_content ones with: empirica sources-check --repoint)"
-                )
-            if any(m.get("via") == "same_name" for m in moved):
-                lines.append("    (same_name: same file name, different content; check it, then run its command)")
+        lines.extend(_format_moved(result.get("moved") or []))
+        lines.extend(_format_changed(result.get("changed") or []))
         if not_a_locator:
             lines.append(f"  Not a locator:    {len(not_a_locator)}  (source_url holds a title — re-point these)")
             for r in not_a_locator[:5]:
@@ -509,6 +525,7 @@ def _check_local_sources(sources: list[dict], project_root: Path | None, verdict
     local_ok = 0
     local_missing: list[dict] = []
     not_a_locator: list[dict] = []
+    present: list[dict] = []
     for s in sources:
         value = s.get("url") or s.get("source_url")
         if not value or _is_probeable(value):
@@ -520,11 +537,108 @@ def _check_local_sources(sources: list[dict], project_root: Path | None, verdict
         verdicts[s.get("id")] = category
         if category == "ok":
             local_ok += 1
+            present.append({**rec, "path": detail})
         elif category == "missing":
             local_missing.append(rec)
         else:
             not_a_locator.append(rec)
-    return local_ok, local_missing, not_a_locator
+    return local_ok, local_missing, not_a_locator, present
+
+
+def find_changed(present: list[dict], sources: list[dict]) -> list[dict]:
+    """Present local sources whose file no longer matches the recorded content identity (goal 15ad49c2). A source with
+    no recorded identity, or a folder, is skipped: there is nothing to compare."""
+    hashes = {s.get("id"): s.get("content_hash") for s in sources}
+    out = []
+    for rec in present:
+        old = hashes.get(rec.get("id"))
+        path = Path(rec.get("path") or "")
+        if not old or not path.is_file():
+            continue
+        new = _file_hash(path)
+        if new and new != old:
+            out.append({**rec, "old_hash": old, "new_hash": new})
+    return out
+
+
+def _apply_refresh(changed: list[dict], apply: bool, do_refresh: Callable[[str], dict]) -> list[dict]:
+    """Each changed source with the command that refreshes it; with ``apply``, refreshed through ``do_refresh``."""
+    out = []
+    for c in changed:
+        c = {**c, "command": f"empirica source-update --source-id {c.get('id')}"}
+        if apply:
+            result = do_refresh(str(c.get("id")))
+            c["refreshed"] = bool(result.get("ok"))
+            if result.get("body_pushed") is not None:
+                c["body_pushed"] = result["body_pushed"]
+            if not c["refreshed"]:
+                c["refresh_error"] = result.get("error")
+        out.append(c)
+    return out
+
+
+def _make_default_refresh() -> Callable[[str], dict]:
+    """source-update (rehash, audit entry), then, for a shared source whose body Cortex already holds, the new body:
+    nothing that was not already on Cortex leaves the machine. The held set is fetched once per run."""
+    held_cache: dict = {}
+
+    def refresh(source_id: str) -> dict:
+        import contextlib
+        import io
+        from types import SimpleNamespace
+
+        from empirica.cli.command_handlers.sources_update_commands import handle_source_update_command
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = handle_source_update_command(SimpleNamespace(source_id=source_id, url=None, output="json"))
+        try:
+            result = json.loads(buf.getvalue() or "{}")
+        except ValueError:
+            result = {"error": buf.getvalue().strip()[:200]}
+        result["ok"] = rc == 0 and bool(result.get("ok", rc == 0))
+        if result["ok"]:
+            result["body_pushed"] = _push_body_if_held(source_id, held_cache)
+        return result
+
+    return refresh
+
+
+def _push_body_if_held(source_id: str, held_cache: dict) -> bool | None:
+    """Push the refreshed body when the source is shared or public, registered on Cortex, and Cortex holds a body for
+    it; None when none of that applies, never raises."""
+    try:
+        from types import SimpleNamespace
+
+        from empirica.cli.command_handlers import sources_reconcile_commands as rc
+        from empirica.cli.command_handlers.projects_commands import _resolve_cortex_config
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            cur = db.conn.execute(
+                "SELECT cortex_uuid, size_bytes, canonical_path, mime_type, source_type, visibility "
+                "FROM epistemic_sources WHERE id = ?",
+                (source_id,),
+            )
+            row = cur.fetchone()
+            data = dict(zip([d[0] for d in cur.description], row, strict=False)) if row else {}
+        finally:
+            db.close()
+        if not data.get("cortex_uuid") or data.get("visibility") not in ("shared", "public"):
+            return None
+        cortex_url, bearer = _resolve_cortex_config(SimpleNamespace())
+        if not (cortex_url and bearer):
+            return None
+        if "held" not in held_cache:
+            held_cache["held"] = rc._catalogue_held(cortex_url, bearer)
+        held = held_cache["held"]
+        if held is None or data["cortex_uuid"] not in held:
+            return None
+        pushed = rc._maybe_push_small_body(cortex_url, bearer, data["cortex_uuid"], data)
+        return bool(pushed and pushed.get("pushed"))
+    except Exception:
+        return None
 
 
 def _apply_moves(moves: list[dict], repoint: bool, do_repoint: Callable[[str, str], dict]) -> list[dict]:
@@ -550,6 +664,7 @@ def handle_sources_check_command(
     _probe: Callable[[str, float], tuple[str, str]] = _default_probe,
     _project_root: Path | None = None,
     _repoint: Callable[[str, str], dict] = _default_repoint,
+    _refresh: Callable[[str], dict] | None = None,
 ) -> int:
     """`empirica sources-check` — probe source URLs, surface link-rot.
 
@@ -608,11 +723,11 @@ def handle_sources_check_command(
     # invisible — measured 25 of 50 unservable on one practice while sources-check
     # reported clean. A source whose file is gone is exactly as dead as a 404.
     project_root = _project_root if _project_root is not None else _practice_root()
-    local_ok, local_missing, not_a_locator = _check_local_sources(sources, project_root, verdicts)
+    local_ok, local_missing, not_a_locator, present = _check_local_sources(sources, project_root, verdicts)
+    apply = bool(getattr(args, "apply", False))
+    changed = _apply_refresh(find_changed(present, sources), apply, _refresh or _make_default_refresh())
 
-    moved = _apply_moves(
-        find_moves(project_root, local_missing, sources), bool(getattr(args, "repoint", False)), _repoint
-    )
+    moved = _apply_moves(find_moves(project_root, local_missing, sources), apply, _repoint)
     moved_ids = {m.get("id") for m in moved}
     local_missing = [r for r in local_missing if r.get("id") not in moved_ids]
     for m in moved:
@@ -631,6 +746,7 @@ def handle_sources_check_command(
         "local_ok": local_ok,
         "local_missing": local_missing,
         "moved": moved,
+        "changed": changed,
         "not_a_locator": not_a_locator,
         "live": live,
         "dead": dead,

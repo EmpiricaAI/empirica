@@ -1832,12 +1832,14 @@ def add_checkpoint_parsers(subparsers):
         ),
     )
     sources_check_parser.add_argument(
-        "--repoint",
+        "--apply",
         action="store_true",
         help=(
-            "Re-point each missing local source whose file moved (a rename git recorded, or the same name with the "
-            "same content) through source-update, keeping its id and links. Without it the moves are only listed. "
-            "A file matched by name alone (its content changed) is listed, never re-pointed automatically."
+            "Fix what can be fixed safely, through source-update: re-point each missing local source whose file moved "
+            "(a rename git recorded, or the same name with the same content), keeping its id and links; and refresh "
+            "the recorded content of each source whose file changed (a shared source whose body Cortex holds gets the "
+            "new body). Without it both are only listed. A file matched by name alone is never re-pointed "
+            "automatically."
         ),
     )
     sources_check_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")

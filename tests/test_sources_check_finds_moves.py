@@ -61,6 +61,7 @@ def _run(repo, capsys, **kw):
         _probe=lambda url, t: ("live", "200"),
         _project_root=repo,
         _repoint=lambda sid, path: calls.append((sid, path)) or {"ok": True},
+        _refresh=lambda sid: {"ok": True},
     )
     return rc, json.loads(capsys.readouterr().out), calls
 
@@ -75,8 +76,8 @@ def test_moves_are_found_and_only_suggested_without_the_flag(repo, capsys):
     assert all("source-update --source-id" in m["command"] for m in out["moved"])
 
 
-def test_repoint_applies_each_move_through_source_update(repo, capsys):
-    rc, out, calls = _run(repo, capsys, repoint=True)
+def test_apply_repoints_each_certain_move_through_source_update(repo, capsys):
+    rc, out, calls = _run(repo, capsys, apply=True)
     assert sorted(calls) == [
         ("s-brief", str(repo / "notes" / "brief.md")),
         ("s-plan", str(repo / "archive" / "plan-2026.md")),
@@ -88,14 +89,14 @@ def test_repoint_applies_each_move_through_source_update(repo, capsys):
 def test_a_same_name_file_with_other_content_is_only_a_suggestion(repo, capsys):
     (repo / "elsewhere").mkdir()
     (repo / "elsewhere" / "gone.md").write_text("# A different document that happens to share the name\n")
-    _rc, out, calls = _run(repo, capsys, repoint=True)
+    _rc, out, calls = _run(repo, capsys, apply=True)
     gone = next(m for m in out["moved"] if m["id"] == "s-gone")
     assert gone["via"] == "same_name" and not gone.get("repointed") and all(c[0] != "s-gone" for c in calls)
 
 
 def test_a_unique_same_name_file_with_edited_content_is_suggested_never_applied(repo, capsys):
     (repo / "notes" / "brief.md").write_text("# Brief, edited after the move\n")
-    _rc, out, calls = _run(repo, capsys, repoint=True)
+    _rc, out, calls = _run(repo, capsys, apply=True)
     brief = next(m for m in out["moved"] if m["id"] == "s-brief")
     assert brief["via"] == "same_name" and not brief.get("repointed")
     assert ("s-brief", str(repo / "notes" / "brief.md")) not in calls
