@@ -2317,7 +2317,9 @@ def _validate_postflight_preconditions(session_id: str) -> tuple[bool, str | Non
 def unregistered_sources_refusal(conn, session: str, since: float, exemptions) -> dict | None:
     """A refusal when documents produced in this transaction are neither registered as sources nor exempted with a
     one-line reason, else None (goal 26056aa1, David 2026-12-03: prompt at the moment, check at POSTFLIGHT)."""
-    from empirica.core.source_prompt import register_command, unregistered_produced
+    import shlex
+
+    from empirica.core.source_prompt import arrived_in_repo, register_command, source_id_for, unregistered_produced
 
     exempt = {
         e["ref"]
@@ -2325,13 +2327,26 @@ def unregistered_sources_refusal(conn, session: str, since: float, exemptions) -
         if isinstance(e, dict) and e.get("ref") and str(e.get("reason") or "").strip()
     }
     missing = [ref for ref in unregistered_produced(conn, session, since) if ref not in exempt]
+    lines = [f"  {register_command(ref)}" for ref in missing]
+    # Documents that arrived by shell (cp, mv, git mv, scripts, commits) never pass the Write hook (goal 29e55107).
+    for path, old in arrived_in_repo(conn, since):
+        if path in exempt or path in missing:
+            continue
+        missing.append(path)
+        old_id = source_id_for(conn, old) if old else None
+        lines.append(
+            f"  empirica source-update --source-id {old_id} --url {shlex.quote(path)}   # moved from {old}"
+            if old_id
+            else f"  {register_command(path)}"
+        )
     if not missing:
         return None
-    commands = "\n".join(f"  {register_command(ref)}" for ref in missing)
+    commands = "\n".join(lines)
     return {
         "unregistered": missing,
         "message": (
-            f"{len(missing)} document(s) produced in this transaction are not registered as sources. Register each:\n"
+            f"{len(missing)} document(s) produced or added in this transaction are not registered as sources "
+            "(a moved one is re-pointed). Register each:\n"
             f"{commands}\nor, if one is not a source, list it under source_exemptions with a one-line reason: "
             '[{"ref": "<path or url>", "reason": "..."}]. Nothing was recorded; fix and submit again.'
         ),

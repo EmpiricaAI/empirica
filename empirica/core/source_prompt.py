@@ -19,10 +19,10 @@ import time
 from pathlib import Path
 
 DOCUMENT_EXTENSIONS = (".md", ".markdown", ".pdf", ".html", ".htm", ".docx", ".pptx", ".xlsx", ".odt", ".rtf")
-#: Path parts that mark code, tests, tooling or scratch: a document written there is not a deliverable.
+#: Path parts that mark code, tests, tooling (a skill's SKILL.md is agent instructions) or scratch: not a deliverable.
 _NOT_DELIVERABLE_PARTS = frozenset(
     {".empirica", ".git", ".claude", "node_modules", "tests", "test", "__pycache__", "scratchpad", "tmp", ".venv",
-     "templates", "static", "site-packages", "dist", "build"}
+     "templates", "static", "site-packages", "dist", "build", "skills", "hooks"}
 )  # fmt: skip
 _CLAUDE_LINK = re.compile(r"https://claude\.ai/[A-Za-z0-9_./?=&%-]+")
 _MAX_ENTRIES = 500
@@ -181,35 +181,122 @@ def _repo_relative(ref: str, conn=None) -> str | None:
 
 
 def registered(conn, ref: str) -> bool:
-    """True when a source row names this path or URL: as given, or a path whose last two parts are the same whole
-    parts (never a suffix of a longer folder name, never a LIKE wildcard; 1.17.22 sweep C1)."""
+    """True when a source row names this path or URL (see source_id_for)."""
+    return source_id_for(conn, ref) is not None
+
+
+def source_id_for(conn, ref: str) -> str | None:
+    """The id of a source row naming this path or URL: as given, or a path whose last two parts are the same whole
+    parts (never a suffix of a longer folder name, never a LIKE wildcard; 1.17.22 sweep C1). None when none does."""
     if not ref:
-        return False
+        return None
     try:
-        if conn.execute(
-            "SELECT 1 FROM epistemic_sources WHERE source_url = ? OR canonical_path = ? LIMIT 1", (ref, ref)
-        ).fetchone():
-            return True
+        hit = conn.execute(
+            "SELECT id FROM epistemic_sources WHERE source_url = ? OR canonical_path = ? LIMIT 1", (ref, ref)
+        ).fetchone()
+        if hit:
+            return str(hit[0])
         if ref.startswith("http"):
-            return False
+            return None
         tail = "/".join(Path(ref).parts[-2:])
         name = Path(ref).name
         relative = _repo_relative(
             ref, conn
         )  # a document at the repository root is stored as 'README.md' (sweep pass 2 #4)
         rows = conn.execute(
-            "SELECT source_url, canonical_path FROM epistemic_sources WHERE instr(source_url, ?) > 0 "
+            "SELECT id, source_url, canonical_path FROM epistemic_sources WHERE instr(source_url, ?) > 0 "
             "OR instr(canonical_path, ?) > 0",
             (name, name),
         ).fetchall()
     except Exception:
-        return False
+        return None
     for row in rows:
-        for value in row:
+        for value in row[1:]:
             v = str(value or "").removeprefix("file://")
             if v == tail or v.endswith("/" + tail) or (relative and v == relative):
-                return True
-    return False
+                return str(row[0])
+    return None
+
+
+def _git_out(root: Path, *args: str) -> str:
+    import subprocess
+
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
+def _status_arrivals(root: Path, since: float) -> list[tuple[str, str | None]]:
+    """Untracked and staged (added, renamed, copied) files whose mtime or ctime is in the window: (path, old path of a
+    rename or None), relative to the repository."""
+
+    def in_window(rel: str) -> bool:
+        try:
+            st = (root / rel).stat()
+        except OSError:
+            return False
+        return max(st.st_mtime, st.st_ctime) >= since
+
+    found: list[tuple[str, str | None]] = []
+    status = _git_out(root, "status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0")
+    i = 0
+    while i < len(status):
+        entry = status[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        code, rel = entry[:2], entry[3:]
+        old = None
+        if code[0] in "RC":  # -z puts a rename's old path in the next field
+            old = status[i] if i < len(status) else None
+            i += 1
+        if (code == "??" or code[0] in "ARC") and in_window(rel):
+            found.append((rel, old if code[0] == "R" else None))
+    return found
+
+
+def _committed_arrivals(root: Path, since: float) -> list[tuple[str, str | None]]:
+    """Files added or renamed by commits this machine's git committer made in the window (a pull of other people's
+    commits is not this transaction's work)."""
+    email = _git_out(root, "config", "user.email").strip()
+    args = ["log", f"--since=@{int(since)}", "-M", "--diff-filter=AR", "--name-status", "--format="]
+    if email:
+        args.append(f"--committer={email}")
+    found: list[tuple[str, str | None]] = []
+    for line in _git_out(root, *args).splitlines():
+        parts = line.split("\t")
+        if len(parts) == 2 and parts[0] == "A":
+            found.append((parts[1], None))
+        elif len(parts) == 3 and parts[0].startswith("R"):
+            found.append((parts[2], parts[1]))
+    return found
+
+
+def arrived_in_repo(conn, since: float) -> list[tuple[str, str | None]]:
+    """Deliverable documents that arrived in the practice's repository since ``since`` by any route the Write hook does
+    not see (cp, mv, git mv, a script, a commit) and that no source names: (absolute path, absolute old path for a
+    rename or None). Untracked and staged files count when their mtime or ctime is in the window (an old untracked
+    file is not new); commits count when this machine's git committer made them in the window (a pull of other
+    people's documents is not this transaction's work). Gitignored files are never listed. Goal 29e55107."""
+    if not since or since <= 0:
+        return []
+    root = _db_practice_root(conn)
+    if root is None or not (root / ".git").exists():
+        return []
+    found = _status_arrivals(root, since) + _committed_arrivals(root, since)
+    out: list[tuple[str, str | None]] = []
+    seen: set[str] = set()
+    for rel, old in found:
+        rel_parts = {part.lower() for part in Path(rel).parts}
+        if rel in seen or not rel.lower().endswith(DOCUMENT_EXTENSIONS) or (_NOT_DELIVERABLE_PARTS & rel_parts):
+            continue
+        seen.add(rel)
+        path = str(root / rel)
+        if (root / rel).is_file() and not registered(conn, path):
+            out.append((path, str(root / old) if old else None))
+    return out
 
 
 def unregistered_produced(conn, session: str, since: float) -> list[str]:
