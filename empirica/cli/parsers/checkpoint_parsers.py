@@ -1831,6 +1831,15 @@ def add_checkpoint_parsers(subparsers):
             "source_staleness_days (30)."
         ),
     )
+    sources_check_parser.add_argument(
+        "--repoint",
+        action="store_true",
+        help=(
+            "Re-point each missing local source whose file moved (a rename git recorded, or the same name with the "
+            "same content) through source-update, keeping its id and links. Without it the moves are only listed. "
+            "A file matched by name alone (its content changed) is listed, never re-pointed automatically."
+        ),
+    )
     sources_check_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
     # Graph artifact commands — batch logging and resolution

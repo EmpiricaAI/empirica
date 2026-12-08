@@ -87,7 +87,107 @@ def _default_list_sources(project_id: str) -> list[dict]:
     from empirica.data.session_database import SessionDatabase
 
     db = SessionDatabase()
-    return _query_epistemic_sources(db, project_id, None, "all", include_archived=False, practice_scope=True)
+    rows = _query_epistemic_sources(db, project_id, None, "all", include_archived=False, practice_scope=True)
+    try:  # the content identity lets a moved file be recognised by its content (goal 55e1b8c3)
+        hashes = dict(db.conn.execute("SELECT id, content_hash FROM epistemic_sources").fetchall())
+        for r in rows:
+            r.setdefault("content_hash", hashes.get(r.get("id")))
+    except Exception:
+        pass
+    return rows
+
+
+def _git_lines(root: Path, *args: str) -> list[str]:
+    import subprocess
+
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return r.stdout.splitlines() if r.returncode == 0 else []
+
+
+def _repo_key(value: str, root: Path) -> list[str]:
+    """The repository-relative paths a source locator may name (as stored, or under the usual source folders)."""
+    candidate = _local_path_from(value)
+    if candidate.is_absolute():
+        try:
+            return [str(candidate.relative_to(root))]
+        except ValueError:
+            return []
+    return [str(Path(prefix) / candidate) if prefix else str(candidate) for prefix in _SOURCE_PATH_PREFIXES]
+
+
+def _file_hash(path: Path) -> str | None:
+    import hashlib
+
+    try:
+        return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+#: Names too common to identify a moved document by name alone.
+_GENERIC_NAMES = frozenset({"readme.md", "index.md", "index.html", "notes.md", "todo.md", "changelog.md", "skill.md"})
+
+
+def find_moves(root: Path | None, missing: list[dict], sources: list[dict]) -> list[dict]:
+    """Where each missing local source's file went, when that can be told (goal 55e1b8c3), in falling certainty:
+    ``git_rename`` (a rename git recorded, followed through later renames); ``same_content`` (exactly one file in the
+    repository with the same name and the recorded content_hash); ``same_name`` (exactly one file with that name, not
+    a generic one, whose content differs or was never recorded: a suggestion, never applied by --repoint). Never
+    writes."""
+    if root is None or not (root / ".git").exists() or not missing:
+        return []
+    renames: dict[str, str] = {}
+    for line in reversed(_git_lines(root, "log", "-M", "--diff-filter=R", "--name-status", "--format=")):
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[0].startswith("R"):
+            renames[parts[1]] = parts[2]
+    by_name: dict[str, list[str]] = {}
+    for rel in _git_lines(root, "ls-files", "-co", "--exclude-standard"):
+        by_name.setdefault(Path(rel).name, []).append(rel)
+    hashes = {s.get("id"): s.get("content_hash") for s in sources}
+    moves: list[dict] = []
+    for rec in missing:
+        found, via = None, None
+        for key in _repo_key(str(rec.get("url") or ""), root):
+            new, hops = renames.get(key), 0
+            while new and not (root / new).exists() and hops < 20:
+                new, hops = renames.get(new), hops + 1
+            if new and (root / new).exists():
+                found, via = new, "git_rename"
+                break
+        want = hashes.get(rec.get("id"))
+        name = _local_path_from(str(rec.get("url") or "")).name
+        if not found and want:
+            same = [rel for rel in by_name.get(name, []) if _file_hash(root / rel) == want]
+            if len(same) == 1:
+                found, via = same[0], "same_content"
+        if not found and len(by_name.get(name, [])) == 1 and name.lower() not in _GENERIC_NAMES:
+            found, via = by_name[name][0], "same_name"  # edited since, or no recorded content: a suggestion only
+        if found:
+            moves.append({**rec, "new_path": str(root / found), "via": via})
+    return moves
+
+
+def _default_repoint(source_id: str, new_path: str) -> dict:
+    """Re-point one source through source-update (new location, rehash, audit entry, git note restamped)."""
+    import contextlib
+    import io
+    from types import SimpleNamespace
+
+    from empirica.cli.command_handlers.sources_update_commands import handle_source_update_command
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = handle_source_update_command(SimpleNamespace(source_id=source_id, url=new_path, output="json"))
+    try:
+        result = json.loads(buf.getvalue() or "{}")
+    except ValueError:
+        result = {"error": buf.getvalue().strip()[:200]}
+    result["ok"] = rc == 0 and bool(result.get("ok", rc == 0))
+    return result
 
 
 def _derive_corpus_standing(sources: list[dict]) -> dict:
@@ -367,12 +467,25 @@ def _format_human(result: dict) -> str:
 
     local_missing = result.get("local_missing") or []
     not_a_locator = result.get("not_a_locator") or []
-    if result.get("local_ok") or local_missing or not_a_locator:
+    if result.get("local_ok") or local_missing or not_a_locator or result.get("moved"):
         lines.append(f"  Local files OK:   {result.get('local_ok', 0)}")
         if local_missing:
             lines.append(f"  MISSING on disk:  {len(local_missing)}")
             for r in local_missing[:5]:
                 lines.append(f"    - {str(r.get('title'))[:44]} — {r.get('status')}")
+        moved = result.get("moved") or []
+        if moved:
+            done = [m for m in moved if m.get("repointed")]
+            lines.append(f"  MOVED:            {len(moved)}  ({len(done)} re-pointed)")
+            for m in moved[:10]:
+                tag = "re-pointed" if m.get("repointed") else m["command"]
+                lines.append(f"    - {str(m.get('title'))[:40]} ({m.get('via')}) — {tag}")
+            if any(not m.get("repointed") and m.get("via") != "same_name" for m in moved):
+                lines.append(
+                    "    (re-point the git_rename and same_content ones with: empirica sources-check --repoint)"
+                )
+            if any(m.get("via") == "same_name" for m in moved):
+                lines.append("    (same_name: same file name, different content; check it, then run its command)")
         if not_a_locator:
             lines.append(f"  Not a locator:    {len(not_a_locator)}  (source_url holds a title — re-point these)")
             for r in not_a_locator[:5]:
@@ -381,11 +494,62 @@ def _format_human(result: dict) -> str:
     return "\n".join(lines)
 
 
+def _practice_root() -> Path | None:
+    try:
+        from empirica.utils.session_resolver import InstanceResolver as _R
+
+        _pp = _R.project_path()
+        return Path(_pp) if _pp else None
+    except Exception:
+        return None
+
+
+def _check_local_sources(sources: list[dict], project_root: Path | None, verdicts: dict):
+    """(ok count, missing, not a locator) for the non-URL sources; records each verdict in ``verdicts``."""
+    local_ok = 0
+    local_missing: list[dict] = []
+    not_a_locator: list[dict] = []
+    for s in sources:
+        value = s.get("url") or s.get("source_url")
+        if not value or _is_probeable(value):
+            continue
+        category, detail = _classify_local_source(str(value), project_root)
+        if category == "out_of_scope":
+            continue  # not a local file — the disk check has nothing to say
+        rec = {"id": s.get("id"), "title": s.get("title"), "url": value, "status": detail}
+        verdicts[s.get("id")] = category
+        if category == "ok":
+            local_ok += 1
+        elif category == "missing":
+            local_missing.append(rec)
+        else:
+            not_a_locator.append(rec)
+    return local_ok, local_missing, not_a_locator
+
+
+def _apply_moves(moves: list[dict], repoint: bool, do_repoint: Callable[[str, str], dict]) -> list[dict]:
+    """Each move with the command that re-points it; with ``repoint``, applied through ``do_repoint``."""
+    import shlex
+
+    out = []
+    for m in moves:
+        m = {**m, "command": f"empirica source-update --source-id {m.get('id')} --url {shlex.quote(m['new_path'])}"}
+        if repoint and m.get("via") != "same_name":  # a name alone is a suggestion: a person confirms it
+            result = do_repoint(str(m.get("id")), m["new_path"])
+            m["repointed"] = bool(result.get("ok"))
+            if not m["repointed"]:
+                m["repoint_error"] = result.get("error")
+        out.append(m)
+    return out
+
+
 def handle_sources_check_command(
     args,
     *,
     _list_sources: Callable[[str], list[dict]] = _default_list_sources,
     _probe: Callable[[str, float], tuple[str, str]] = _default_probe,
+    _project_root: Path | None = None,
+    _repoint: Callable[[str, str], dict] = _default_repoint,
 ) -> int:
     """`empirica sources-check` — probe source URLs, surface link-rot.
 
@@ -443,33 +607,17 @@ def handle_sources_check_command(
     # Local (non-URL) sources: the URL probe skips these entirely, so file rot was
     # invisible — measured 25 of 50 unservable on one practice while sources-check
     # reported clean. A source whose file is gone is exactly as dead as a 404.
-    project_root = None
-    try:
-        from empirica.utils.session_resolver import InstanceResolver as _R
+    project_root = _project_root if _project_root is not None else _practice_root()
+    local_ok, local_missing, not_a_locator = _check_local_sources(sources, project_root, verdicts)
 
-        _pp = _R.project_path()
-        project_root = Path(_pp) if _pp else None
-    except Exception:
-        project_root = None
-
-    local_ok = 0
-    local_missing: list[dict] = []
-    not_a_locator: list[dict] = []
-    for s in sources:
-        value = s.get("url") or s.get("source_url")
-        if not value or _is_probeable(value):
-            continue
-        category, detail = _classify_local_source(str(value), project_root)
-        if category == "out_of_scope":
-            continue  # not a local file — the disk check has nothing to say
-        rec = {"id": s.get("id"), "title": s.get("title"), "url": value, "status": detail}
-        verdicts[s.get("id")] = category
-        if category == "ok":
-            local_ok += 1
-        elif category == "missing":
-            local_missing.append(rec)
-        else:
-            not_a_locator.append(rec)
+    moved = _apply_moves(
+        find_moves(project_root, local_missing, sources), bool(getattr(args, "repoint", False)), _repoint
+    )
+    moved_ids = {m.get("id") for m in moved}
+    local_missing = [r for r in local_missing if r.get("id") not in moved_ids]
+    for m in moved:
+        if m.get("repointed"):
+            verdicts[m.get("id")] = "ok"
 
     stamped = _stamp_reviews(verdicts)
     standing = _derive_corpus_standing(sources)
@@ -482,6 +630,7 @@ def handle_sources_check_command(
         "standing": standing,
         "local_ok": local_ok,
         "local_missing": local_missing,
+        "moved": moved,
         "not_a_locator": not_a_locator,
         "live": live,
         "dead": dead,
@@ -497,4 +646,4 @@ def handle_sources_check_command(
     else:
         sys.stdout.write(_format_human(result) + "\n")
 
-    return 1 if (dead or local_missing) else 0
+    return 1 if (dead or local_missing or any(not m.get("repointed") for m in moved)) else 0
