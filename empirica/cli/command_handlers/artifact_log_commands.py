@@ -75,27 +75,76 @@ def _resolve_source_ids(args, ctx, db, config_data=None) -> list[str]:
     """
     cfg = config_data or {}
     source_ids = list(cfg.get("source_ids") or getattr(args, "source_ids", None) or [])
-    cite_title = cfg.get("cite_title") or getattr(args, "cite_title", None)
-    if cite_title:
-        try:
-            new_sid = db.breadcrumbs.create_source(
-                project_id=ctx.get("project_id"),
-                session_id=ctx.get("session_id"),
-                title=cite_title,
-                url=cfg.get("cite_url") or getattr(args, "cite_url", None),
-                source_type=cfg.get("cite_type") or getattr(args, "cite_type", None) or "reference",
-                visibility=ctx.get("visibility"),
-                transaction_id=ctx.get("transaction_id"),
-            )
-            source_ids.insert(0, new_sid)
-        except Exception as e:
-            # The caller ASKED for a citation. At debug level the artifact went
-            # out unsourced and the POSTFLIGHT "0 source_refs" nag then read as
-            # the practitioner's omission. Non-fatal stays; silent does not.
-            logger.warning(
-                f"inline --cite: source was NOT created ({type(e).__name__}: {e}); artifact logged without it"
-            )
+    new_sid = _create_inline_source(args, ctx, db, cfg)
+    if new_sid:
+        source_ids.insert(0, new_sid)
     return source_ids
+
+
+def _create_inline_source(args, ctx, db, cfg: dict) -> str | None:
+    """The source an inline --cite / --cite-url creates, or None. --cite-url alone is enough: a web page is fetched once
+    for its title and a snapshot of what it said (goal 34b9961d), and registers as shared, since an online page is
+    already public (decision a7e2f353); a path takes its file name. Never raises: a citation problem must not fail the
+    log that carries the knowledge, but it is said."""
+    cite_title = cfg.get("cite_title") or getattr(args, "cite_title", None)
+    cite_url = cfg.get("cite_url") or getattr(args, "cite_url", None)
+    if not (cite_title or cite_url):
+        return None
+    try:
+        from empirica.core.source_prompt import _db_practice_root
+        from empirica.core.web_snapshot import cite_fields
+
+        is_web = isinstance(cite_url, str) and cite_url.startswith(("http://", "https://"))
+        root = _db_practice_root(getattr(db, "conn", None)) if is_web else None
+        title, snap = cite_fields(cite_title, cite_url, root)
+        visibility = ctx.get("visibility")
+        if is_web and visibility not in ("shared", "public"):
+            visibility = "shared"
+        new_sid = db.breadcrumbs.create_source(
+            project_id=ctx.get("project_id"),
+            session_id=ctx.get("session_id"),
+            title=title or cite_url,
+            url=cite_url,
+            source_type=cfg.get("cite_type") or getattr(args, "cite_type", None) or "reference",
+            visibility=visibility,
+            transaction_id=ctx.get("transaction_id"),
+        )
+        if snap:
+            _stamp_snapshot(db, new_sid, snap)
+        elif is_web:
+            print(f"⚠ cited {cite_url} without a snapshot: the page could not be fetched as it is", file=sys.stderr)
+        return new_sid
+    except Exception as e:
+        # The caller ASKED for a citation. At debug level the artifact went
+        # out unsourced and the POSTFLIGHT "0 source_refs" nag then read as
+        # the practitioner's omission. Non-fatal stays; silent does not.
+        logger.warning(f"inline --cite: source was NOT created ({type(e).__name__}: {e}); artifact logged without it")
+        return None
+
+
+def _stamp_snapshot(db, source_id: str, snap: dict) -> None:
+    """Record the snapshot as the source's content identity, and when and under what title it was fetched."""
+    row = db.conn.execute("SELECT source_metadata FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()
+    try:
+        meta = json.loads(row[0]) if row and row[0] else {}
+    except (TypeError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    meta["snapshot"] = {"fetched_at": snap["fetched_at"], "title": snap.get("title")}
+    db.conn.execute(
+        "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, mime_type = ?, canonical_path = ?, "
+        "source_metadata = ? WHERE id = ?",
+        (
+            snap["content_hash"],
+            snap["size_bytes"],
+            snap["mime_type"],
+            snap["canonical_path"],
+            json.dumps(meta),
+            source_id,
+        ),
+    )
+    db.conn.commit()
 
 
 def _is_uuid(s: str) -> bool:
@@ -1379,23 +1428,9 @@ def handle_finding_log_command(args):
         source_ids = list((config_data or {}).get("source_ids") or getattr(args, "source_ids", None) or [])
         # Inline citation: --cite creates the source AND links it in one call (no
         # separate source-add step). Prepend the fresh id so it links like any --source.
-        cite_title = (config_data or {}).get("cite_title") or getattr(args, "cite_title", None)
-        if cite_title:
-            try:
-                new_sid = db.breadcrumbs.create_source(
-                    project_id=ctx["project_id"],
-                    session_id=ctx["session_id"],
-                    title=cite_title,
-                    url=(config_data or {}).get("cite_url") or getattr(args, "cite_url", None),
-                    source_type=(config_data or {}).get("cite_type") or getattr(args, "cite_type", None) or "reference",
-                    visibility=ctx["visibility"],
-                    transaction_id=ctx["transaction_id"],
-                )
-                source_ids.insert(0, new_sid)
-            except Exception as e:
-                logger.warning(
-                    f"inline --cite: source was NOT created ({type(e).__name__}: {e}); finding logged without it"
-                )
+        new_sid = _create_inline_source(args, ctx, db, config_data or {})
+        if new_sid:
+            source_ids.insert(0, new_sid)
         # Source-aware Sentinel substrate: optional intuition|search|mixed tag
         epistemic_source = (config_data or {}).get("epistemic_source") or getattr(args, "epistemic_source", None)
 

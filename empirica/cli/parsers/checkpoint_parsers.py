@@ -109,7 +109,14 @@ def _add_cite_flags(parser) -> None:
         help="Inline source: create + link a source in one call (kills the source-add→--source two-step). "
         "Value is the source title; pair with --cite-url / --cite-type.",
     )
-    parser.add_argument("--cite-url", dest="cite_url", help="URL/path for the --cite inline source.")
+    parser.add_argument(
+        "--cite-url",
+        dest="cite_url",
+        help=(
+            "URL/path for the inline source; enough on its own. A web page is fetched once for its title and a "
+            "snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared."
+        ),
+    )
     parser.add_argument(
         "--cite-type",
         dest="cite_type",
