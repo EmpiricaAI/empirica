@@ -85,12 +85,9 @@ def _practice_db(root):
             )
             return "new"
 
-    class DB:
-        pass
+    from types import SimpleNamespace
 
-    db = DB()
-    db.conn, db.breadcrumbs = conn, Crumbs()
-    return db
+    return SimpleNamespace(conn=conn, breadcrumbs=Crumbs())
 
 
 def test_cite_url_alone_registers_the_page_shared_with_its_title_and_snapshot(root, monkeypatch):
