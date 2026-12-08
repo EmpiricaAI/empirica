@@ -473,6 +473,44 @@ def _review_due_safe(limit: int = 5) -> list[dict]:
         db.close()
 
 
+def _web_garden_safe(project_root: Path | None) -> dict:
+    """Web pages this practice keeps reading that are not sources, and how many POSTFLIGHT candidates were later
+    linked, by score band (goal 34b9961d). Empty when it cannot be told; never raises."""
+    if project_root is None:
+        return {}
+    try:
+        from empirica.core.web_sources import candidate_outcomes, recurring_unregistered
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+    except Exception:
+        return {}
+    try:
+        return {
+            "recurring_unregistered": recurring_unregistered(db.conn, project_root),
+            "candidates": candidate_outcomes(db.conn, project_root),
+        }
+    except Exception:
+        return {}
+    finally:
+        db.close()
+
+
+def _format_web(web: dict) -> list[str]:
+    lines = []
+    recurring = web.get("recurring_unregistered") or []
+    if recurring:
+        lines.append(f"  Web pages read again and again, not sources: {len(recurring)}")
+        for r in recurring:
+            lines.append(f"    - {r['url'][:70]} ({r['conversations']} conversations, {r['reads']} reads)")
+        lines.append("    (register the ones the work rests on: empirica source-add --url <url> --visibility shared)")
+    cand = web.get("candidates") or {}
+    if cand.get("shown"):
+        bands = ", ".join(f"{k}: {v['linked']}/{v['shown']}" for k, v in (cand.get("by_band") or {}).items())
+        lines.append(f"  POSTFLIGHT web candidates linked since shown: {cand['linked']}/{cand['shown']} ({bands})")
+    return lines
+
+
 def _format_moved(moved: list[dict]) -> list[str]:
     if not moved:
         return []
@@ -529,6 +567,7 @@ def _format_human(result: dict) -> str:
                 lines.append(f"    - {str(r.get('title'))[:44]} — {r.get('status')}")
         lines.extend(_format_moved(result.get("moved") or []))
         lines.extend(_format_changed(result.get("changed") or []))
+    lines.extend(_format_web(result.get("web") or {}))
     due = result.get("review_due") or []
     if due:
         lines.append(f"  Most-cited sources nobody has reviewed: {len(due)}")
@@ -775,6 +814,7 @@ def handle_sources_check_command(
         "checked": len(probeable),
         "checks_stamped": stamped,
         "review_due": _review_due_safe(),
+        "web": _web_garden_safe(project_root),
         "standing": standing,
         "local_ok": local_ok,
         "local_missing": local_missing,

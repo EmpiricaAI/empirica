@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from pathlib import Path
 
 from empirica.core import source_prompt as sp
 
@@ -220,13 +221,144 @@ def candidates(conn, conversation: str, session_id: str, since: float, now: floa
         return []
 
 
+# --- gardening and calibration (tasks 5-6) -------------------------------------------------------------------------
+
+
+def _empirica_home() -> Path:
+    return Path.home() / ".empirica"
+
+
+def _conversation_practice(conversation: str, cache: dict) -> str | None:
+    """The practice a conversation last worked in, from its active_work file (reads recorded before the hook kept the
+    working folder)."""
+    if conversation not in cache:
+        try:
+            data = json.loads((_empirica_home() / f"active_work_{conversation}.json").read_text(encoding="utf-8"))
+            cache[conversation] = str(data.get("project_path") or "") or None
+        except (OSError, ValueError, AttributeError):
+            cache[conversation] = None
+    return cache[conversation]
+
+
+def _in_practice(path: str | None, root: Path) -> bool:
+    if not path:
+        return False
+    try:
+        Path(path).resolve().relative_to(root.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def practice_reads(root: Path, days: int = 30) -> dict[str, dict]:
+    """url -> {conversations, reads} for the web pages read for this practice in the last ``days``: a read counts when
+    the working folder the hook recorded is inside the practice, else when its conversation's active_work file names
+    the practice."""
+    root = Path(root)
+    out: dict[str, dict] = {}
+    cache: dict = {}
+    recent = time.time() - days * 86400
+    try:
+        files = [f for f in sp._dir().glob("*.jsonl") if f.stat().st_mtime > recent]
+    except OSError:
+        return out
+    for f in files:
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if '"kind": "read"' not in line or '"ref": "http' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            url = str(e.get("ref") or "")
+            if not _is_web(url) or float(e.get("ts") or 0) < recent:
+                continue
+            cwd = e.get("cwd")
+            mine = _in_practice(cwd, root) if cwd else _in_practice(_conversation_practice(f.stem, cache), root)
+            if mine:
+                page = out.setdefault(url, {"conversations": set(), "reads": 0})
+                page["conversations"].add(f.stem)
+                page["reads"] += 1
+    return out
+
+
+def recurring_unregistered(conn, root: Path, min_conversations: int = 2, min_reads: int = 3, limit: int = 5):
+    """Pages this practice keeps reading (in ``min_conversations`` conversations, or ``min_reads`` times) that no source
+    names, most read first, each with the command that registers it (shared: an online page is already public)."""
+    import shlex
+
+    ranked = []
+    for url, page in practice_reads(root).items():
+        n = len(page["conversations"])
+        if (n >= min_conversations or page["reads"] >= min_reads) and not sp.registered(conn, url):
+            command = f"empirica source-add --url {shlex.quote(url)} --title '<title>' --visibility shared --noetic"
+            ranked.append({"url": url, "conversations": n, "reads": page["reads"], "command": command})
+    ranked.sort(key=lambda r: (-r["conversations"], -r["reads"], r["url"]))
+    return ranked[:limit]
+
+
+def _shown_log() -> Path:
+    return _empirica_home() / "web_source_candidates.jsonl"
+
+
+def record_shown(shown: list[dict], conversation: str, root: Path | None) -> None:
+    """Append the candidates a POSTFLIGHT showed, so how many get linked can be measured. Never raises."""
+    if not shown or root is None:
+        return
+    try:
+        path = _shown_log()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            for c in shown:
+                row = {"ts": time.time(), "conversation": conversation, "root": str(root), "url": c.get("url"),
+                       "score": c.get("score"), "reasons": c.get("reasons")}  # fmt: skip
+                f.write(json.dumps(row) + "\n")
+    except OSError:
+        pass
+
+
+def candidate_outcomes(conn, root: Path) -> dict:
+    """Of the candidates POSTFLIGHT showed in this practice (each url once, its highest score), how many are now sources,
+    in total and by score band: the evidence the signal weights are to be fitted on."""
+    best: dict[str, float] = {}
+    try:
+        lines = _shown_log().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not row.get("url") or not _in_practice(row.get("root"), Path(root)):
+            continue
+        best[row["url"]] = max(best.get(row["url"], 0.0), float(row.get("score") or 0.0))
+    bands = {"0.6+": {"shown": 0, "linked": 0}, "<0.6": {"shown": 0, "linked": 0}}
+    linked = 0
+    for url, score in best.items():
+        band = bands["0.6+" if score >= 0.6 else "<0.6"]
+        band["shown"] += 1
+        if sp.registered(conn, url):
+            band["linked"] += 1
+            linked += 1
+    return {"shown": len(best), "linked": linked, "by_band": bands}
+
+
 def postflight_candidates(conn, session_id: str, since: float) -> list[dict]:
     """The candidates for this POSTFLIGHT's conversation, or [] outside Claude Code. Never raises."""
     try:
         from empirica.utils.session_resolver import get_claude_session_id
 
         conversation = get_claude_session_id()
-        return candidates(conn, conversation, session_id, since) if conversation else []
+        if not conversation:
+            return []
+        found = candidates(conn, conversation, session_id, since)
+        record_shown(found, conversation, sp._db_practice_root(conn))
+        return found
     except Exception:
         return []
 

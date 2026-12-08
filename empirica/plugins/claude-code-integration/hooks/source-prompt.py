@@ -48,7 +48,8 @@ def main() -> int:
     try:
         read = sp.read_from_tool(tool, tool_input)
         if read:
-            sp.record(session, "read", read, tool=tool)  # the tool says whether it may have been signed in
+            # the tool says whether it may have been signed in; the working folder, which practice it was read for
+            sp.record(session, "read", read, tool=tool, cwd=payload.get("cwd"))
             return 0
         produced = sp.produced_from_tool(tool, tool_input, payload.get("tool_response"))
         if not produced:
