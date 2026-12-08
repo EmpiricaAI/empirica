@@ -78,3 +78,14 @@ def test_the_hook_records_the_working_folder_with_each_read():
 
     hook = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/source-prompt.py"
     assert 'cwd=payload.get("cwd")' in hook.read_text()
+
+
+def test_the_candidate_count_is_a_practice_setting(tmp_path):
+    (tmp_path / ".empirica").mkdir()
+    assert ws.candidate_count(tmp_path) == 3
+    (tmp_path / ".empirica" / "project.yaml").write_text("sources:\n  web_candidates: 10\n")
+    assert ws.candidate_count(tmp_path) == 10
+    (tmp_path / ".empirica" / "project.yaml").write_text("sources:\n  web_candidates: 900\n")
+    assert ws.candidate_count(tmp_path) == 50
+    (tmp_path / ".empirica" / "project.yaml").write_text("sources: [broken\n")
+    assert ws.candidate_count(tmp_path) == 3 and ws.candidate_count(None) == 3

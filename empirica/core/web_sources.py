@@ -348,6 +348,21 @@ def candidate_outcomes(conn, root: Path) -> dict:
     return {"shown": len(best), "linked": linked, "by_band": bands}
 
 
+def candidate_count(root: Path | None, default: int = 3) -> int:
+    """How many candidates POSTFLIGHT lists: `sources: {web_candidates: N}` in .empirica/project.yaml (1 to 50), else
+    3. A research practice reads far more pages that matter (84 of 139 in one session)."""
+    if root is None:
+        return default
+    try:
+        import yaml
+
+        data = yaml.safe_load((Path(root) / ".empirica" / "project.yaml").read_text(encoding="utf-8")) or {}
+        value = int(((data.get("sources") or {}) if isinstance(data, dict) else {}).get("web_candidates") or default)
+    except Exception:
+        return default
+    return max(1, min(value, 50))
+
+
 def postflight_candidates(conn, session_id: str, since: float) -> list[dict]:
     """The candidates for this POSTFLIGHT's conversation, or [] outside Claude Code. Never raises."""
     try:
@@ -356,8 +371,9 @@ def postflight_candidates(conn, session_id: str, since: float) -> list[dict]:
         conversation = get_claude_session_id()
         if not conversation:
             return []
-        found = candidates(conn, conversation, session_id, since)
-        record_shown(found, conversation, sp._db_practice_root(conn))
+        root = sp._db_practice_root(conn)
+        found = candidates(conn, conversation, session_id, since, limit=candidate_count(root))
+        record_shown(found, conversation, root)
         return found
     except Exception:
         return []
