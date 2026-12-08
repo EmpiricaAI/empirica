@@ -254,17 +254,14 @@ def _derive_corpus_standing(sources: list[dict]) -> dict:
         db.close()
 
 
-def _stamp_reviews(verdicts: dict) -> int:
-    """Record a TIMESTAMPED verdict per checked source (`last_reviewed_at`,
-    `review_verdict`).
+def _stamp_checks(verdicts: dict) -> int:
+    """Record a TIMESTAMPED check verdict per checked source (`last_checked_at`, `check_verdict`).
 
-    A source nobody has verified since it was added is not ground truth — it is an
-    assertion with a date on it. Writing the verdict is what turns `sources-check`
-    from a one-off report into a CADENCE: "unchecked since X" becomes queryable, and
-    gardening can rank by review age instead of guessing (decision f5c59ec8).
+    A check says the file is there or the URL answers; it is not a review (goal 15ad49c2): until 2026-12-08 this wrote
+    the review columns, so every present source read as reviewed. A review is a practitioner's verdict, recorded with
+    `source-update --review`. Writing the check verdict keeps "unchecked since X" queryable (decision f5c59ec8).
 
-    Schema-resilient: DBs predating the review columns are left alone rather than
-    failing the check.
+    Schema-resilient: DBs predating the check columns are left alone rather than failing the check.
     """
     if not verdicts:
         return 0
@@ -279,21 +276,19 @@ def _stamp_reviews(verdicts: dict) -> int:
     except Exception:
         # No resolvable session DB — CI, a bare checkout, or an injected/faked source
         # list. Recording the cadence is a SIDE EFFECT of the audit; it must never
-        # decide whether the audit itself can run. (Regression: this raised
-        # ValueError("Cannot determine sessions.db path") and took six sources-check
-        # tests down with it.)
+        # decide whether the audit itself can run.
         return 0
     try:
         stamped = 0
         for source_id, verdict in verdicts.items():
             try:
                 db.conn.execute(
-                    "UPDATE epistemic_sources SET last_reviewed_at = ?, review_verdict = ? WHERE id = ?",
+                    "UPDATE epistemic_sources SET last_checked_at = ?, check_verdict = ? WHERE id = ?",
                     (now, verdict, source_id),
                 )
                 stamped += 1
             except sqlite3.OperationalError:
-                return 0  # pre-review-columns schema — nothing to stamp
+                return 0  # pre-check-columns schema — nothing to stamp
         db.conn.commit()
         return stamped
     finally:
@@ -446,6 +441,38 @@ def _should_probe(discovered_at, staleness_days: int, now: float) -> bool:
     return (now - ts) >= staleness_days * 86400
 
 
+def review_due(conn, limit: int = 5) -> list[dict]:
+    """The cited sources nobody has reviewed, most cited first (goal 15ad49c2): where a practitioner's look is worth
+    most. An uncited source is not urgent; a reviewed one is not due."""
+    rows = conn.execute(
+        "SELECT s.id, s.title, COUNT(e.from_id) AS n FROM epistemic_sources s "
+        "JOIN artifact_edges e ON e.to_id = s.id AND e.relation = 'sourced_from' "
+        "WHERE COALESCE(s.archived, 0) = 0 AND s.last_reviewed_at IS NULL "
+        "GROUP BY s.id ORDER BY n DESC, s.title LIMIT ?",
+        (limit,),
+    ).fetchall()
+    return [
+        {"id": r[0], "title": r[1], "citations": r[2],
+         "command": f"empirica source-update --source-id {r[0]} --review valid   # or stale, superseded, irrelevant"}
+        for r in rows
+    ]  # fmt: skip
+
+
+def _review_due_safe(limit: int = 5) -> list[dict]:
+    try:
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+    except Exception:
+        return []
+    try:
+        return review_due(db.conn, limit)
+    except Exception:
+        return []
+    finally:
+        db.close()
+
+
 def _format_moved(moved: list[dict]) -> list[str]:
     if not moved:
         return []
@@ -502,6 +529,11 @@ def _format_human(result: dict) -> str:
                 lines.append(f"    - {str(r.get('title'))[:44]} — {r.get('status')}")
         lines.extend(_format_moved(result.get("moved") or []))
         lines.extend(_format_changed(result.get("changed") or []))
+    due = result.get("review_due") or []
+    if due:
+        lines.append(f"  Most-cited sources nobody has reviewed: {len(due)}")
+        for d in due:
+            lines.append(f"    - {str(d.get('title'))[:44]} ({d.get('citations')} citing) — {d['command']}")
         if not_a_locator:
             lines.append(f"  Not a locator:    {len(not_a_locator)}  (source_url holds a title — re-point these)")
             for r in not_a_locator[:5]:
@@ -734,14 +766,15 @@ def handle_sources_check_command(
         if m.get("repointed"):
             verdicts[m.get("id")] = "ok"
 
-    stamped = _stamp_reviews(verdicts)
+    stamped = _stamp_checks(verdicts)
     standing = _derive_corpus_standing(sources)
 
     result = {
         "ok": True,
         "project_id": project_id,
         "checked": len(probeable),
-        "reviews_stamped": stamped,
+        "checks_stamped": stamped,
+        "review_due": _review_due_safe(),
         "standing": standing,
         "local_ok": local_ok,
         "local_missing": local_missing,

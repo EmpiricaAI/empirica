@@ -72,10 +72,10 @@ def test_prefixes_match_the_daemon(tmp_path):
     assert set(check_prefixes) == set(daemon_prefixes)
 
 
-# ── review cadence (timestamped verdicts) ─────────────────────────────
+# ── check cadence (timestamped verdicts; a check is not a review, goal 15ad49c2) ─────────────────────────────
 
 
-def test_stamp_reviews_writes_timestamped_verdicts(tmp_path, monkeypatch):
+def test_stamp_checks_writes_timestamped_verdicts(tmp_path, monkeypatch):
     """A source nobody has verified is an assertion with a date on it, not ground
     truth. Stamping is what turns sources-check into a CADENCE (decision f5c59ec8)."""
     import sqlite3
@@ -84,7 +84,7 @@ def test_stamp_reviews_writes_timestamped_verdicts(tmp_path, monkeypatch):
 
     db_file = tmp_path / "s.db"
     conn = sqlite3.connect(str(db_file))
-    conn.execute("CREATE TABLE epistemic_sources (id TEXT PRIMARY KEY, last_reviewed_at TEXT, review_verdict TEXT)")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT PRIMARY KEY, last_checked_at TEXT, check_verdict TEXT)")
     conn.executemany("INSERT INTO epistemic_sources (id) VALUES (?)", [("a",), ("b",)])
     conn.commit()
     conn.close()
@@ -97,18 +97,18 @@ def test_stamp_reviews_writes_timestamped_verdicts(tmp_path, monkeypatch):
             self.conn.close()
 
     monkeypatch.setattr("empirica.data.session_database.SessionDatabase", _DB)
-    stamped = sc._stamp_reviews({"a": "live", "b": "missing"})
+    stamped = sc._stamp_checks({"a": "live", "b": "missing"})
 
     assert stamped == 2
     conn = sqlite3.connect(str(db_file))
-    rows = dict(conn.execute("SELECT id, review_verdict FROM epistemic_sources").fetchall())
-    times = [r[0] for r in conn.execute("SELECT last_reviewed_at FROM epistemic_sources").fetchall()]
+    rows = dict(conn.execute("SELECT id, check_verdict FROM epistemic_sources").fetchall())
+    times = [r[0] for r in conn.execute("SELECT last_checked_at FROM epistemic_sources").fetchall()]
     conn.close()
     assert rows == {"a": "live", "b": "missing"}
-    assert all(t for t in times), "every checked source must carry a review timestamp"
+    assert all(t for t in times), "every checked source must carry a check timestamp"
 
 
-def test_stamp_reviews_tolerates_a_db_predating_the_columns(tmp_path, monkeypatch):
+def test_stamp_checks_tolerates_a_db_predating_the_columns(tmp_path, monkeypatch):
     """An older practice DB must not fail the check just because it can't record."""
     import sqlite3
 
@@ -129,13 +129,13 @@ def test_stamp_reviews_tolerates_a_db_predating_the_columns(tmp_path, monkeypatc
             self.conn.close()
 
     monkeypatch.setattr("empirica.data.session_database.SessionDatabase", _DB)
-    assert sc._stamp_reviews({"a": "live"}) == 0  # degrades, does not raise
+    assert sc._stamp_checks({"a": "live"}) == 0  # degrades, does not raise
 
 
-def test_stamp_reviews_noop_on_empty(tmp_path):
+def test_stamp_checks_noop_on_empty(tmp_path):
     from empirica.cli.command_handlers import sources_check_commands as sc
 
-    assert sc._stamp_reviews({}) == 0
+    assert sc._stamp_checks({}) == 0
 
 
 def test_non_http_uris_are_out_of_scope_not_rotted(tmp_path):

@@ -1711,6 +1711,15 @@ def add_checkpoint_parsers(subparsers):
             "and every sourced_from edge pointing at it. The move is recorded in lifecycle_audit_log."
         ),
     )
+    source_update_parser.add_argument(
+        "--review",
+        choices=["valid", "stale", "superseded", "irrelevant"],
+        help=(
+            "Record your review of the source after reading it: valid (it holds), stale (aged), superseded (another "
+            "source replaced it) or irrelevant. A review is a practitioner's verdict; sources-check only checks that "
+            "the file is there or the URL answers. sources-check lists the most-cited sources nobody has reviewed."
+        ),
+    )
     source_update_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     source_update_parser.add_argument("--verbose", action="store_true", help="Verbose output")
 

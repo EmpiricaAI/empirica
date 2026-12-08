@@ -569,7 +569,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `created_at` TEXT DEFAULT CURRENT_TIMESTAMP
 
 #### `epistemic_sources`
-**29 columns**
+**31 columns**
 - `id` TEXT PRIMARY KEY
 - `project_id` TEXT NOT NULL (FK: projects.id)
 - `session_id` TEXT (FK: sessions.session_id)
@@ -599,6 +599,8 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `last_reviewed_at` REAL DEFAULT NULL
 - `review_verdict` TEXT DEFAULT NULL
 - `cortex_uuid` TEXT DEFAULT NULL
+- `last_checked_at` TEXT DEFAULT NULL
+- `check_verdict` TEXT DEFAULT NULL
 - *indexes:* `idx_epistemic_sources_confidence`, `idx_epistemic_sources_content_hash`, `idx_epistemic_sources_cortex_uuid`, `idx_epistemic_sources_project`, `idx_epistemic_sources_session`, `idx_epistemic_sources_type`, `idx_epistemic_sources_visibility`
 
 #### `falsifiers`

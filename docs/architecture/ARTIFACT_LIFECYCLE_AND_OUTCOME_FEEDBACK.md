@@ -72,9 +72,9 @@ Outcome per transition: finding with `superseded_by` is `superseded`; finding wi
 | relevance | citation count and number of observed outcomes; `uncited` is reported as a state |
 | accuracy | `confirmed` events against `invalidated` events with `implicated: true`; `None` when nothing is judged |
 | stability | share of events that are `superseded` or `invalidated` |
-| review age | `last_reviewed_at`, which `sources-check` stamps per source (default re-probe window from the practice's `hygiene_policy.source_staleness_days`) |
+| review age | `last_reviewed_at`: a practitioner's review, recorded with `source-update --review valid\|stale\|superseded\|irrelevant`. `sources-check` stamps `last_checked_at` and `check_verdict` instead (the file is there, the URL answers), which is not a review; until 2026-12-08 it wrote the review columns, so every present source read as reviewed (migration 082 moved those stamps) |
 
-`sources-check` prints a corpus rollup (scored, uncited, never reviewed, review overdue, implicated failures) using these.
+`sources-check` prints a corpus rollup (scored, uncited, never reviewed, review overdue, implicated failures) using these, and lists the most-cited sources nobody has reviewed, each with its `source-update --review` command.
 
 Two consequences of the event vocabulary, from reading the code rather than from a run:
 

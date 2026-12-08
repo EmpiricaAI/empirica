@@ -149,6 +149,9 @@ def handle_source_update_command(args):
                 "changed": changed,
             }
         )
+        review = getattr(args, "review", None)
+        if review:  # a practitioner's verdict, not a check (goal 15ad49c2)
+            audit.append({"event": "reviewed", "at": time.time(), "verdict": review})
         if repointed_from is not None:
             cur.execute(
                 "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, "
@@ -161,6 +164,11 @@ def handle_source_update_command(args):
                 "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, "
                 "mime_type = COALESCE(?, mime_type), lifecycle_audit_log = ? WHERE id = ?",
                 (new_hash, new_size, mime, json.dumps(audit), full_id),
+            )
+        if review:
+            cur.execute(
+                "UPDATE epistemic_sources SET last_reviewed_at = ?, review_verdict = ? WHERE id = ?",
+                (time.time(), review, full_id),
             )
         db.conn.commit()
         if (
@@ -180,6 +188,8 @@ def handle_source_update_command(args):
             "size_bytes": new_size,
             "action": "updated" if changed else "refreshed_unchanged",
         }
+        if review:
+            result["review_verdict"] = review
         if output_format == "json":
             print(json.dumps(result, indent=2))
         else:

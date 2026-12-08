@@ -1644,6 +1644,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Add `practitioner_id` to sessions: the Claude conversation (claude_session_id) the session belongs to. Artifacts accrue to the practice and calibration to the practitioner (David 2026-09-21); in a shared practice every member sees every artifact, and a practitioner's own view (the statusline's 'mine' count) needs to know which sessions are its own (David 2026-11-30, goal 4f71e98b). user_id was meant for this and is empty in every row. Nullable, not backfilled: a session's conversation cannot be recovered after the fact.",
         lambda cursor: migration_081_session_practitioner(cursor),
     ),
+    (
+        "082_source_check_vs_review",
+        "Separate a mechanical check from a review on epistemic_sources (goal 15ad49c2, 2026-12-08). sources-check stamped last_reviewed_at/review_verdict whenever a file merely existed or a URL answered, so every present source read as reviewed in its standing; the review columns were meant for a practitioner's verdict (migration 054). Adds last_checked_at/check_verdict and moves the stamps whose verdict is a check category (ok, live, missing, dead, gated, errored, not_a_locator) there, clearing the review columns; a real review verdict (valid, stale, superseded, irrelevant) is kept. Idempotent.",
+        lambda cursor: migration_082_source_check_vs_review(cursor),
+    ),
 ]
 
 
@@ -3074,6 +3079,26 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+#: Verdicts sources-check writes: what a mechanical check can say, never a practitioner's review.
+CHECK_VERDICTS = ("ok", "live", "missing", "dead", "gated", "errored", "not_a_locator")
+
+
+def migration_082_source_check_vs_review(cursor: sqlite3.Cursor):
+    """epistemic_sources.last_checked_at/check_verdict; sources-check's stamps move out of the review columns."""
+    add_column_if_missing(cursor, "epistemic_sources", "last_checked_at", "TEXT", "NULL")
+    add_column_if_missing(cursor, "epistemic_sources", "check_verdict", "TEXT", "NULL")
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(epistemic_sources)").fetchall()}
+    if not {"review_verdict", "last_reviewed_at", "check_verdict"} <= cols:
+        return
+    marks = ", ".join("?" for _ in CHECK_VERDICTS)
+    cursor.execute(
+        "UPDATE epistemic_sources SET last_checked_at = COALESCE(last_checked_at, last_reviewed_at), "
+        f"check_verdict = COALESCE(check_verdict, review_verdict), last_reviewed_at = NULL, review_verdict = NULL "
+        f"WHERE review_verdict IN ({marks})",
+        CHECK_VERDICTS,
+    )
 
 
 def migration_081_session_practitioner(cursor: sqlite3.Cursor):

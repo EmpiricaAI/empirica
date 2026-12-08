@@ -107,7 +107,7 @@ empirica unknown-list --all-projects
 empirica falsifier-list
 empirica lesson-list
 empirica note --list
-empirica sources-check        # unreviewed / stale-review
+empirica sources-check        # missing, moved, changed; the most-cited sources nobody reviewed (--apply fixes the safe ones)
 # Open artifacts per type (assumptions, decisions, dead ends and mistakes have no list verb):
 sqlite3 .empirica/sessions/sessions.db "
   SELECT 'finding',    COUNT(*) FROM project_findings  WHERE is_resolved IS NOT 1 UNION ALL
