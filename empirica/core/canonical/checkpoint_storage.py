@@ -25,7 +25,8 @@ class CheckpointStorage:
     Architecture (Pointer-based):
     - Git: Authoritative source for signed epistemic states (immutable, verifiable)
     - SQLite: Queryable index with pointers to git commits + noema metadata
-    - JSON: Full audit trail (optional file-based storage)
+    The JSON copy under .empirica_reflex_logs/checkpoints was retired (goal 51fbf923, David 2026-12-09): no UI read it,
+    and git notes plus the reflexes table hold every checkpoint.
     """
 
     def __init__(self, session_id: str, base_log_dir: Path):
@@ -37,8 +38,7 @@ class CheckpointStorage:
             base_log_dir: Base directory for checkpoint logs
         """
         self.session_id = session_id
-        self.base_log_dir = base_log_dir
-        self.base_log_dir.mkdir(parents=True, exist_ok=True)
+        self.base_log_dir = base_log_dir  # kept for callers; nothing is written there any more
 
     def save_to_sqlite(
         self, checkpoint: dict[str, Any], git_commit_sha: str | None = None, git_notes_ref: str | None = None
@@ -76,7 +76,7 @@ class CheckpointStorage:
             # row, with no reasoning and no transaction, is what the Sentinel and every "latest CHECK"
             # reader then take as the practitioner's current state.
             if (checkpoint.get("meta") or {}).get("auto_checkpoint"):
-                logger.debug(f"Auto-checkpoint for {session_id} phase={phase}: git note and json only, no reflexes row")
+                logger.debug(f"Auto-checkpoint for {session_id} phase={phase}: git note only, no reflexes row")
                 return True
 
             db = SessionDatabase()
@@ -90,6 +90,11 @@ class CheckpointStorage:
                 metadata_dict = checkpoint.get("meta", {})
                 metadata_dict["git_commit_sha"] = git_commit_sha
                 metadata_dict["git_notes_ref"] = git_notes_ref
+                # What the retired JSON copy alone kept, so the database fallback returns the whole checkpoint
+                # (goal 51fbf923): git state at the checkpoint, the learning delta, the noema.
+                for key in ("git_state", "learning_delta", "noema", "timestamp"):
+                    if key in checkpoint and key not in metadata_dict:
+                        metadata_dict[key] = checkpoint[key]
 
                 # Store pointer + noema metadata in reflexes table
                 db.store_vectors(
@@ -119,77 +124,38 @@ class CheckpointStorage:
             return False
 
     def load_from_sqlite(self, phase: str | None = None, max_age_hours: int = 24) -> dict[str, Any] | None:
-        """
-        Load checkpoint from SQLite fallback storage (JSON files).
-
-        Args:
-            phase: Filter by phase (optional)
-            max_age_hours: Maximum age in hours
-
-        Returns:
-            Checkpoint dictionary or None
-        """
-        checkpoint_dir = self.base_log_dir / "checkpoints" / self.session_id
-
-        if not checkpoint_dir.exists():
-            return None
-
-        # Get all checkpoint files
-        checkpoint_files = sorted(
-            checkpoint_dir.glob("checkpoint_*.json"), key=lambda p: p.stat().st_mtime, reverse=True
-        )
-
-        cutoff_time = datetime.now(UTC) - timedelta(hours=max_age_hours)
-
-        for filepath in checkpoint_files:
-            try:
-                with open(filepath) as f:
-                    checkpoint = json.load(f)
-
-                # Check age
-                checkpoint_time = datetime.fromisoformat(checkpoint["timestamp"])
-                if checkpoint_time < cutoff_time:
-                    continue
-
-                # Check phase filter
-                if phase and checkpoint.get("phase") != phase:
-                    continue
-
-                return checkpoint
-
-            except (json.JSONDecodeError, KeyError, ValueError) as e:
-                logger.debug(f"Failed to load checkpoint {filepath}: {e}")
-                continue
-
-        return None
-
-    def save_to_json(self, checkpoint: dict[str, Any]) -> Path | None:
-        """
-        Save checkpoint to JSON file for audit trail.
-
-        Args:
-            checkpoint: Checkpoint dictionary
-
-        Returns:
-            Path to saved file or None if failed
-        """
+        """The session's latest checkpoint within ``max_age_hours`` from the reflexes table (optionally of one phase):
+        the fallback when git notes are unavailable. It used to read the retired JSON copy under its SQLite name."""
         try:
-            checkpoint_dir = self.base_log_dir / "checkpoints" / self.session_id
-            checkpoint_dir.mkdir(parents=True, exist_ok=True)
+            from empirica.data.session_database import SessionDatabase
 
-            phase = checkpoint.get("phase", "UNKNOWN")
-            round_num = checkpoint.get("round", 1)
-            timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-
-            filename = f"checkpoint_{phase}_{round_num}_{timestamp}.json"
-            filepath = checkpoint_dir / filename
-
-            with open(filepath, "w") as f:
-                json.dump(checkpoint, f, indent=2)
-
-            logger.debug(f"Checkpoint saved to JSON: {filepath}")
-            return filepath
-
+            db = SessionDatabase()
         except Exception as e:
-            logger.warning(f"Failed to save checkpoint to JSON: {e}")
+            logger.debug(f"checkpoint fallback: no database ({e})")
             return None
+        try:
+            cutoff = (datetime.now(UTC) - timedelta(hours=max_age_hours)).timestamp()
+            sql = "SELECT reflex_data, timestamp, phase, round FROM reflexes WHERE session_id = ? AND timestamp >= ?"
+            params: list[Any] = [self.session_id, cutoff]
+            if phase:
+                sql += " AND phase = ?"
+                params.append(phase)
+            row = db.conn.execute(sql + " ORDER BY timestamp DESC LIMIT 1", params).fetchone()
+        except Exception as e:
+            logger.debug(f"checkpoint fallback query failed: {e}")
+            return None
+        finally:
+            db.close()
+        if not row:
+            return None
+        try:
+            checkpoint = json.loads(row[0]) if row[0] else {}
+        except (TypeError, ValueError):
+            checkpoint = {}
+        if not isinstance(checkpoint, dict):
+            checkpoint = {}
+        checkpoint.setdefault("session_id", self.session_id)
+        checkpoint.setdefault("phase", row[2])
+        checkpoint.setdefault("round", row[3])
+        checkpoint.setdefault("timestamp", datetime.fromtimestamp(float(row[1]), tz=UTC).isoformat())
+        return checkpoint

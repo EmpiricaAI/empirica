@@ -14,6 +14,13 @@ import pytest
 from empirica.core.canonical.git_enhanced_reflex_logger import GitEnhancedReflexLogger
 
 
+@pytest.fixture(autouse=True)
+def _own_database(tmp_path, monkeypatch):
+    """Each test its own database: the checkpoint fallback reads the reflexes table (goal 51fbf923), so a shared suite
+    database would show one test's checkpoints to the next under the same session id."""
+    monkeypatch.setenv("EMPIRICA_SESSION_DB", str(tmp_path / "own-sessions.db"))
+
+
 class TestGitAvailability:
     """Test git availability detection"""
 
@@ -97,12 +104,10 @@ class TestCheckpointCreation:
 
         git_logger.add_checkpoint(phase="PREFLIGHT", round_num=1, vectors=vectors)
 
-        # Check SQLite fallback file exists
+        # The JSON copy is retired (goal 51fbf923): nothing under the log folder; the reflexes row is the fallback
         checkpoint_dir = Path(git_logger.base_log_dir) / "checkpoints" / "test-session"
-        assert checkpoint_dir.exists()
-
-        checkpoint_files = list(checkpoint_dir.glob("checkpoint_PREFLIGHT_*.json"))
-        assert len(checkpoint_files) > 0
+        assert not checkpoint_dir.exists()
+        assert git_logger.checkpoint_storage.load_from_sqlite(phase="PREFLIGHT") is not None
 
     def test_checkpoint_token_estimation(self, git_logger):
         """Test token count estimation for checkpoints"""

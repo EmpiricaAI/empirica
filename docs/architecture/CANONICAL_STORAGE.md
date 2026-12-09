@@ -30,7 +30,6 @@ Two things are deliberately not mirrored. The calibration tables `grounded_belie
    ├─ GitNotesStorage ──► refs/notes/empirica/session/<session_id>/<PHASE>/<round>
    └─ CheckpointStorage                             │
         ├─ save_to_sqlite ──► reflexes (pointer to the note)
-        └─ save_to_json   ──► .empirica_reflex_logs/checkpoints/<session_id>/
                                                     │
    SQLite  <project>/.empirica/sessions/sessions.db ◄┘  (working store; ProfileImporter rebuilds it from notes)
         │
@@ -85,11 +84,11 @@ refs/notes/empirica/session/<session_id>/<PHASE>/<round>
 
 ### CheckpointStorage
 
-`checkpoint_storage.py`. The SQLite and JSON half of a checkpoint, constructed as `CheckpointStorage(session_id, base_log_dir)`:
+`checkpoint_storage.py`. The SQLite half of a checkpoint, constructed as `CheckpointStorage(session_id, base_log_dir)`:
 
 - `save_to_sqlite(checkpoint, git_commit_sha=None, git_notes_ref=None)` writes a pointer row to `reflexes`. Git is the authoritative copy and SQLite is the queryable index.
-- `load_from_sqlite(phase=None, max_age_hours=24)`
-- `save_to_json(checkpoint)` writes `checkpoints/<session_id>/checkpoint_<PHASE>_<round>_<timestamp>.json` under `base_log_dir`, which defaults to `.empirica_reflex_logs`.
+- `load_from_sqlite(phase=None, max_age_hours=24)` returns the session's latest checkpoint from the `reflexes` table within the age window: the fallback when git notes are unavailable.
+- Retired in 1.18.3 (goal 51fbf923): nothing read the JSON copy (the statusline and cockpit read the reflexes table), so checkpoints are written to Git Notes and SQLite only, and the fallback lookup reads the reflexes table.
 
 ### Artifact stores (`empirica/core/canonical/empirica_git/`)
 
@@ -167,7 +166,6 @@ There is no git pre-commit installer in this module.
 | SQLite | `<project>/.empirica/sessions/sessions.db` (resolved by `get_session_db_path`) | Working store |
 | Git notes | `refs/notes/empirica/<type>/<id>`, `refs/notes/empirica/session/<session_id>/<PHASE>/<round>` | Replicated mirror |
 | Archived notes | `refs/notes/empirica-archive/<type>/<id>` | Gardening history, not pushed |
-| Checkpoint JSON | `.empirica_reflex_logs/checkpoints/<session_id>/` | Per-checkpoint audit files |
 | Lessons | `.empirica/lessons/` (YAML cold storage) | Lesson files |
 | Qdrant | `EMPIRICA_QDRANT_URL`, else `localhost:6333`, unless a URL resolver is installed | Semantic search |
 | MEMORY.md | `~/.claude/projects/{key}/memory/MEMORY.md` | Claude Code's own memory; Empirica does not write it (setup removes the old focus block) |

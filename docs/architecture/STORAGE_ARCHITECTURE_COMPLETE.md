@@ -21,12 +21,12 @@ This guide provides a comprehensive and visual explanation of Empirica's **four-
 ![Storage Architecture Flow](./storage_architecture_flow.svg)
 
 **What This Shows:**
-- Complete data flow from epistemic event → four storage layers: SQLite (HOT), Git Notes (WARM), JSON Logs (AUDIT), and Qdrant (SEARCH).
+- Complete data flow from epistemic event → storage layers: SQLite (HOT), Git Notes (WARM) and Qdrant (SEARCH). The JSON Logs layer (AUDIT) was retired in 1.18.3.
 - High-level overview of how data is compressed and accessed by different use cases (live dashboard, historical trends, debugging, crypto signing, semantic search).
 
 **Key Takeaways:**
 1.  **Four-layer storage + bridge** ensures data redundancy, semantic search, and optimized access patterns.
-2.  **Different storage for different use cases:** SQLite for fast SQL queries, Git Notes for compressed and distributed state, JSON Logs for full audit and debugging, Qdrant for semantic retrieval, and the session-start hook as the bridge into Claude Code.
+2.  **Different storage for different use cases:** SQLite for fast SQL queries, Git Notes for compressed and distributed state, Qdrant for semantic retrieval, and the session-start hook as the bridge into Claude Code.
 3.  **Significant token reduction** (e.g., 15,000 tokens → 450 tokens, 97% reduction) for efficient storage and transfer of epistemic state.
 
 ---
@@ -86,7 +86,7 @@ This guide provides a comprehensive and visual explanation of Empirica's **four-
 |-------|----------|------|---------|--------------|
 | **SQLite** (HOT) | `.empirica/sessions/sessions.db` | 450 tokens | Fast queries, structured | SQL |
 | **Git Notes** (WARM) | `refs/notes/empirica/session/...` | 450 tokens | Distributed, signed, compressed | Git commands |
-| **JSON Logs** (AUDIT) | `.empirica_reflex_logs/...` | 6,500 tokens | Full audit, debugging | File read |
+| ~~JSON Logs~~ (AUDIT) | retired in 1.18.3 | | | |
 | **Qdrant** (SEARCH) | `localhost:6333` | 1024-dim vectors | Semantic search, pattern retrieval | Vector similarity |
 | **Session start** (BRIDGE) | hook context, rebuilt from SQLite | ~1,800 tokens | What Claude Code starts with, swarm learning | Injected at session start and after compaction |
 
@@ -323,7 +323,9 @@ refs/notes/empirica/session/abc-123/POSTFLIGHT/1
 
 ---
 
-### Layer 3: JSON Reflex Logs (Full Detail)
+### Layer 3: JSON Reflex Logs (retired)
+
+> **Retired in 1.18.3 (goal 51fbf923): nothing read the JSON copy (the statusline and cockpit read the reflexes table), so checkpoints are written to Git Notes and SQLite only, and the fallback lookup reads the reflexes table.** The rest of this section describes the layer as it was.
 
 **Purpose:** Complete reasoning transcript, deep debugging, audit trail for human review and training data.
 
@@ -1074,11 +1076,10 @@ If you're running an older version (< 0.9.1), update to get the fix.
 
 ### Atomic Writes with Graceful Degradation
 
-The system uses atomic writes to all three storage layers (SQLite, Git Notes, JSON Logs) with graceful degradation:
+The system writes to both storage layers (SQLite, Git Notes) with graceful degradation (the JSON Logs layer was retired in 1.18.3):
 1.  **SQLite:** Always succeeds (primary source of truth).
 2.  **Git Notes:** Best effort (fails gracefully if no Git repo or issue).
-3.  **JSON Logs:** Always succeeds (audit trail).
 
-If Git Notes fail, you never lose data – SQLite and JSON continue working, ensuring data integrity.
+If Git Notes fail, you never lose data: SQLite keeps the checkpoint, and the fallback lookup reads it.
 
 ```

@@ -87,8 +87,7 @@ class GitEnhancedReflexLogger:
         """
         self.session_id = session_id
         self.enable_git_notes = enable_git_notes
-        self.base_log_dir = Path(base_log_dir)
-        self.base_log_dir.mkdir(parents=True, exist_ok=True)
+        self.base_log_dir = Path(base_log_dir)  # kept for callers; the JSON copy there is retired (goal 51fbf923)
         self.git_repo_path = Path(git_repo_path or Path.cwd())
         self.git_available = self._check_git_available()
         self.signing_persona = signing_persona
@@ -218,9 +217,6 @@ class GitEnhancedReflexLogger:
             git_commit_sha=git_commit_sha,
             git_notes_ref=f"empirica/session/{self.session_id}/{phase}/{round_num}",
         )
-
-        # Also save to JSON for fallback/audit trail
-        self.checkpoint_storage.save_to_json(checkpoint)
 
         if git_notes_success:
             return git_commit_sha

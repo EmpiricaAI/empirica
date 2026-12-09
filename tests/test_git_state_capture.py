@@ -9,6 +9,13 @@ import pytest
 from empirica.core.canonical.git_enhanced_reflex_logger import GitEnhancedReflexLogger
 
 
+@pytest.fixture(autouse=True)
+def _own_database(tmp_path, monkeypatch):
+    """Each test its own database: the checkpoint fallback reads the reflexes table (goal 51fbf923), so a shared suite
+    database would show one test's checkpoints to the next under the same session id."""
+    monkeypatch.setenv("EMPIRICA_SESSION_DB", str(tmp_path / "own-sessions.db"))
+
+
 class TestGitStateCapture:
     """Test git state capture functionality"""
 
