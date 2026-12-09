@@ -1,7 +1,7 @@
 ---
 name: source-show
 description: "Use when the person asks to see, open, pull up, send or share a source or an artifact: 'show me that source', 'open the pricing doc', 'put it in the pane', 'send it to my phone', 'I'm heading out, send me X', 'can I read the original'. Maps their words to `empirica source-show` (--query or an id, --to pane|browser|phone|auto) or, on a seat with only the Cortex connector, to cortex_send_to_phone; finds the item by words and asks one predictive question when unsure; covers local items, a missing pane and a seat without Cortex; and the rest of a source's life: cite, register, find, check, re-point, archive, sync."
-version: 1.6.2
+version: 1.7.0
 ---
 
 # Showing a source or artifact
@@ -66,11 +66,13 @@ Showing is one moment in a source's life. The rest, each one command:
 
 | Moment | Run |
 |---|---|
-| An artifact came from something read | `--cite "<title>" --cite-url "<path or url>"` on the log (or `source-add` then `--source <id>`); the log suggests this conversation's reads. A practice with `sources: {citations: held}` refuses POSTFLIGHT until search-tagged artifacts link one |
-| A document was produced (doc, PDF, `.md`, Claude artifact) | `source-add --path\|--url ... --praxic`; the hook prints it, POSTFLIGHT checks it |
-| Find what exists | `sources-map` (`--global` across practices; `--global --query` by words) |
-| Check files and links still resolve | `sources-check` (flags missing files and stale reviews) |
-| A file moved | `source-update --source-id <id> --url <new path or url>` |
+| An artifact came from something read | `--cite-url "<path or url>"` on the log (`--cite "<title>"` optional: a public web page gives its title and a snapshot of what it said, registered shared); or `source-add` then `--source <id>`. POSTFLIGHT lists the web pages the transaction fetched that look like sources, each with a one-call link. A practice with `sources: {citations: held}` refuses POSTFLIGHT until search-tagged artifacts link one |
+| A document was produced (doc, PDF, `.md`, Claude artifact) | `source-add --path\|--url ... --praxic [--importance core\|supporting\|peripheral]`; the hook prints it, POSTFLIGHT checks it (and lists documents that arrived by shell) |
+| Find what exists | `sources-map` (`--global` across practices; `--global --query` by words); `sources-map --bibliography --goal-id <id>\|--document <path>` for a numbered bibliography |
+| Check, fix, judge | `sources-check`: missing, moved and changed files, the most-cited unreviewed sources, web pages read again and again, importance groups to ask, archive candidates, sources owned by another practice. `--apply` fixes what is safe (certain moves, changed content, inferred goal links) |
+| A file moved | `source-update --source-id <id> --url <new path or url>`; a file in another practice's repository: `--url practice://<owner>/<its source id>` |
+| You read it and judged it | `source-update --source-id <id> --review valid\|stale\|superseded\|irrelevant` |
+| A client asks that a copy not be kept | `source-update --source-id <id> --delete-snapshot --reason "<who, why>"` (the citation stays) |
 | Gone, replaced or wrong | `source-archive --source-id <id> --reason user_deleted\|file_missing\|url_unreachable\|superseded` (`superseded` needs `--target-id`) |
 | Shared sources not on Cortex yet | `sources-reconcile --register-shared`; `--apply --push-bodies` uploads their files (up to 50 MB; audio and video stay links). It sends to Cortex: say so first |
 | Old findings cite by text, not by link | `sources-reconcile --backfill-citations` turns them into `sourced_from` edges |
