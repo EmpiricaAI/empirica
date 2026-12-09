@@ -117,6 +117,8 @@ def _is_path(value: str) -> bool:
 
 
 _ADDRESS_CHAR = re.compile(r"[A-Za-z0-9_./%~+-]")
+#: Characters that, touching the address, make it part of a longer word ('olddocs/x.md', 'https://x.com/abc').
+_WORD_CHAR = re.compile(r"[A-Za-z0-9_%~+-]")
 
 
 def _find_whole(text: str, address: str) -> int:
@@ -126,12 +128,13 @@ def _find_whole(text: str, address: str) -> int:
     while (i := text.find(address, start)) >= 0:
         before = text[i - 1] if i else ""
         after = text[i + len(address) : i + len(address) + 2]
-        ends = (
-            not after
-            or not _ADDRESS_CHAR.match(after[0])
-            or (after[0] == "." and not _ADDRESS_CHAR.match(after[1:2] or " "))
+        # A slash may precede a relative address (./docs/x.md, ../docs) and follow any (a trailing slash); a letter,
+        # digit or dash may not touch either end; a full stop ends it unless an address character follows (second pass).
+        touches_after = bool(after) and (
+            bool(_WORD_CHAR.match(after[0])) or (after[0] == "." and bool(_ADDRESS_CHAR.match(after[1:2] or " ")))
         )
-        if not (before and _ADDRESS_CHAR.match(before)) and ends:
+        touches_before = bool(before) and bool(_WORD_CHAR.match(before))
+        if not touches_before and not touches_after:
             return i
         start = i + 1
     return -1

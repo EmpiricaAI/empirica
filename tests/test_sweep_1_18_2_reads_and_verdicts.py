@@ -26,8 +26,9 @@ def test_the_hook_matcher_covers_every_tool_read_from_tool_reads():
 
 def test_browser_and_scrape_reads_drop_query_and_fragment():
     url = "https://app.example/callback?code=SECRET&state=x#token=abc"
-    assert sp.read_from_tool("mcp__claude-in-chrome__navigate", {"url": url}) == "https://app.example/callback"
-    assert sp.read_from_tool("mcp__cortex__scrape_url", {"url": url}) == "https://app.example/callback"
+    # credential parameters and a credential fragment go; other parameters stay, so pages stay distinct (second pass)
+    assert sp.read_from_tool("mcp__claude-in-chrome__navigate", {"url": url}) == "https://app.example/callback?state=x"
+    assert sp.read_from_tool("mcp__cortex__scrape_url", {"url": url}) == "https://app.example/callback?state=x"
     assert sp.read_from_tool("mcp__claude-in-chrome__navigate", {"url": "chrome://settings"}) is None
 
 

@@ -206,6 +206,11 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
     return cur.rowcount
 
 
+def _number(value):
+    """A timestamp from a note only when it is a number (a note is data from elsewhere)."""
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
 def _restore_judgements(conn, sid: str, note: dict) -> None:
     """A person's importance and a practitioner's review, as the note carries them (1.18.2 sweep). An older store
     without the columns keeps the row without them."""
@@ -221,8 +226,8 @@ def _restore_judgements(conn, sid: str, note: dict) -> None:
         conn.execute(
             "UPDATE epistemic_sources SET importance = ?, importance_confirmed = ?, importance_at = ?, "
             "last_reviewed_at = ?, review_verdict = ? WHERE id = ?",
-            (importance, 1 if importance and note.get("importance_confirmed") else 0, note.get("importance_at"),
-             note.get("last_reviewed_at") if verdict else None, verdict, sid),
+            (importance, 1 if importance and note.get("importance_confirmed") in (True, 1) else 0,
+             _number(note.get("importance_at")), _number(note.get("last_reviewed_at")) if verdict else None, verdict, sid),
         )  # fmt: skip
     except Exception as e:
         logger.debug(f"source {sid[:8]}: judgements not restored ({e})")

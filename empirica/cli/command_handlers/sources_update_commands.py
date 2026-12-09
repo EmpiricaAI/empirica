@@ -133,6 +133,14 @@ def _find_source(cur, source_id: str):
     return rows[0]
 
 
+def _resolves_to(base: Path, stored, target: Path) -> bool:
+    """Whether a stored path names ``target``; a path that cannot be resolved names nothing (second pass)."""
+    try:
+        return (base / str(stored)).resolve() == target
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -> int:
     """Delete a web snapshot on request (goal e48f3a0f): the file under <practice>/.empirica/sources/web/ goes, and every
     source sharing it (snapshots are stored by content) loses its content identity and gains a
@@ -163,7 +171,7 @@ def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -
         "WHERE canonical_path IS NOT NULL"
     ).fetchall()
     base = Path(root) if root else Path()  # root is set here: the guard above needed it to resolve `named`
-    sharing = [r for r in rows if (base / str(r[3])).resolve() == target]
+    sharing = [r for r in rows if _resolves_to(base, r[3], target)]
     now = time.time()
     for sid, log, _cuuid, _path in sharing:
         try:
@@ -179,13 +187,16 @@ def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -
             (json.dumps(audit), sid),
         )
     db.conn.commit()
-    target.unlink(
-        missing_ok=True
-    )  # after the store records why: a failed update leaves the copy, not an unexplained gap
+    try:  # after the store records why: a failed update leaves the copy, not a gap
+        target.unlink(missing_ok=True)
+        left = None
+    except OSError as e:
+        left = f"{type(e).__name__}: {e}"  # the rows say it was deleted on request; the file could not be: said
     cortex = [c for _s, _l, c, _p in sharing if c]
     return say({
         "ok": True, "source_id": source_id, "deleted": str(target), "cleared": [s for s, _l, _c, _p in sharing],
         "cortex_copies": cortex,
+        "file_not_removed": left,
         "next": "Cortex may hold copies of these: ask cortex to delete the bodies of " + ", ".join(cortex) if cortex else None,
     })  # fmt: skip
 

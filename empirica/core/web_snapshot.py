@@ -52,31 +52,66 @@ _SECRET_KEYS = re.compile(
     re.IGNORECASE,
 )
 _SIGN_IN_PATH = re.compile(r"(?:^|[/.])(?:login|log-in|signin|sign-in|sso|oauth2?|auth)(?:[/?.]|$)", re.IGNORECASE)
-_SIGN_IN_TITLE = re.compile(r"\b(?:sign[ -]?in|log[ -]?in|single sign-on)\b", re.IGNORECASE)
+#: A page whose whole title is a sign-in ("Sign in - Google Accounts"), not one about signing in ("Sign in with Apple").
+_SIGN_IN_TITLE = re.compile(r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)\b(?!\s+with\b)", re.IGNORECASE)
 
 
 def is_public_url(url: str) -> bool:
     """An address anyone could open: http(s), a named host on the public internet (not localhost, a private or local
     address, or a one-word intranet name, not .local/.internal/.lan/.corp/.home), and no credential in its query.
     Only such pages are snapshotted and registered shared (1.18.2 sweep of decision a7e2f353)."""
-    import ipaddress
     from urllib.parse import urlparse
 
     if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
         return False
     parsed = urlparse(url)
+    if parsed.username or parsed.password:
+        return False  # credentials in the address itself (second pass)
     host = (parsed.hostname or "").lower()
-    if not host or host == "localhost" or "." not in host:
+    if not host or host == "localhost":
         return False
-    if host.rsplit(".", 1)[-1] in ("local", "internal", "lan", "corp", "home", "localhost", "intranet"):
+    ip = _as_ip(host)
+    if ip is not None:
+        return ip.is_global  # covers loopback, private, link-local and carrier-grade NAT (100.64/10)
+    if "." not in host or host.rsplit(".", 1)[-1] in (
+        "local",
+        "internal",
+        "lan",
+        "corp",
+        "home",
+        "localhost",
+        "intranet",
+    ):
         return False
+    return not (_SECRET_KEYS.search("?" + (parsed.query or "")) or _SECRET_KEYS.search("?" + (parsed.fragment or "")))
+
+
+def _as_ip(host: str):
+    """The address a host names when it is an IP in any spelling (0x7f.1, 2130706433, 127.1), else None."""
+    import ipaddress
+    import socket
+
     try:
-        ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-            return False
+        return ipaddress.ip_address(host.strip("[]"))
     except ValueError:
         pass
-    return not _SECRET_KEYS.search("?" + (parsed.query or ""))
+    if all(part and all(c in "0123456789abcdefx" for c in part.lower()) for part in host.split(".")):
+        try:
+            return ipaddress.ip_address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def strip_secrets(url: str) -> str:
+    """The address without the query parameters and fragment that carry a credential (token, key, signature, code...):
+    what a read may record (second pass). Other parameters stay, so two different pages stay two addresses."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    parts = urlsplit(url)
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _SECRET_KEYS.search(f"?{k}=")]
+    fragment = "" if _SECRET_KEYS.search("?" + parts.fragment) else parts.fragment
+    return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, urlencode(kept), fragment))
 
 
 def _signed_in_wall(url: str, final: str, title: str | None) -> bool:
@@ -84,7 +119,10 @@ def _signed_in_wall(url: str, final: str, title: str | None) -> bool:
     from urllib.parse import urlparse
 
     a, b = urlparse(url), urlparse(final or url)
-    moved = (a.hostname or "", a.path) != (b.hostname or "", b.path)
+    moved = (a.hostname or "", a.path.rstrip("/")) != (
+        b.hostname or "",
+        b.path.rstrip("/"),
+    )  # a trailing slash is no move
     if moved and _SIGN_IN_PATH.search((b.hostname or "") + (b.path or "")):
         return True
     return bool(title and _SIGN_IN_TITLE.search(title))

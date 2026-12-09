@@ -141,13 +141,26 @@ def produced_from_tool(tool_name: str, tool_input: dict, tool_response) -> str |
     return None
 
 
+def _without_secrets(url: str) -> str:
+    """A web address as a read may record it: credential parameters, fragment and user info removed (1.18.2 sweep)."""
+    if not url.lower().startswith(("http://", "https://")):
+        return url
+    try:
+        from empirica.core.web_snapshot import strip_secrets
+
+        return strip_secrets(url)
+    except Exception:
+        return url.split("#", 1)[0].split("?", 1)[0]
+
+
 def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
     """What a read tool call read: a file path, a URL, or a search query (prefixed 'search:')."""
     tool_input = tool_input or {}
     if tool_name == "Read":
         return tool_input.get("file_path") or None
     if tool_name == "WebFetch":
-        return tool_input.get("url") or None
+        url = tool_input.get("url")
+        return _without_secrets(url) if isinstance(url, str) and url else None
     if tool_name == "WebSearch":
         q = tool_input.get("query")
         return f"search:{q}" if q else None
@@ -156,7 +169,7 @@ def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
         if not (isinstance(url, str) and url.lower().startswith(("http://", "https://"))):
             return None
         # A signed-in page's address can carry a code or token in its query or fragment: never recorded (1.18.2 sweep).
-        return url.split("#", 1)[0].split("?", 1)[0]
+        return _without_secrets(url)
     return None
 
 
