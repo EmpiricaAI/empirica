@@ -2738,6 +2738,22 @@ def _compute_content_identity(doc_path: str | None) -> dict:
     return identity
 
 
+def _record_predicted_importance(db, source_id: str, args) -> None:
+    """--importance at registration is the AI's prediction, stored unconfirmed; a person confirms it per folder group
+    in the gardening pass (goal 17ef026d). Never raises."""
+    level = getattr(args, "importance", None)
+    if not level:
+        return
+    try:
+        db.conn.execute(
+            "UPDATE epistemic_sources SET importance = ?, importance_confirmed = 0, importance_at = ? WHERE id = ?",
+            (level, time.time(), source_id),
+        )
+        db.conn.commit()
+    except Exception as e:
+        logger.warning(f"source-add: importance not recorded ({type(e).__name__}: {e})")
+
+
 def handle_source_add_command(args):
     """Handle source-add command — entity-agnostic epistemic source logging.
 
@@ -2868,6 +2884,7 @@ def handle_source_add_command(args):
             ),
         )
         db.conn.commit()
+        _record_predicted_importance(db, source_id, args)
 
         if entity_type and entity_type != "project" and entity_id:
             _create_entity_artifact_link(

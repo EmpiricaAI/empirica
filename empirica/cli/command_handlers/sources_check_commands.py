@@ -511,6 +511,49 @@ def _format_web(web: dict) -> list[str]:
     return lines
 
 
+def _importance_safe(project_root: Path | None) -> dict:
+    """Importance groups and the (at most four) to ask a person this pass, with relevance bands (goal 17ef026d).
+    Empty when it cannot be told; never raises."""
+    if project_root is None:
+        return {}
+    try:
+        from empirica.core.source_importance import groups_to_ask, importance_groups
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+    except Exception:
+        return {}
+    try:
+        groups = importance_groups(db.conn, project_root)
+        bands = {b: sum(g["bands"][b] for g in groups) for b in ("active", "dormant", "unused")}
+        return {"groups": len(groups), "relevance": bands, "unconfirmed": sum(g["unconfirmed"] for g in groups),
+                "ask": groups_to_ask(groups)}  # fmt: skip
+    except Exception:
+        return {}
+    finally:
+        db.close()
+
+
+def _format_importance(imp: dict) -> list[str]:
+    if not imp.get("groups"):
+        return []
+    rel = imp.get("relevance") or {}
+    lines = [
+        f"  Relevance (90 days): {rel.get('active', 0)} active, {rel.get('dormant', 0)} dormant, "
+        f"{rel.get('unused', 0)} unused; importance unconfirmed: {imp.get('unconfirmed', 0)} in {imp['groups']} group(s)"
+    ]
+    for g in imp.get("ask") or []:
+        lines.append(
+            f"    ask: {g['group']} ({g['unconfirmed']} unconfirmed, predicted {g['predicted'] or '-'}): {g['why']}"
+        )
+    if imp.get("ask"):
+        lines.append(
+            "    (confirm per group with update-artifacts: one {type: source, id, importance} per id in the group's"
+            " unconfirmed_ids; the gardening skill asks these as predicted-answer questions)"
+        )
+    return lines
+
+
 def _format_moved(moved: list[dict]) -> list[str]:
     if not moved:
         return []
@@ -568,6 +611,7 @@ def _format_human(result: dict) -> str:
         lines.extend(_format_moved(result.get("moved") or []))
         lines.extend(_format_changed(result.get("changed") or []))
     lines.extend(_format_web(result.get("web") or {}))
+    lines.extend(_format_importance(result.get("importance") or {}))
     due = result.get("review_due") or []
     if due:
         lines.append(f"  Most-cited sources nobody has reviewed: {len(due)}")
@@ -815,6 +859,7 @@ def handle_sources_check_command(
         "checks_stamped": stamped,
         "review_due": _review_due_safe(),
         "web": _web_garden_safe(project_root),
+        "importance": _importance_safe(project_root),
         "standing": standing,
         "local_ok": local_ok,
         "local_missing": local_missing,

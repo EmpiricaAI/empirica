@@ -1649,6 +1649,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Separate a mechanical check from a review on epistemic_sources (goal 15ad49c2, 2026-12-08). sources-check stamped last_reviewed_at/review_verdict whenever a file merely existed or a URL answered, so every present source read as reviewed in its standing; the review columns were meant for a practitioner's verdict (migration 054). Adds last_checked_at/check_verdict and moves the stamps whose verdict is a check category (ok, live, missing, dead, gated, errored, not_a_locator) there, clearing the review columns; a real review verdict (valid, stale, superseded, irrelevant) is kept. Idempotent.",
         lambda cursor: migration_082_source_check_vs_review(cursor),
     ),
+    (
+        "083_source_importance",
+        "Add a source's importance (goal 17ef026d, David 2026-12-09): importance (core, supporting or peripheral), importance_confirmed (0 while it is the AI's prediction from registration, 1 once a person confirmed it, per folder group in the gardening pass) and importance_at. Relevance is measured, not stored. Nullable, additive, idempotent.",
+        lambda cursor: migration_083_source_importance(cursor),
+    ),
 ]
 
 
@@ -3079,6 +3084,13 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+def migration_083_source_importance(cursor: sqlite3.Cursor):
+    """epistemic_sources.importance / importance_confirmed / importance_at (goal 17ef026d)."""
+    add_column_if_missing(cursor, "epistemic_sources", "importance", "TEXT", "NULL")
+    add_column_if_missing(cursor, "epistemic_sources", "importance_confirmed", "INTEGER", "0")
+    add_column_if_missing(cursor, "epistemic_sources", "importance_at", "REAL", "NULL")
 
 
 #: Verdicts sources-check writes: what a mechanical check can say, never a practitioner's review.

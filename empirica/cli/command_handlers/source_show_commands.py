@@ -494,6 +494,29 @@ def _root_of(db) -> str:
     return str(root_of(Path.cwd()) or Path.cwd())
 
 
+def _record_open(source_id: str) -> None:
+    """An open counts as use for the source's relevance band (goal 17ef026d): recorded in the read log with the
+    practice's folder, under this conversation (or 'source-show' outside Claude Code). Never raises."""
+    try:
+        from empirica.core import source_prompt as sp
+        from empirica.core.source_importance import _ref
+        from empirica.utils.session_resolver import get_claude_session_id
+
+        db = _open_db()
+        try:
+            row = db.conn.execute(
+                "SELECT source_url, canonical_path FROM epistemic_sources WHERE id = ?", (source_id,)
+            ).fetchone()
+            root = sp._db_practice_root(db.conn)
+        finally:
+            db.close()
+        if row and root is not None:
+            conversation = get_claude_session_id() or "source-show"
+            sp.record(conversation, "read", _ref(root, row[0], row[1]), tool="source-show", cwd=str(root))
+    except Exception:
+        pass
+
+
 def _ensure_body_on_cortex(item: dict, cortex_url: str, bearer: str) -> dict | None:
     """Before a shared source's link goes out, push its file when Cortex lists the source without it (pass-1 audit: the
     page showed only the description). Cortex's show answer carries no body flag and publishes before it returns, so
@@ -893,6 +916,8 @@ def handle_source_show_command(args) -> int:
         item, refused = _cited_item(item, done)
         if refused is not None:
             return refused
+    if item["kind"] == "source":
+        _record_open(item["id"])
     share_with = (getattr(args, "share_with", None) or "").strip()
     if share_with:
         parts = share_with.split(".")

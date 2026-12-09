@@ -53,7 +53,7 @@ ARTIFACT_UPDATABLE_FIELDS: dict[str, set[str]] = {
     # bad value fails the UPDATE rather than landing.
     "decision": {"outcome", "regret_score", "reversibility", "epistemic_source", "visibility"},
     # visibility on goals and sources: a rebuild restores both as local, and this is the documented way back (1.17.13).
-    "source": {"confidence", "description", "visibility"},
+    "source": {"confidence", "description", "visibility", "importance"},
     # `due_at` is when the item comes back up (empirica/data/due.py): moving it is a snooze, null clears it.
     # `kind` (core/work_kinds.py) lives in goal_data.metadata, not a column; graph_commands writes it there (goal 1dfb9911).
     # `engagement_id` (column and goal_data): a goal started before its CRM engagement existed is attached later
@@ -194,6 +194,8 @@ GOAL_STATUSES: tuple[str, ...] = ("planned", "in_progress", "blocked", "complete
 #: expired: nobody checked it before its subject went away (goal 148d3199), the falsifier verdict of the same name.
 ASSUMPTION_STATUSES = ("unverified", "verified", "falsified", "expired")
 DECISION_OUTCOMES = ("upheld", "reversed", "mixed")
+#: A source's importance, as a person confirms it (goal 17ef026d): kept fresh and reviewed first, used, or archivable.
+SOURCE_IMPORTANCE = ("core", "supporting", "peripheral")
 
 
 def value_problems(artifact_type: str, body: dict) -> dict[str, str]:
@@ -224,6 +226,8 @@ def value_problems(artifact_type: str, body: dict) -> dict[str, str]:
                 problems[field] = f"{value!r} is not one of {', '.join(KINDS)}"
         elif artifact_type == "goal" and field == "status" and value not in GOAL_STATUSES:
             problems[field] = f"{value!r} is not one of {', '.join(GOAL_STATUSES)}"
+        elif artifact_type == "source" and field == "importance" and value not in SOURCE_IMPORTANCE:
+            problems[field] = f"{value!r} is not one of {', '.join(SOURCE_IMPORTANCE)}"
         elif artifact_type == "assumption" and field == "status" and value not in ASSUMPTION_STATUSES:
             problems[field] = f"{value!r} is not one of {', '.join(ASSUMPTION_STATUSES)}"
         elif (
@@ -252,6 +256,9 @@ def sibling_updates(artifact_type: str, updates: dict, now: float) -> dict:
     if artifact_type == "goal" and "status" in updates:
         done = updates["status"] == "completed"
         return {"is_completed": 1 if done else 0, "completed_timestamp": now if done else None}
+    if artifact_type == "source" and "importance" in updates:
+        # Through update-artifacts a level is a person's confirmation; the AI's prediction comes from source-add.
+        return {"importance_confirmed": 1, "importance_at": now}
     moved: dict = {}
     if updates.get("epistemic_source") == "harvested":
         # A harvested artifact is stored outside every graded window, as the writers store it (graded_transaction).

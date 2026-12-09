@@ -1515,6 +1515,15 @@ def add_checkpoint_parsers(subparsers):
         "--confidence", type=float, default=0.7, help="Confidence in source quality (0.0-1.0, default: 0.7)"
     )
     source_add_parser.add_argument(
+        "--importance",
+        choices=["core", "supporting", "peripheral"],
+        help=(
+            "Your prediction of how much this source matters: core (kept fresh, reviewed first), supporting (used) or "
+            "peripheral (can be archived when unused). Stored unconfirmed; a person confirms it per folder group in "
+            "the gardening pass (sources-check lists the groups to ask)."
+        ),
+    )
+    source_add_parser.add_argument(
         "--visibility",
         choices=["public", "shared", "local"],
         help="Visibility tier (default: local — sharing is opt-in). public=world-shareable, shared=org-visible, local=kept off Cortex; the other practices on this machine can read it. Required for cross-mesh source-map participation.",
