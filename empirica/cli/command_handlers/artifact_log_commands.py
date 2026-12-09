@@ -92,9 +92,11 @@ def _create_inline_source(args, ctx, db, cfg: dict) -> str | None:
         return None
     try:
         from empirica.core.source_prompt import _db_practice_root
-        from empirica.core.web_snapshot import cite_fields
+        from empirica.core.web_snapshot import cite_fields, is_public_url
 
-        is_web = isinstance(cite_url, str) and cite_url.startswith(("http://", "https://"))
+        # Only a public page counts as already public: a private host or a token in the address keeps the artifact's
+        # visibility and gets no snapshot (1.18.2 sweep).
+        is_web = isinstance(cite_url, str) and is_public_url(cite_url)
         root = _db_practice_root(getattr(db, "conn", None)) if is_web else None
         title, snap = cite_fields(cite_title, cite_url, root)
         visibility = ctx.get("visibility")

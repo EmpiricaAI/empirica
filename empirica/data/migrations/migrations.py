@@ -1654,6 +1654,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Add a source's importance (goal 17ef026d, David 2026-12-09): importance (core, supporting or peripheral), importance_confirmed (0 while it is the AI's prediction from registration, 1 once a person confirmed it, per folder group in the gardening pass) and importance_at. Relevance is measured, not stored. Nullable, additive, idempotent.",
         lambda cursor: migration_083_source_importance(cursor),
     ),
+    (
+        "084_check_verdict_error",
+        "Move sources-check's 'error' verdict out of the review columns too (1.18.2 sweep): migration 082 listed 'errored', but the probe writes 'error' for a network or HTTP error, so those stamps still read as practitioner reviews. Idempotent.",
+        lambda cursor: migration_084_check_verdict_error(cursor),
+    ),
 ]
 
 
@@ -3086,6 +3091,18 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
 
 
+def migration_084_check_verdict_error(cursor: sqlite3.Cursor):
+    """The probe's verdict is 'error', not 'errored': 082 left those stamps in the review columns (1.18.2 sweep)."""
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(epistemic_sources)").fetchall()}
+    if not {"review_verdict", "last_reviewed_at", "check_verdict", "last_checked_at"} <= cols:
+        return
+    cursor.execute(
+        "UPDATE epistemic_sources SET last_checked_at = COALESCE(last_checked_at, last_reviewed_at), "
+        "check_verdict = COALESCE(check_verdict, review_verdict), last_reviewed_at = NULL, review_verdict = NULL "
+        "WHERE review_verdict = 'error'"
+    )
+
+
 def migration_083_source_importance(cursor: sqlite3.Cursor):
     """epistemic_sources.importance / importance_confirmed / importance_at (goal 17ef026d)."""
     add_column_if_missing(cursor, "epistemic_sources", "importance", "TEXT", "NULL")
@@ -3094,7 +3111,7 @@ def migration_083_source_importance(cursor: sqlite3.Cursor):
 
 
 #: Verdicts sources-check writes: what a mechanical check can say, never a practitioner's review.
-CHECK_VERDICTS = ("ok", "live", "missing", "dead", "gated", "errored", "not_a_locator")
+CHECK_VERDICTS = ("ok", "live", "missing", "dead", "gated", "errored", "error", "not_a_locator")
 
 
 def migration_082_source_check_vs_review(cursor: sqlite3.Cursor):

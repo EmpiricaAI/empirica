@@ -228,7 +228,7 @@
         ]
       },
       {
-        "matcher": "Write|Read|WebFetch|WebSearch|Artifact|mcp__claude_ai_Claude_Docs__batch|mcp__claude_ai_Claude_Docs__create",
+        "matcher": "Write|Read|WebFetch|WebSearch|Artifact|mcp__claude_ai_Claude_Docs__batch|mcp__claude_ai_Claude_Docs__create|mcp__claude-in-chrome__navigate|mcp__cortex__scrape_url",
         "hooks": [
           {
             "type": "command",

@@ -149,15 +149,23 @@ def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -
         return say({"ok": False, "source_id": source_id, "error": "--reason is required (who asked, and why)"})
     root = _db_practice_root(db.conn)
     folder = (root / ".empirica" / "sources" / "web").resolve() if root else None
-    target = (root / str(canonical_path or "")).resolve() if root and canonical_path else None
-    if not (folder and target and target.parent == folder):
+    named = (root / str(canonical_path or "")) if root and canonical_path else None
+    target = named.resolve() if named else None
+    if (
+        not (folder and named and target and target.parent == folder)
+        or named.is_symlink()
+        or target.name == ".gitignore"
+    ):
         return say({"ok": False, "source_id": source_id, "error": "not a web snapshot: nothing deleted"})
-    sharing = db.conn.execute(
-        "SELECT id, lifecycle_audit_log, cortex_uuid FROM epistemic_sources WHERE canonical_path = ?", (canonical_path,)
+    # Every source holding this copy, however its path was spelled (one copy per content, 1.18.2 sweep).
+    rows = db.conn.execute(
+        "SELECT id, lifecycle_audit_log, cortex_uuid, canonical_path FROM epistemic_sources "
+        "WHERE canonical_path IS NOT NULL"
     ).fetchall()
-    target.unlink(missing_ok=True)
+    base = Path(root) if root else Path()  # root is set here: the guard above needed it to resolve `named`
+    sharing = [r for r in rows if (base / str(r[3])).resolve() == target]
     now = time.time()
-    for sid, log, _cuuid in sharing:
+    for sid, log, _cuuid, _path in sharing:
         try:
             audit = json.loads(log) if log else []
         except (TypeError, ValueError):
@@ -171,9 +179,12 @@ def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -
             (json.dumps(audit), sid),
         )
     db.conn.commit()
-    cortex = [c for _s, _l, c in sharing if c]
+    target.unlink(
+        missing_ok=True
+    )  # after the store records why: a failed update leaves the copy, not an unexplained gap
+    cortex = [c for _s, _l, c, _p in sharing if c]
     return say({
-        "ok": True, "source_id": source_id, "deleted": str(target), "cleared": [s for s, _l, _c in sharing],
+        "ok": True, "source_id": source_id, "deleted": str(target), "cleared": [s for s, _l, _c, _p in sharing],
         "cortex_copies": cortex,
         "next": "Cortex may hold copies of these: ask cortex to delete the bodies of " + ", ".join(cortex) if cortex else None,
     })  # fmt: skip

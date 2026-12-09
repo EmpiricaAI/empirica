@@ -32,17 +32,62 @@ _EXT = {
 _TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
-def _get(url: str, timeout: float) -> tuple[int, str, bytes]:
-    """(status, content type, body up to MAX_BYTES + 1). Raises on a network failure."""
+def _get(url: str, timeout: float) -> tuple[int, str, bytes, str]:
+    """(status, content type, body up to MAX_BYTES + 1, the address it ended at). Raises on a network failure."""
     import urllib.error
     import urllib.request
 
     req = urllib.request.Request(url, headers={"User-Agent": "empirica-source-snapshot"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.headers.get("Content-Type") or "", resp.read(MAX_BYTES + 1)
+            return resp.status, resp.headers.get("Content-Type") or "", resp.read(MAX_BYTES + 1), resp.geturl() or url
     except urllib.error.HTTPError as e:
-        return e.code, e.headers.get("Content-Type") or "", b""
+        return e.code, e.headers.get("Content-Type") or "", b"", url
+
+
+#: Query keys that carry a credential: an address holding one is not public, whatever its host (1.18.2 sweep).
+_SECRET_KEYS = re.compile(
+    r"(?:^|[?&])(?:token|access_token|id_token|auth|key|api_key|apikey|sig|signature|code|session|password|secret|"
+    r"x-amz-[a-z-]+|x-goog-[a-z-]+)=",
+    re.IGNORECASE,
+)
+_SIGN_IN_PATH = re.compile(r"(?:^|[/.])(?:login|log-in|signin|sign-in|sso|oauth2?|auth)(?:[/?.]|$)", re.IGNORECASE)
+_SIGN_IN_TITLE = re.compile(r"\b(?:sign[ -]?in|log[ -]?in|single sign-on)\b", re.IGNORECASE)
+
+
+def is_public_url(url: str) -> bool:
+    """An address anyone could open: http(s), a named host on the public internet (not localhost, a private or local
+    address, or a one-word intranet name, not .local/.internal/.lan/.corp/.home), and no credential in its query.
+    Only such pages are snapshotted and registered shared (1.18.2 sweep of decision a7e2f353)."""
+    import ipaddress
+    from urllib.parse import urlparse
+
+    if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
+        return False
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if not host or host == "localhost" or "." not in host:
+        return False
+    if host.rsplit(".", 1)[-1] in ("local", "internal", "lan", "corp", "home", "localhost", "intranet"):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            return False
+    except ValueError:
+        pass
+    return not _SECRET_KEYS.search("?" + (parsed.query or ""))
+
+
+def _signed_in_wall(url: str, final: str, title: str | None) -> bool:
+    """The fetch landed on a sign-in page: redirected to another host or to a login address, or titled as one."""
+    from urllib.parse import urlparse
+
+    a, b = urlparse(url), urlparse(final or url)
+    moved = (a.hostname or "", a.path) != (b.hostname or "", b.path)
+    if moved and _SIGN_IN_PATH.search((b.hostname or "") + (b.path or "")):
+        return True
+    return bool(title and _SIGN_IN_TITLE.search(title))
 
 
 def _title(body: bytes, mime: str) -> str | None:
@@ -71,15 +116,19 @@ def snapshot(url: str, root: Path, timeout: float = _TIMEOUT) -> dict | None:
     """Fetch ``url`` once and keep a copy: {title, content_hash, size_bytes, mime_type, canonical_path (relative to the
     practice), fetched_at}; None when it is not an http(s) address, the fetch fails, the answer is not 200, or the body is
     larger than MAX_BYTES. Never raises."""
-    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+    if not is_public_url(url):
         return None
     try:
-        status, ctype, body = _get(url, timeout)
+        got = _get(url, timeout)
     except Exception:
         return None
+    status, ctype, body = got[0], got[1], got[2]
+    final = got[3] if len(got) > 3 else url
     if status != 200 or not body or len(body) > MAX_BYTES:
         return None
     mime = ctype.split(";")[0].strip().lower() or "application/octet-stream"
+    if _signed_in_wall(url, final, _title(body, mime)):
+        return None  # a sign-in page is not what was cited
     digest = hashlib.sha256(body).hexdigest()
     try:
         path = _folder(Path(root)) / f"{digest[:32]}{_EXT.get(mime, '.bin')}"

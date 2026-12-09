@@ -153,7 +153,10 @@ def read_from_tool(tool_name: str, tool_input: dict) -> str | None:
         return f"search:{q}" if q else None
     if tool_name in ("mcp__claude-in-chrome__navigate", "mcp__cortex__scrape_url"):  # pages read another way (34b9961d)
         url = tool_input.get("url")
-        return url if isinstance(url, str) and url.startswith(("http://", "https://")) else None
+        if not (isinstance(url, str) and url.lower().startswith(("http://", "https://"))):
+            return None
+        # A signed-in page's address can carry a code or token in its query or fragment: never recorded (1.18.2 sweep).
+        return url.split("#", 1)[0].split("?", 1)[0]
     return None
 
 
