@@ -80,6 +80,42 @@ def _content_hash(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def _special_update(db, args, source_id, source_url, canonical_path, content_hash, audit_json) -> int | None:
+    """The updates that fetch nothing: deleting a snapshot on request, pointing at the owning practice. None otherwise."""
+    if getattr(args, "delete_snapshot", False):
+        return _delete_snapshot(db, source_id, canonical_path, content_hash, getattr(args, "reason", None))
+    new_url = getattr(args, "url", None)
+    if new_url and str(new_url).startswith("practice://"):
+        return _repoint_to_owner(db, source_id, source_url or canonical_path, new_url, audit_json)
+    return None
+
+
+def _repoint_to_owner(db, source_id: str, old_location, pointer: str, audit_json) -> int:
+    """Point a source at the owning practice's source (goal 5523eef5). Nothing is fetched: the content lives with the
+    owner, read through the pointer under its visibility. The move is audited and the note restamped."""
+    from empirica.core.practice_pointer import parse
+
+    if not parse(pointer):
+        print(json.dumps({"ok": False, "source_id": source_id, "error": "expected practice://<owner>/<source id>"}))
+        return 1
+    try:
+        audit = json.loads(audit_json) if audit_json else []
+    except (TypeError, ValueError):
+        audit = []
+    audit = audit if isinstance(audit, list) else []
+    audit.append({"event": "repointed", "at": time.time(), "old_location": old_location, "new_location": pointer})
+    db.conn.execute(
+        "UPDATE epistemic_sources SET source_url = ?, canonical_path = NULL, lifecycle_audit_log = ? WHERE id = ?",
+        (pointer, json.dumps(audit), source_id),
+    )
+    db.conn.commit()
+    from empirica.core.canonical.empirica_git.due_note import restamp_source
+
+    restamp_source(db.conn, source_id)
+    print(json.dumps({"ok": True, "source_id": source_id, "action": "pointed_at_owner", "url": pointer}, indent=2))
+    return 0
+
+
 def _find_source(cur, source_id: str):
     """The source row for an id or unique prefix, or None after saying why (not found, or ambiguous)."""
     cur.execute(
@@ -159,8 +195,9 @@ def handle_source_update_command(args):
         if row is None:
             return 1
         full_id, title, source_url, canonical_path, old_hash, audit_json = row
-        if getattr(args, "delete_snapshot", False):
-            return _delete_snapshot(db, full_id, canonical_path, old_hash, getattr(args, "reason", None))
+        special = _special_update(db, args, full_id, source_url, canonical_path, old_hash, audit_json)
+        if special is not None:
+            return special
 
         # Re-point (gardening "replant"): a source whose file MOVED is not dead, it is
         # mislocated — and until now the CLI could only re-fetch, never re-target, so a

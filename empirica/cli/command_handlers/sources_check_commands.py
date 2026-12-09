@@ -553,6 +553,35 @@ def _backfill_safe() -> int:
         db.close()
 
 
+def _held_for_others_safe(project_root: Path | None) -> list[dict]:
+    """Sources whose file lives in another practice's repository (goal 5523eef5); never raises."""
+    if project_root is None:
+        return []
+    try:
+        from empirica.core.practice_pointer import held_for_others
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+    except Exception:
+        return []
+    try:
+        return held_for_others(db.conn, project_root)
+    except Exception:
+        return []
+    finally:
+        db.close()
+
+
+def _format_held(held: list[dict]) -> list[str]:
+    if not held:
+        return []
+    ready = [h for h in held if h.get("command")]
+    lines = [f"  Owned by another practice: {len(held)} ({len(ready)} can point at the owner's source now)"]
+    for h in held[:6]:
+        lines.append(f"    - {str(h.get('title'))[:40]} -> {h['owner']}: {h.get('command') or h.get('action')}")
+    return lines
+
+
 def _format_importance(imp: dict) -> list[str]:
     if not imp.get("groups"):
         return []
@@ -659,6 +688,7 @@ def _format_human(result: dict) -> str:
         lines.extend(_format_changed(result.get("changed") or []))
     lines.extend(_format_web(result.get("web") or {}))
     lines.extend(_format_importance(result.get("importance") or {}))
+    lines.extend(_format_held(result.get("held_for_others") or []))
     due = result.get("review_due") or []
     if due:
         lines.append(f"  Most-cited sources nobody has reviewed: {len(due)}")
@@ -912,6 +942,7 @@ def handle_sources_check_command(
         "web": _web_garden_safe(project_root),
         "goal_links_inferred": _backfill_safe() if apply else 0,
         "importance": _importance_safe(project_root),
+        "held_for_others": _held_for_others_safe(project_root),
         "standing": standing,
         "local_ok": local_ok,
         "local_missing": local_missing,

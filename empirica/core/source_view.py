@@ -139,6 +139,8 @@ def _load_source(conn, source_id: str, root: Path) -> dict | None:
         view["missing"] = "cortex_link"
         view["cortex_ref"] = url[len("cortex://") :]
         return view
+    if url.startswith("practice://"):
+        return _pointer_view(view, url, root, display)
     path = _inside(root, url) or _inside(root, row.get("canonical_path") or "")
     if not path and _added_here(conn, row):
         path = _outside_ok(url) or _outside_ok(row.get("canonical_path") or "")
@@ -148,6 +150,30 @@ def _load_source(conn, source_id: str, root: Path) -> dict | None:
             view["text"] = _read_text(path)
     else:
         view["missing"] = _missing_reason(root, url or row.get("canonical_path") or "")
+    return view
+
+
+def _pointer_view(view: dict, url: str, root: Path, display: str) -> dict:
+    """A source owned by another practice (goal 5523eef5): its title, owner and path; the content only when the owner
+    shares it (David: a document its owner keeps local shows a pointer only)."""
+    from empirica.core import practice_pointer as pp
+
+    owned = pp.load(url, root)
+    if not owned:
+        view["missing"] = "owner_unreachable"
+        view["owner"] = (pp.parse(url) or ("?", ""))[0]
+        return view
+    view.update({k: v for k, v in owned.items() if k != "path"})
+    path = owned.get("path")
+    if path is None:
+        view["missing"] = "owned_local" if owned["owner_visibility"] == "local" else "owned_unreadable"
+        return view
+    view["path"] = str(path)
+    view["display"] = display = display_class(
+        None, None, str(path)
+    )  # the owner's file says what it is, not the pointer
+    if display in ("text", "markdown"):
+        view["text"] = _read_text(path)
     return view
 
 
@@ -248,6 +274,9 @@ _MISSING_TEXT = {
     "no_path": "This source records no path or address (no path).",
     "folder": "This source is a folder, not a file: open the folder directly, or register the documents in it.",
     "cortex_link": "A Cortex proposal, not a file: open it with `empirica mailbox show {ref}`.",
+    "owned_local": "Owned by practice {owner}, which keeps it local: '{owner_title}' at {owner_path}. Open it in that practice.",
+    "owned_unreadable": "Owned by practice {owner} ('{owner_title}' at {owner_path}); its file is not readable here.",
+    "owner_unreachable": "Owned by practice {owner}, which is not on this machine.",
 }
 
 
@@ -324,7 +353,10 @@ def _text_html(text: str, name: str) -> str:
 def missing_text(view: dict) -> str:
     """Why this item's content is not shown, in words (with a Cortex link's reference filled in)."""
     reason = view.get("missing") or ""
-    return _MISSING_TEXT.get(reason, reason).replace("{ref}", str(view.get("cortex_ref") or ""))
+    text = _MISSING_TEXT.get(reason, reason).replace("{ref}", str(view.get("cortex_ref") or ""))
+    for key in ("owner", "owner_title", "owner_path"):
+        text = text.replace("{" + key + "}", str(view.get(key) or ""))
+    return text
 
 
 def render_html(view: dict) -> str:
