@@ -139,7 +139,7 @@ def _load_source(conn, source_id: str, root: Path) -> dict | None:
         view["missing"] = "cortex_link"
         view["cortex_ref"] = url[len("cortex://") :]
         return view
-    if url.startswith("practice://"):
+    if url.lower().startswith("practice://"):
         return _pointer_view(view, url, root, display)
     path = _inside(root, url) or _inside(root, row.get("canonical_path") or "")
     if not path and _added_here(conn, row):

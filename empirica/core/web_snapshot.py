@@ -52,8 +52,11 @@ _SECRET_KEYS = re.compile(
     re.IGNORECASE,
 )  # third pass: refresh_token, client_secret, X-Api-Key, private_token, ';'-separated
 _SIGN_IN_PATH = re.compile(r"(?:^|[/.])(?:login|log-in|signin|sign-in|sso|oauth2?|auth)(?:[/?.]|$)", re.IGNORECASE)
-#: A page whose whole title is a sign-in ("Sign in - Google Accounts"), not one about signing in ("Sign in with Apple").
-_SIGN_IN_TITLE = re.compile(r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)\b(?!\s+with\b)", re.IGNORECASE)
+#: A title that is a sign-in ("Sign in - Google Accounts", "GitHub: Sign in"), not one about signing in ("Sign in with Apple").
+_SIGN_IN_TITLE = re.compile(
+    r"(?:^|[|:,\u2013\u2014\u00b7-])\s*(?:sign[ -]?in|log[ -]?in|single sign-on)\s*(?:$|[|:,\u2013\u2014\u00b7-])",
+    re.IGNORECASE,
+)  # the phrase is the title or a separated part of it: not 'Login.gov', 'Sign in with Apple', 'Login Page Design' (1.18.3)
 
 
 def is_public_url(url: str) -> bool:

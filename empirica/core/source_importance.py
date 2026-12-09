@@ -184,7 +184,7 @@ def backfill_goal_links(conn) -> int:
 def _scheme_group(url) -> str | None:
     """Sources that are not files here: a pointer's use is at the owner, a Cortex link's in Cortex (1.18.2 sweep)."""
     value = str(url or "")
-    if value.startswith("practice://"):
+    if value.lower().startswith("practice://"):
         return "pointers to other practices"
     if value.lower().startswith("cortex://"):
         return "cortex links"

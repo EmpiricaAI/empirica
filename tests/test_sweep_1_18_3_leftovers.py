@@ -1,0 +1,38 @@
+"""1.18.3: leftovers from the 1.18.2 sweep, each with its near miss."""
+
+from __future__ import annotations
+
+import pytest
+
+from empirica.core import practice_pointer as pp
+from empirica.core import source_prompt as sp
+from empirica.core import web_snapshot as wsn
+
+
+def test_folder_names_count_below_the_repository_only(tmp_path, monkeypatch):
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: "/nonexistent-temp")  # the test's own folder is not scratch
+    repo = tmp_path / "code" / "hooks" / "practice"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "campaigns").mkdir()
+    assert sp.is_deliverable_document(str(repo / "campaigns" / "brief.md"))  # 'hooks' is above the repository
+    (repo / "hooks").mkdir()
+    assert not sp.is_deliverable_document(str(repo / "hooks" / "pre-commit.md"))  # inside it: tooling
+    assert not sp.is_deliverable_document(str(repo / "tests" / "fixture.md"))
+
+
+def test_schemes_are_case_insensitive():
+    assert pp.parse("Practice://owner/abc12345") == ("owner", "abc12345")
+    assert pp.parse("PRACTICE://owner/abc12345") == ("owner", "abc12345")
+    assert pp.parse("practices://owner/abc") is None
+
+
+@pytest.mark.parametrize("title,wall", [
+    ("Sign in - Google Accounts", True), ("GitHub: Sign in", True), ("LinkedIn Login, Sign in | LinkedIn", True),
+    ("Log in | Notion", True), ("Login.gov", False), ("Login Page Design Patterns", False),
+    ("Sign in with Apple - Apple Developer", False), ("How to sign in to your account", False),
+])  # fmt: skip
+def test_sign_in_titles(title, wall):
+    same = "https://x.example.com/page"
+    assert wsn._signed_in_wall(same, same, title) is wall

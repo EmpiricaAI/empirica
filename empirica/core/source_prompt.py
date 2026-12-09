@@ -104,7 +104,19 @@ def is_deliverable_document(path: str) -> bool:
     import tempfile
 
     in_temp = str(p).startswith(tempfile.gettempdir().rstrip("/") + "/")  # a temp file is scratch, not a deliverable
-    return not (_NOT_DELIVERABLE_PARTS & {part.lower() for part in p.parts}) and not in_temp
+    return not (_NOT_DELIVERABLE_PARTS & {part.lower() for part in _parts_below_repo(p)}) and not in_temp
+
+
+def _parts_below_repo(p: Path) -> tuple[str, ...]:
+    """The folder names between the repository (the nearest folder holding .git or .empirica) and the file: a practice
+    kept under ~/code/hooks/ is not a hooks folder (1.18.3). Every part when no repository is found."""
+    for parent in p.parents:
+        if (parent / ".git").exists() or (parent / ".empirica").is_dir():
+            try:
+                return p.parent.relative_to(parent).parts
+            except ValueError:
+                break
+    return p.parent.parts
 
 
 def claude_link(text: str) -> str | None:

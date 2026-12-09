@@ -102,7 +102,7 @@ def held_for_others(conn, root: Path) -> list[dict]:
 
 def parse(url: str) -> tuple[str, str] | None:
     """(owner, source id) from practice://<owner>/<source id>, or None."""
-    if not str(url).startswith(SCHEME):
+    if not str(url).lower().startswith(SCHEME):  # a scheme is case-insensitive (1.18.3)
         return None
     owner, _, sid = str(url)[len(SCHEME) :].partition("/")
     return (owner, sid) if owner and sid else None

@@ -85,7 +85,7 @@ def _special_update(db, args, source_id, source_url, canonical_path, content_has
     if getattr(args, "delete_snapshot", False):
         return _delete_snapshot(db, source_id, canonical_path, content_hash, getattr(args, "reason", None))
     new_url = getattr(args, "url", None)
-    if new_url and str(new_url).startswith("practice://"):
+    if new_url and str(new_url).lower().startswith("practice://"):
         return _repoint_to_owner(db, source_id, source_url or canonical_path, new_url, audit_json)
     return None
 
