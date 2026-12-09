@@ -200,8 +200,32 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
             note.get("archived_at") if archived else None,
         ),
     )
+    if cur.rowcount:
+        _restore_judgements(conn, sid, note)
     conn.commit()
     return cur.rowcount
+
+
+def _restore_judgements(conn, sid: str, note: dict) -> None:
+    """A person's importance and a practitioner's review, as the note carries them (1.18.2 sweep). An older store
+    without the columns keeps the row without them."""
+    importance = note.get("importance")
+    verdict = note.get("review_verdict")
+    if importance not in ("core", "supporting", "peripheral"):
+        importance = None
+    if verdict not in ("valid", "stale", "superseded", "irrelevant"):
+        verdict = None
+    if not (importance or verdict):
+        return
+    try:
+        conn.execute(
+            "UPDATE epistemic_sources SET importance = ?, importance_confirmed = ?, importance_at = ?, "
+            "last_reviewed_at = ?, review_verdict = ? WHERE id = ?",
+            (importance, 1 if importance and note.get("importance_confirmed") else 0, note.get("importance_at"),
+             note.get("last_reviewed_at") if verdict else None, verdict, sid),
+        )  # fmt: skip
+    except Exception as e:
+        logger.debug(f"source {sid[:8]}: judgements not restored ({e})")
 
 
 def rename_source_note(old_id: str, new_id: str, workspace_root: str | None) -> str:

@@ -90,3 +90,14 @@ def test_a_refresh_pushes_a_body_only_where_cortex_already_holds_one(monkeypatch
     assert sc._push_body_if_held("notheld", cache) is None  # Cortex has no body for it: nothing new is sent
     assert sc._push_body_if_held("held", cache) is True
     assert pushed == ["c-held"]
+
+
+def test_a_refresh_that_fails_under_apply_fails_the_check(tmp_path, capsys):
+    root, sources = _world(tmp_path)
+    args = SimpleNamespace(output="json", timeout=1.0, staleness_days=0, project_id="p", apply=True)
+    rc = sc.handle_sources_check_command(
+        args, _list_sources=lambda _pid: sources, _probe=lambda url, t: ("live", "200"), _project_root=root,
+        _repoint=lambda sid, path: {"ok": True}, _refresh=lambda sid: {"ok": False, "error": "unreachable"},
+    )  # fmt: skip
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1 and out["changed"][0]["refresh_error"] == "unreachable"

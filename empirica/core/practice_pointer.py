@@ -12,6 +12,7 @@ own, so the usual step is: the owner registers the file, then the holder re-poin
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -119,10 +120,12 @@ def load(url: str, root: Path) -> dict | None:
         return None
     try:
         conn = _owner_conn(other)
+        # An exact id, or a prefix of 8 or more plain id characters: never a LIKE wildcard, never an archived row.
+        prefix_ok = len(sid) >= 8 and re.fullmatch(r"[A-Za-z0-9-]+", sid) is not None
         row = conn.execute(
             "SELECT title, source_url, canonical_path, COALESCE(visibility, 'local') FROM epistemic_sources "
-            "WHERE id = ? OR id LIKE ? LIMIT 1",
-            (sid, f"{sid}%"),
+            "WHERE COALESCE(archived, 0) = 0 AND (id = ? OR (? AND id LIKE ?)) LIMIT 1",
+            (sid, 1 if prefix_ok else 0, f"{sid}%"),
         ).fetchone()
         conn.close()
     except sqlite3.Error:
@@ -130,8 +133,11 @@ def load(url: str, root: Path) -> dict | None:
     if not row:
         return None
     title, src_url, cpath, visibility = row
-    rel = str(cpath or src_url or "")
-    path = (other / rel).resolve() if rel and not rel.startswith(("http", "/")) else None
+    rel = str(cpath or src_url or "").removeprefix("file://")
+    if not rel or rel.lower().startswith(("http://", "https://")):
+        path = None
+    else:
+        path = (Path(rel) if Path(rel).is_absolute() else other / rel).resolve()  # checked to lie in the owner below
     out = {"owner": owner, "owner_title": title, "owner_path": rel, "owner_visibility": visibility}
     if visibility in ("shared", "public") and path and path.is_file():
         try:

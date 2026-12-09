@@ -267,16 +267,24 @@ def _committed_arrivals(root: Path, since: float) -> list[tuple[str, str | None]
     """Files added or renamed by commits this machine's git committer made in the window (a pull of other people's
     commits is not this transaction's work)."""
     email = _git_out(root, "config", "user.email").strip()
-    args = ["log", f"--since=@{int(since)}", "-M", "--diff-filter=AR", "--name-status", "--format="]
-    if email:
-        args.append(f"--committer={email}")
+    if not email:
+        return []  # without an identity, a pull of other people's commits could not be told apart (1.18.2 sweep)
+    # -z keeps non-ASCII paths unquoted; '<email>' as a fixed string matches this identity only, not a longer one.
+    args = ["log", "-z", f"--since=@{int(since)}", "-M", "--diff-filter=AR", "--name-status", "--format=",
+            "--fixed-strings", f"--committer=<{email}>"]  # fmt: skip
+    fields = [f for f in _git_out(root, *args).split("\0") if f != ""]
     found: list[tuple[str, str | None]] = []
-    for line in _git_out(root, *args).splitlines():
-        parts = line.split("\t")
-        if len(parts) == 2 and parts[0] == "A":
-            found.append((parts[1], None))
-        elif len(parts) == 3 and parts[0].startswith("R"):
-            found.append((parts[2], parts[1]))
+    i = 0
+    while i < len(fields):
+        status = fields[i].strip()
+        if status == "A" and i + 1 < len(fields):
+            found.append((fields[i + 1], None))
+            i += 2
+        elif status.startswith("R") and i + 2 < len(fields):
+            found.append((fields[i + 2], fields[i + 1]))
+            i += 3
+        else:
+            i += 1
     return found
 
 

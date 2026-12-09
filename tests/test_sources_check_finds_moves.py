@@ -78,10 +78,7 @@ def test_moves_are_found_and_only_suggested_without_the_flag(repo, capsys):
 
 def test_apply_repoints_each_certain_move_through_source_update(repo, capsys):
     rc, out, calls = _run(repo, capsys, apply=True)
-    assert sorted(calls) == [
-        ("s-brief", str(repo / "notes" / "brief.md")),
-        ("s-plan", str(repo / "archive" / "plan-2026.md")),
-    ]
+    assert sorted(calls) == [("s-brief", "notes/brief.md"), ("s-plan", "archive/plan-2026.md")]  # stored repo-relative
     assert {m["id"] for m in out["moved"] if m.get("repointed")} == {"s-plan", "s-brief"}
     assert rc == 1  # s-gone is still missing
 
@@ -99,7 +96,7 @@ def test_a_unique_same_name_file_with_edited_content_is_suggested_never_applied(
     _rc, out, calls = _run(repo, capsys, apply=True)
     brief = next(m for m in out["moved"] if m["id"] == "s-brief")
     assert brief["via"] == "same_name" and not brief.get("repointed")
-    assert ("s-brief", str(repo / "notes" / "brief.md")) not in calls
+    assert all(c[0] != "s-brief" for c in calls)
 
 
 def test_a_generic_name_is_never_matched_by_name(repo, capsys):

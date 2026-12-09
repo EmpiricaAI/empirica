@@ -12,6 +12,7 @@ snapshot's hash, so a reader can check the copy we read against the page today.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -76,7 +77,7 @@ def _entry(number: int, src: dict) -> dict:
     snap = (meta or {}).get("snapshot") if isinstance(meta, dict) else None
     url = str(src.get("source_url") or "")
     address = url if url.startswith(("http://", "https://")) else (src.get("canonical_path") or url or None)
-    if address and " " in str(address):
+    if address and " " in str(address) and not _is_path(str(address)):
         address = None  # a title in the address field: there is no address to give (sources-check suggests one)
     content_hash = str(src.get("content_hash") or "")
     return {
@@ -110,6 +111,32 @@ def for_goal(conn, goal_id: str) -> list[dict]:
     return [_entry(i, sources[sid]) for i, sid in enumerate(ordered, 1)]
 
 
+def _is_path(value: str) -> bool:
+    """An absolute path or a file:// address: a space in it is part of a folder name, not a title (Drive folders)."""
+    return value.startswith(("/", "file://", "~/"))
+
+
+_ADDRESS_CHAR = re.compile(r"[A-Za-z0-9_./%~+-]")
+
+
+def _find_whole(text: str, address: str) -> int:
+    """Where ``address`` appears in ``text`` as a whole address, or -1: not inside a longer one (https://mistral.ai/
+    in https://mistral.ai/news/x, docs/x.md in olddocs/x.md; 1.18.2 sweep). A sentence's full stop may follow it."""
+    start = 0
+    while (i := text.find(address, start)) >= 0:
+        before = text[i - 1] if i else ""
+        after = text[i + len(address) : i + len(address) + 2]
+        ends = (
+            not after
+            or not _ADDRESS_CHAR.match(after[0])
+            or (after[0] == "." and not _ADDRESS_CHAR.match(after[1:2] or " "))
+        )
+        if not (before and _ADDRESS_CHAR.match(before)) and ends:
+            return i
+        start = i + 1
+    return -1
+
+
 def for_document(conn, path: Path, root: Path | None = None) -> list[dict]:
     """The registered sources whose address appears in the document's text, in order of appearance."""
     text = Path(path).read_text(encoding="utf-8", errors="replace")
@@ -118,7 +145,7 @@ def for_document(conn, path: Path, root: Path | None = None) -> list[dict]:
         spots = []
         for loc in {src.get("source_url"), src.get("canonical_path")}:
             loc = str(loc or "").removeprefix("file://")
-            if len(loc) < 6 or " " in loc:
+            if len(loc) < 6 or (" " in loc and not _is_path(loc)):
                 continue  # a title in the address field, or too short to find safely
             candidates = [loc]
             if root and Path(loc).is_absolute():
@@ -126,7 +153,7 @@ def for_document(conn, path: Path, root: Path | None = None) -> list[dict]:
                     candidates.append(str(Path(loc).relative_to(Path(root))))
                 except ValueError:
                     pass
-            spots += [i for c in candidates if (i := text.find(c)) >= 0]
+            spots += [i for c in candidates if (i := _find_whole(text, c)) >= 0]
         if spots:
             found[sid] = min(spots)
     sources = _sources(conn)

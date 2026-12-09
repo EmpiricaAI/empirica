@@ -140,6 +140,8 @@ def archive_candidates(conn, root: Path, now: float | None = None) -> list[dict]
         return []
     out = []
     for sid, title, url, discovered in rows:
+        if _scheme_group(url):
+            continue  # a pointer or a Cortex link is used where it points, which reads here cannot see
         added = _epoch(discovered)
         if bands.get(str(sid)) != "active" and added is not None and added < old:
             out.append({"id": str(sid), "title": title, "address": url, "band": bands.get(str(sid))})
@@ -179,6 +181,16 @@ def backfill_goal_links(conn) -> int:
     return written
 
 
+def _scheme_group(url) -> str | None:
+    """Sources that are not files here: a pointer's use is at the owner, a Cortex link's in Cortex (1.18.2 sweep)."""
+    value = str(url or "")
+    if value.startswith("practice://"):
+        return "pointers to other practices"
+    if value.lower().startswith("cortex://"):
+        return "cortex links"
+    return None
+
+
 def _group_keys(root: Path, sources: list[tuple]) -> dict[str, str]:
     """source id -> its group: 'web pages', its top folder, or top/sub folder when the top folder is large."""
     first: dict[str, tuple[str, ...]] = {}
@@ -186,6 +198,10 @@ def _group_keys(root: Path, sources: list[tuple]) -> dict[str, str]:
         ref = _ref(root, url, cpath)
         if ref.startswith(("http://", "https://")):
             first[str(sid)] = ("web pages",)
+            continue
+        scheme = _scheme_group(url)
+        if scheme:
+            first[str(sid)] = (scheme,)
             continue
         try:
             parts: tuple[str, ...] = Path(ref).relative_to(Path(root)).parts

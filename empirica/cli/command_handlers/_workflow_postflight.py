@@ -2315,11 +2315,10 @@ def _validate_postflight_preconditions(session_id: str) -> tuple[bool, str | Non
 
 
 def unregistered_sources_refusal(conn, session: str, since: float, exemptions) -> dict | None:
-    """A refusal when documents produced in this transaction are neither registered as sources nor exempted with a
-    one-line reason, else None (goal 26056aa1, David 2026-12-03: prompt at the moment, check at POSTFLIGHT)."""
-    import shlex
-
-    from empirica.core.source_prompt import arrived_in_repo, register_command, source_id_for, unregistered_produced
+    """A refusal when documents produced in this transaction (recorded by the hook) are neither registered as sources
+    nor exempted with a one-line reason, else None (goal 26056aa1, David 2026-12-03: prompt at the moment, check at
+    POSTFLIGHT). Documents that arrived by shell are listed after the save instead (shell_arrivals), never refused."""
+    from empirica.core.source_prompt import register_command, unregistered_produced
 
     exempt = {
         e["ref"]
@@ -2327,30 +2326,38 @@ def unregistered_sources_refusal(conn, session: str, since: float, exemptions) -
         if isinstance(e, dict) and e.get("ref") and str(e.get("reason") or "").strip()
     }
     missing = [ref for ref in unregistered_produced(conn, session, since) if ref not in exempt]
-    lines = [f"  {register_command(ref)}" for ref in missing]
-    # Documents that arrived by shell (cp, mv, git mv, scripts, commits) never pass the Write hook (goal 29e55107).
-    for path, old in arrived_in_repo(conn, since):
-        if path in exempt or path in missing:
-            continue
-        missing.append(path)
-        old_id = source_id_for(conn, old) if old else None
-        lines.append(
-            f"  empirica source-update --source-id {old_id} --url {shlex.quote(path)}   # moved from {old}"
-            if old_id
-            else f"  {register_command(path)}"
-        )
     if not missing:
         return None
-    commands = "\n".join(lines)
+    commands = "\n".join(f"  {register_command(ref)}" for ref in missing)
     return {
         "unregistered": missing,
         "message": (
-            f"{len(missing)} document(s) produced or added in this transaction are not registered as sources "
-            "(a moved one is re-pointed). Register each:\n"
+            f"{len(missing)} document(s) produced in this transaction are not registered as sources. Register each:\n"
             f"{commands}\nor, if one is not a source, list it under source_exemptions with a one-line reason: "
             '[{"ref": "<path or url>", "reason": "..."}]. Nothing was recorded; fix and submit again.'
         ),
     }
+
+
+def shell_arrivals(conn, since: float) -> list[dict]:
+    """Documents that arrived in the repository by shell (cp, mv, git mv, scripts, commits) since PREFLIGHT and are not
+    sources, each with the command that registers it (or re-points the source of the file it was moved from). Listed,
+    never refused: what arrived by shell is inferred from git and file times, and another session's commit or an old
+    file edited in the window would read the same (goal 29e55107, 1.18.2 sweep)."""
+    import shlex
+
+    from empirica.core.source_prompt import arrived_in_repo, register_command, source_id_for
+
+    out = []
+    for path, old in arrived_in_repo(conn, since):
+        old_id = source_id_for(conn, old) if old else None
+        command = (
+            f"empirica source-update --source-id {old_id} --url {shlex.quote(path)}"
+            if old_id
+            else register_command(path)
+        )
+        out.append({"path": path, "moved_from": old, "command": command})
+    return out
 
 
 def uncited_artifacts_refusal(conn, session_id: str, since: float, exemptions) -> dict | None:
@@ -2444,6 +2451,34 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
         # Fail open (POSTFLIGHT must not break on its own check), but visibly (1.17.22 sweep B7/C7).
         print(f"⚠ POSTFLIGHT produced-documents check did not run ({type(e).__name__}: {e})", file=sys.stderr)
         return None
+
+
+def _attach_shell_arrivals(result: dict, session_id: str, output_format: str) -> None:
+    """Documents that arrived by shell in this transaction and are not sources: listed after the save (1.18.2 sweep:
+    advisory, since the inference can catch another session's files). Never raises."""
+    try:
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            row = db.conn.execute(
+                "SELECT MAX(timestamp) FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT'", (session_id,)
+            ).fetchone()
+            since = float(row[0]) if row and isinstance(row[0], (int, float)) else 0.0
+            found = shell_arrivals(db.conn, since) if since else []
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"⚠ POSTFLIGHT shell-arrival check did not run ({type(e).__name__}: {e})", file=sys.stderr)
+        return
+    if not found:
+        return
+    result["unregistered_arrivals"] = found
+    if output_format != "json":
+        print("📄 Documents that arrived by shell in this transaction and are not sources (register the ones that are):",
+              file=sys.stderr)  # fmt: skip
+        for f in found:
+            print(f"  {f['command']}", file=sys.stderr)
 
 
 def _attach_web_source_candidates(result: dict, session_id: str, output_format: str) -> None:
@@ -2785,6 +2820,7 @@ def handle_postflight_submit_command(args):
                 print(f"⚠️  auto-push errored (POSTFLIGHT unaffected): {e}", file=sys.stderr)
 
         if result.get("ok") is not False:
+            _attach_shell_arrivals(result, session_id, output_format)
             _attach_web_source_candidates(result, session_id, output_format)
 
         if output_format == "json":

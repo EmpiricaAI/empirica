@@ -276,8 +276,8 @@ def handle_source_update_command(args):
             )
         db.conn.commit()
         if (
-            repointed_from is not None
-        ):  # the note carries the new location, or a rebuild restores the old one (25f4ab9a)
+            repointed_from is not None or review
+        ):  # the note carries the new location and the review, or a rebuild restores the old ones (25f4ab9a, 1.18.2)
             from empirica.core.canonical.empirica_git.due_note import restamp_source
 
             restamp_source(db.conn, full_id)

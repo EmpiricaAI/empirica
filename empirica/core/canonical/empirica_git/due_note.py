@@ -23,7 +23,7 @@ NOTE_STATE_FIELDS = {
     "goal": frozenset({"status", "is_completed", "completed_timestamp", "objective"}),
     "assumption": frozenset({"status", "due_at", "confidence"}),
     "decision": frozenset({"outcome", "outcome_assessed_at", "regret_score", "reversibility"}),
-    "source": frozenset({"confidence", "description"}),
+    "source": frozenset({"confidence", "description", "importance"}),  # importance: a person's confirmation (1.18.2)
 }
 
 
@@ -189,6 +189,22 @@ def restamp_decision(conn, decision_id: str) -> bool:
         return False
 
 
+def _source_judgements(conn, source_id: str) -> dict:
+    """Importance as a person confirmed it and the latest practitioner review, for the note; empty on an older store."""
+    try:
+        row = conn.execute(
+            "SELECT importance, importance_confirmed, importance_at, last_reviewed_at, review_verdict "
+            "FROM epistemic_sources WHERE id = ?",
+            (source_id,),
+        ).fetchone()
+    except Exception:
+        return {}
+    if not row:
+        return {}
+    return {"importance": row[0], "importance_confirmed": bool(row[1]), "importance_at": row[2],
+            "last_reviewed_at": row[3], "review_verdict": row[4]}  # fmt: skip
+
+
 def restamp_source(conn, source_id: str) -> bool:
     """Rewrite a source's note with its lifecycle: archived or not, why, what replaced it, when, and its current URL.
     Source notes recorded only the state at creation, so a rebuild could not tell an archived source from a live one
@@ -204,6 +220,7 @@ def restamp_source(conn, source_id: str) -> bool:
         ).fetchone()
         if row is None:
             return False
+        judged = _source_judgements(conn, source_id)
         root = _project_root(conn)
         if not root:  # a database outside any project: never fall back to the cwd's repo
             return False
@@ -215,6 +232,7 @@ def restamp_source(conn, source_id: str) -> bool:
         keep.update(
             {"archived": bool(row[0]), "archive_reason": row[1], "archive_target_id": row[2], "archived_at": row[3]}
         )
+        keep.update(judged)  # a person's importance and a practitioner's review survive a rebuild (1.18.2 sweep)
         return bool(
             store.store_source(
                 source_id=source_id,

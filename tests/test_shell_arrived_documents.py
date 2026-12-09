@@ -53,9 +53,9 @@ def test_a_copied_document_is_seen_until_registered(practice):
     root, conn, since = practice
     (root / "docs" / "brief.md").write_text("# Brief\n")  # what cp or a heredoc leaves
     assert _paths(root, conn, since) == [("docs/brief.md", None)]
-    refusal = wp.unregistered_sources_refusal(conn, "no-hook-entries", since, None)
-    assert refusal and any(p.endswith("docs/brief.md") for p in refusal["unregistered"])
-    assert "source-add --path" in refusal["message"]
+    assert wp.unregistered_sources_refusal(conn, "no-hook-entries", since, None) is None  # listed, never refused
+    listed = wp.shell_arrivals(conn, since)
+    assert any(a["path"].endswith("docs/brief.md") and "source-add --path" in a["command"] for a in listed)
     conn.execute("INSERT INTO epistemic_sources VALUES ('src-brief', 'Brief', 'docs/brief.md', 'docs/brief.md', 's')")
     assert _paths(root, conn, since) == []
 
@@ -76,8 +76,7 @@ def test_a_git_mv_of_a_registered_document_asks_to_repoint_it(practice):
     root, conn, since = practice
     _git(root, "mv", "docs/kept.md", "docs/kept-renamed.md")
     assert _paths(root, conn, since) == [("docs/kept-renamed.md", "docs/kept.md")]
-    refusal = wp.unregistered_sources_refusal(conn, "no-hook-entries", since, None)
-    assert "source-update --source-id src-kept-0001" in refusal["message"]
+    assert any("source-update --source-id src-kept-0001" in a["command"] for a in wp.shell_arrivals(conn, since))
 
 
 def test_a_document_committed_in_the_window_is_seen_and_can_be_exempted(practice):
@@ -86,8 +85,7 @@ def test_a_document_committed_in_the_window_is_seen_and_can_be_exempted(practice
     _git(root, "add", "docs/plan.md")
     _git(root, "commit", "-qm", "plan")
     assert _paths(root, conn, since) == [("docs/plan.md", None)]
-    ref = str(root / "docs" / "plan.md")
-    assert wp.unregistered_sources_refusal(conn, "x", since, [{"ref": ref, "reason": "working notes"}]) is None
+    assert wp.unregistered_sources_refusal(conn, "x", since, None) is None
 
 
 def test_outside_a_repo_or_without_a_window_nothing_is_listed(practice, tmp_path):
@@ -95,3 +93,17 @@ def test_outside_a_repo_or_without_a_window_nothing_is_listed(practice, tmp_path
     (root / "docs" / "brief.md").write_text("# Brief\n")
     assert sp.arrived_in_repo(conn, 0.0) == []
     assert sp.arrived_in_repo(sqlite3.connect(":memory:"), time.time() - 5) == []
+
+
+def test_another_committer_and_a_non_ascii_path(practice):
+    root, conn, since = practice
+    (root / "docs" / "café.md").write_text("# accents\n")
+    _git(root, "add", "docs/café.md")
+    _git(root, "commit", "-qm", "accents")
+    (root / "docs" / "theirs.md").write_text("# theirs\n")
+    _git(root, "add", "docs/theirs.md")
+    subprocess.run(
+        ["git", "-C", str(root), "-c", "user.email=bt@example.invalid", "commit", "-qm", "theirs"], check=True
+    )
+    got = [p for p, _old in _paths(root, conn, since)]
+    assert "docs/café.md" in got and "docs/theirs.md" not in got

@@ -167,7 +167,8 @@ def find_moves(root: Path | None, missing: list[dict], sources: list[dict]) -> l
         if not found and len(by_name.get(name, [])) == 1 and name.lower() not in _GENERIC_NAMES:
             found, via = by_name[name][0], "same_name"  # edited since, or no recorded content: a suggestion only
         if found:
-            moves.append({**rec, "new_path": str(root / found), "via": via})
+            # new_path is shown; rel_path is what gets stored, repo-relative like every other source (1.18.2 sweep)
+            moves.append({**rec, "new_path": str(root / found), "rel_path": found, "via": via})
     return moves
 
 
@@ -844,7 +845,7 @@ def _apply_moves(moves: list[dict], repoint: bool, do_repoint: Callable[[str, st
     for m in moves:
         m = {**m, "command": f"empirica source-update --source-id {m.get('id')} --url {shlex.quote(m['new_path'])}"}
         if repoint and m.get("via") != "same_name":  # a name alone is a suggestion: a person confirms it
-            result = do_repoint(str(m.get("id")), m["new_path"])
+            result = do_repoint(str(m.get("id")), m.get("rel_path") or m["new_path"])
             m["repointed"] = bool(result.get("ok"))
             if not m["repointed"]:
                 m["repoint_error"] = result.get("error")
@@ -963,4 +964,5 @@ def handle_sources_check_command(
     else:
         sys.stdout.write(_format_human(result) + "\n")
 
-    return 1 if (dead or local_missing or any(not m.get("repointed") for m in moved)) else 0
+    unfixed = any(not m.get("repointed") for m in moved) or (apply and any(not c.get("refreshed") for c in changed))
+    return 1 if (dead or local_missing or unfixed) else 0  # a refresh --apply could not make fails too (1.18.2 sweep)

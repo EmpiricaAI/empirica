@@ -38,7 +38,7 @@ _WEIGHTS = {
 }
 _REFERENCE = re.compile(
     r"(//docs\.|//developer\.|/docs?/|/documentation|/reference/|/api/|/specs?/|/spec\b|rfc-editor\.org|/rfc\d|"
-    r"w3\.org|iso\.org|arxiv\.org|doi\.org|/papers?/|\.pdf(?:$|\?)|github\.com/[^/]+/[^/]+/(?:blob|tree)/|"
+    r"//(?:[^/]*\.)?(?:w3|iso|arxiv|doi)\.org(?:/|$)|/papers?/|\.pdf(?:$|\?)|github\.com/[^/]+/[^/]+/(?:blob|tree)/|"
     r"/pricing|/datasheet|/benchmarks?)",
     re.IGNORECASE,
 )
@@ -54,8 +54,17 @@ _ARTIFACTS = (
 )
 
 
+def _is_google_doc(url: str) -> bool:
+    return "//docs.google.com/" in url.lower()
+
+
 def _is_web(ref: str) -> bool:
-    return ref.startswith(("http://", "https://")) and not ref.startswith("https://claude.ai/")
+    """A web page: http(s), and not a claude.ai link in any spelling (1.18.2 sweep)."""
+    from urllib.parse import urlparse
+
+    if not ref.lower().startswith(("http://", "https://")):
+        return False
+    return (urlparse(ref).hostname or "").lower() not in ("claude.ai", "www.claude.ai")
 
 
 def _fetched(conversation: str, since: float) -> dict[str, dict]:
@@ -141,8 +150,28 @@ _COMMON = frozenset(
         "privacy",
         "english",
         "spanish",
+        # address words too common to say which page a claim is about (1.18.2 sweep)
+        "library",
+        "latest",
+        "reference",
+        "install",
+        "installation",
+        "document",
+        "documents",
+        "documentation",
+        "getting",
+        "started",
+        "overview",
+        "introduction",
+        "readme",
+        "guides",
     ]
 )
+#: Hosts of platforms whose name says nothing about which page (someone.github.io, docs.google.com).
+_PLATFORMS = frozenset(
+    ["github", "gitlab", "google", "youtube", "medium", "linkedin", "twitter", "reddit", "substack", "notion",
+     "microsoft", "amazon", "apple", "facebook", "readthedocs", "wikipedia", "stackoverflow", "huggingface"]
+)  # fmt: skip
 
 
 def _names(url: str) -> set[str]:
@@ -152,7 +181,8 @@ def _names(url: str) -> set[str]:
 
     parsed = urlparse(url)
     labels = [x for x in (parsed.hostname or "").lower().split(".") if x and x != "www"]
-    names = {labels[-2]} if len(labels) >= 2 and len(labels[-2]) >= 4 else set()
+    site = labels[-2] if len(labels) >= 2 else ""
+    names = {site} if len(site) >= 4 and site not in _PLATFORMS else set()
     for word in re.split(r"[^a-z0-9]+", parsed.path.lower()):
         if len(word) >= 6 and word not in _COMMON and not word.isdigit():
             names.add(word)
@@ -200,7 +230,7 @@ def candidates(conn, conversation: str, session_id: str, since: float, now: floa
                 reasons.append("fetched_again")
             if url in elsewhere:
                 reasons.append("read_elsewhere")
-            if _REFERENCE.search(url):
+            if _REFERENCE.search(url) and not _is_google_doc(url):
                 reasons.append("reference_page")
             visibility = "local" if page["browser"] else "shared"
             ranked.append({
@@ -316,12 +346,20 @@ def suggest_urls(titles: list[str], root, limit: int = 3) -> dict[str, list[str]
             path_words = _path_words(url) - {site}  # the site's own name in its address is not a second match
             site_hit = bool(site) and site in words
             path_hits = len(path_words & words)
-            if (site_hit and (path_hits or not path_words)) or path_hits >= 2:
+            telling = len((path_words - _GENERIC_PATH) & words)  # 'docs' and 'api' alone say nothing (1.18.2 sweep)
+            if (site_hit and (path_hits or not path_words)) or telling >= 2:
                 scored.append((2 * site_hit + path_hits, page["reads"], url))
         scored.sort(key=lambda t: (-t[0], -t[1], t[2]))
         out[title] = [u for _s, _r, u in scored[:limit]]
     return out
 
+
+#: Address words that appear on every site: two of them do not make a match without the site's name.
+_GENERIC_PATH = frozenset(
+    {"docs", "doc", "api", "blog", "guide", "guides", "help", "news", "about", "home", "page", "pages", "latest",
+     "reference", "overview", "getting", "started", "introduction", "intro", "readme", "wiki", "faq", "support", "v1",
+     "v2", "learn", "tutorial", "tutorials", "articles", "article", "posts", "post"}
+)  # fmt: skip
 
 _FILLER = frozenset(
     {"www", "com", "org", "net", "html", "htm", "php", "index", "the", "and", "for", "with", "en", "es"}
