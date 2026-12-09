@@ -1,7 +1,7 @@
 ---
 name: epistemic-gardening
 description: "Use when the user says '/epistemic-gardening', 'garden the graph', 'de-weed', 'prune artifacts', 'epistemic hygiene', 'clean up findings/goals/sources', 'graph hygiene pass', or 'pre-release cleanup'. A PRAXIC pass that de-weeds a practice's epistemic graph — resolve stale/superseded findings, close answered unknowns, verify or drop assumptions, archive done goals and stale sources, prune dangling edges — so retrieval surfaces what's live, not what's rotted. Includes the mesh-wide propagation pattern for getting every practice to garden."
-version: 2.2.0
+version: 2.3.0
 ---
 
 # Epistemic Gardening 🌱
@@ -214,7 +214,15 @@ unused). Apply each answer to the group's `unconfirmed_ids` in one batch, with e
 echo '{"updates": [{"type": "source", "id": "<id>", "importance": "core"}, ...]}' | empirica update-artifacts -
 ```
 
-Four questions a pass at most: the rest come back next pass. Then the most-cited sources nobody has reviewed: read
+Four questions a pass at most: the rest come back next pass. When the answer names exceptions ("all peripheral
+except the scheduling docs"), read every title in the group before writing the batch: a keyword match missed one in
+core's pilot.
+
+**Archive what is no longer used** (goal cbdb24d9). `sources-check --apply` first ties past sources to the goals of
+the transaction they were added in (marked inferred); new sources are tied at registration. `importance.
+archive_candidates` then lists sources a person confirmed peripheral, with no citation, read or open for 90 days, no
+open goal, and registered 90+ days ago. Ask once for the list, predicted answer first (archive), naming any you would
+keep; archive with `empirica source-archive --source-id <id> --reason user_deleted` (a person's choice; reversible). Then the most-cited sources nobody has reviewed: read
 each, record `source-update --source-id <id> --review valid|stale|superseded|irrelevant`. At registration, pass your
 predicted `--importance` to `source-add`; it stays unconfirmed until a pass asks.
 
