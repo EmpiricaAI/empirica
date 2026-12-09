@@ -131,9 +131,13 @@ def _find_whole(text: str, address: str) -> int:
         # A slash may precede a relative address (./docs/x.md, ../docs) and follow any (a trailing slash); a letter,
         # digit or dash may not touch either end; a full stop ends it unless an address character follows (second pass).
         touches_after = bool(after) and (
-            bool(_WORD_CHAR.match(after[0])) or (after[0] == "." and bool(_ADDRESS_CHAR.match(after[1:2] or " ")))
+            bool(_WORD_CHAR.match(after[0]))
+            or (after[0] in "./" and bool(_ADDRESS_CHAR.match(after[1:2] or " ")))  # more path after a dot or slash
         )
         touches_before = bool(before) and bool(_WORD_CHAR.match(before))
+        if not touches_before and before == "/" and not address.startswith(("http://", "https://", "/")):
+            token = re.split(r"[\s(\[<\"']", text[:i])[-1]
+            touches_before = "://" in token  # a relative path inside a web address is not that path (third pass)
         if not touches_before and not touches_after:
             return i
         start = i + 1

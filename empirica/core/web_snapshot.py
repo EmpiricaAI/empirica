@@ -47,10 +47,10 @@ def _get(url: str, timeout: float) -> tuple[int, str, bytes, str]:
 
 #: Query keys that carry a credential: an address holding one is not public, whatever its host (1.18.2 sweep).
 _SECRET_KEYS = re.compile(
-    r"(?:^|[?&])(?:token|access_token|id_token|auth|key|api_key|apikey|sig|signature|code|session|password|secret|"
+    r"(?:^|[?&;])(?:[a-z0-9_-]*(?:token|secret|password|signature|api[-_]?key)|key|auth|sig|code|session|"
     r"x-amz-[a-z-]+|x-goog-[a-z-]+)=",
     re.IGNORECASE,
-)
+)  # third pass: refresh_token, client_secret, X-Api-Key, private_token, ';'-separated
 _SIGN_IN_PATH = re.compile(r"(?:^|[/.])(?:login|log-in|signin|sign-in|sso|oauth2?|auth)(?:[/?.]|$)", re.IGNORECASE)
 #: A page whose whole title is a sign-in ("Sign in - Google Accounts"), not one about signing in ("Sign in with Apple").
 _SIGN_IN_TITLE = re.compile(r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)\b(?!\s+with\b)", re.IGNORECASE)
@@ -67,23 +67,18 @@ def is_public_url(url: str) -> bool:
     parsed = urlparse(url)
     if parsed.username or parsed.password:
         return False  # credentials in the address itself (second pass)
-    host = (parsed.hostname or "").lower()
+    if _SECRET_KEYS.search("?" + (parsed.query or "")) or _SECRET_KEYS.search("?" + (parsed.fragment or "")):
+        return False  # checked first, so no host, IP or not, gets past it (third pass)
+    host = (parsed.hostname or "").lower().rstrip(".")  # 'localhost.' and 'printer.local.' are the same hosts
     if not host or host == "localhost":
         return False
     ip = _as_ip(host)
     if ip is not None:
         return ip.is_global  # covers loopback, private, link-local and carrier-grade NAT (100.64/10)
-    if "." not in host or host.rsplit(".", 1)[-1] in (
-        "local",
-        "internal",
-        "lan",
-        "corp",
-        "home",
-        "localhost",
-        "intranet",
-    ):
-        return False
-    return not (_SECRET_KEYS.search("?" + (parsed.query or "")) or _SECRET_KEYS.search("?" + (parsed.fragment or "")))
+    return not (
+        "." not in host
+        or host.rsplit(".", 1)[-1] in ("local", "internal", "lan", "corp", "home", "localhost", "intranet")
+    )
 
 
 def _as_ip(host: str):
@@ -109,7 +104,8 @@ def strip_secrets(url: str) -> str:
     from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
     parts = urlsplit(url)
-    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _SECRET_KEYS.search(f"?{k}=")]
+    query = parts.query.replace(";", "&")  # parse_qsl splits on '&' only; ';' separates too (third pass)
+    kept = [(k, v) for k, v in parse_qsl(query, keep_blank_values=True) if not _SECRET_KEYS.search(f"?{k}=")]
     fragment = "" if _SECRET_KEYS.search("?" + parts.fragment) else parts.fragment
     return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, urlencode(kept), fragment))
 

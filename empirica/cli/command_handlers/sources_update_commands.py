@@ -194,7 +194,7 @@ def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -
         left = f"{type(e).__name__}: {e}"  # the rows say it was deleted on request; the file could not be: said
     cortex = [c for _s, _l, c, _p in sharing if c]
     return say({
-        "ok": True, "source_id": source_id, "deleted": str(target), "cleared": [s for s, _l, _c, _p in sharing],
+        "ok": True, "source_id": source_id, "deleted": None if left else str(target), "cleared": [s for s, _l, _c, _p in sharing],
         "cortex_copies": cortex,
         "file_not_removed": left,
         "next": "Cortex may hold copies of these: ask cortex to delete the bodies of " + ", ".join(cortex) if cortex else None,
