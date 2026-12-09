@@ -59,15 +59,39 @@ def handle_practice_context_command(args) -> int:
     rows = _project_roster_to_addressbook(roster, self_ai_id=_resolve_self_ai_id())
 
     ai_id_filter = getattr(args, "ai_id", None)
-    if ai_id_filter:
-        rows = _filter_rows_by_ai_id(rows, ai_id_filter, roster)
+    payload = _filtered_payload(rows, ai_id_filter, roster) if ai_id_filter else {"practices": rows, "count": len(rows)}
 
     output = getattr(args, "output", "human")
     if output == "json":
-        print(json.dumps({"practices": rows, "count": len(rows)}, indent=2, default=str))
+        print(json.dumps(payload, indent=2, default=str))
     else:
-        _render_human(rows)
+        _render_human(payload["practices"])
+        if payload.get("note"):
+            print(f"\n{payload['note']}")
     return 0
+
+
+def _other_matches(rows: list[dict[str, Any]], chosen: list[dict[str, Any]], ai_id_filter: str) -> list[str]:
+    """The addresses of seats that share the short name but were not chosen (none for a canonical address)."""
+    if "." in ai_id_filter:
+        return []
+    picked = {r.get("ai_id_mesh") for r in chosen}
+    return [r["ai_id_mesh"] for r in rows if r.get("ai_id") == ai_id_filter and r.get("ai_id_mesh") not in picked]
+
+
+def _filtered_payload(rows: list[dict[str, Any]], ai_id_filter: str, roster: dict[str, Any]) -> dict[str, Any]:
+    """The filtered rows, and the other seats that share the name: choosing the caller's own seat silently misled a
+    send when several tenants or orgs have one (mesh-support 2026-12-08)."""
+    chosen = _filter_rows_by_ai_id(rows, ai_id_filter, roster)
+    others = _other_matches(rows, chosen, ai_id_filter)
+    payload: dict[str, Any] = {"practices": chosen, "count": len(chosen), "matched": len(chosen) + len(others)}
+    if others:
+        payload["other_matches"] = others
+        payload["note"] = (
+            f"{len(others)} other seat(s) share the name {ai_id_filter} (shown: your own tenant and org). To address "
+            f"one of them, use its canonical address: {', '.join(others)}"
+        )
+    return payload
 
 
 def _filter_rows_by_ai_id(
