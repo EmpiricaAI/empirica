@@ -524,12 +524,31 @@ def _importance_safe(project_root: Path | None) -> dict:
     except Exception:
         return {}
     try:
+        from empirica.core.source_importance import archive_candidates
+
         groups = importance_groups(db.conn, project_root)
         bands = {b: sum(g["bands"][b] for g in groups) for b in ("active", "dormant", "unused")}
         return {"groups": len(groups), "relevance": bands, "unconfirmed": sum(g["unconfirmed"] for g in groups),
-                "ask": groups_to_ask(groups)}  # fmt: skip
+                "ask": groups_to_ask(groups), "archive_candidates": archive_candidates(db.conn, project_root)}  # fmt: skip
     except Exception:
         return {}
+    finally:
+        db.close()
+
+
+def _backfill_safe() -> int:
+    """With --apply: tie past sources to the goals of the transaction open when they were added (inferred)."""
+    try:
+        from empirica.core.source_importance import backfill_goal_links
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+    except Exception:
+        return 0
+    try:
+        return backfill_goal_links(db.conn)
+    except Exception:
+        return 0
     finally:
         db.close()
 
@@ -546,6 +565,10 @@ def _format_importance(imp: dict) -> list[str]:
         lines.append(
             f"    ask: {g['group']} ({g['unconfirmed']} unconfirmed, predicted {g['predicted'] or '-'}): {g['why']}"
         )
+    archive = imp.get("archive_candidates") or []
+    if archive:
+        lines.append(f"    archive candidates: {len(archive)} (peripheral, no use for 90 days, no open goal); ask, then "
+                     "empirica source-archive --source-id <id> --reason user_deleted (a person's choice; reversible)")  # fmt: skip
     if imp.get("ask"):
         lines.append(
             "    (confirm per group with update-artifacts: one {type: source, id, importance} per id in the group's"
@@ -887,6 +910,7 @@ def handle_sources_check_command(
         "checks_stamped": stamped,
         "review_due": _review_due_safe(),
         "web": _web_garden_safe(project_root),
+        "goal_links_inferred": _backfill_safe() if apply else 0,
         "importance": _importance_safe(project_root),
         "standing": standing,
         "local_ok": local_ok,

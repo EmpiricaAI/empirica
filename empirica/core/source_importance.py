@@ -89,16 +89,94 @@ def _last_citations(conn) -> dict[str, float]:
     return out
 
 
+def _open_goal_sources(conn) -> set[str]:
+    """Sources attached to a goal that is still open (planned, in progress or blocked): in use for that goal's work."""
+    try:
+        return {str(r[0]) for r in conn.execute(
+            "SELECT e.from_id FROM artifact_edges e JOIN goals g ON g.id = e.to_id WHERE e.relation = 'attached_to' "
+            "AND g.status IN ('planned', 'in_progress', 'blocked')")}  # fmt: skip
+    except Exception:
+        return set()
+
+
 def relevance_bands(conn, root: Path, now: float | None = None) -> dict[str, str]:
-    """source id -> active | dormant | unused, from citations, reads and opens over WINDOW_DAYS."""
+    """source id -> active | dormant | unused, from citations, reads and opens over WINDOW_DAYS; a source attached to
+    an open goal is active (goal cbdb24d9)."""
     now = now or time.time()
     since = now - WINDOW_DAYS * 86400
-    reads, cited = _last_reads(Path(root)), _last_citations(conn)
+    reads, cited, open_goal = _last_reads(Path(root)), _last_citations(conn), _open_goal_sources(conn)
     bands = {}
     for sid, url, cpath, _imp, _conf in _live_sources(conn):
         last = max(reads.get(_ref(root, url, cpath), 0.0), cited.get(str(sid), 0.0))
-        bands[str(sid)] = "active" if last >= since else ("dormant" if last else "unused")
+        active = last >= since or str(sid) in open_goal
+        bands[str(sid)] = "active" if active else ("dormant" if last else "unused")
     return bands
+
+
+def _epoch(value) -> float | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def archive_candidates(conn, root: Path, now: float | None = None) -> list[dict]:
+    """Sources a person confirmed peripheral, with no use for WINDOW_DAYS (no citation, read or open, no open goal),
+    registered more than WINDOW_DAYS ago: candidates to archive in the gardening pass (reversible). goal cbdb24d9."""
+    now = now or time.time()
+    old = now - WINDOW_DAYS * 86400
+    bands = relevance_bands(conn, root, now)
+    try:
+        rows = conn.execute(
+            "SELECT id, title, source_url, discovered_at FROM epistemic_sources WHERE COALESCE(archived, 0) = 0 "
+            "AND importance = 'peripheral' AND COALESCE(importance_confirmed, 0) = 1"
+        ).fetchall()
+    except Exception:
+        return []
+    out = []
+    for sid, title, url, discovered in rows:
+        added = _epoch(discovered)
+        if bands.get(str(sid)) != "active" and added is not None and added < old:
+            out.append({"id": str(sid), "title": title, "address": url, "band": bands.get(str(sid))})
+    return out
+
+
+def backfill_goal_links(conn) -> int:
+    """Tie past sources to the goals of the transaction that was open when they were added (session + registration
+    time -> the latest PREFLIGHT before it -> goals created in that transaction), marked inferred. Only sources with no
+    goal link yet; idempotent. Returns how many links were written. goal cbdb24d9."""
+    try:
+        rows = conn.execute(
+            "SELECT s.id, s.session_id, s.discovered_at FROM epistemic_sources s WHERE s.session_id IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM artifact_edges e WHERE e.from_id = s.id AND e.relation = 'attached_to')"
+        ).fetchall()
+    except Exception:
+        return 0
+    written = 0
+    for sid, session, discovered in rows:
+        added = _epoch(discovered)
+        if added is None:
+            continue
+        tx = conn.execute(
+            "SELECT transaction_id FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT' AND timestamp <= ? "
+            "AND transaction_id IS NOT NULL ORDER BY timestamp DESC LIMIT 1",
+            (session, added + 1),
+        ).fetchone()
+        if not tx:
+            continue
+        for (goal,) in conn.execute("SELECT id FROM goals WHERE transaction_id = ?", (tx[0],)).fetchall():
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO artifact_edges (from_id, to_id, relation, metadata) VALUES (?, ?, 'attached_to', ?)",
+                (sid, goal, json.dumps({"inferred": True, "via": "transaction"})),
+            )
+            written += cur.rowcount
+    conn.commit()
+    return written
 
 
 def _group_keys(root: Path, sources: list[tuple]) -> dict[str, str]:

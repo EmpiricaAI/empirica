@@ -584,7 +584,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
         elif ntype == "source":
             # Through the same creation as --cite (pass-1 audit): the node's address is kept and a local file gets its
             # content identity. add_reference_doc stored the TITLE as the path and dropped any url.
-            return db.breadcrumbs.create_source(
+            new_source = db.breadcrumbs.create_source(
                 project_id=project_id,
                 session_id=None,
                 title=data.get("title", ""),
@@ -593,6 +593,8 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 description=data.get("description"),
                 visibility=visibility,
             )
+            db.breadcrumbs._attach_to_goal(new_source, goal_id)  # tied to the goal it was added for (goal cbdb24d9)
+            return new_source
     except Exception as e:
         logger.warning(f"Failed to create {ntype} node '{node.get('ref')}': {e}")
     return None

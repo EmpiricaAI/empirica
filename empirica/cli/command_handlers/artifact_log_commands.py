@@ -109,6 +109,7 @@ def _create_inline_source(args, ctx, db, cfg: dict) -> str | None:
             visibility=visibility,
             transaction_id=ctx.get("transaction_id"),
         )
+        _attach_source_to_goal(db, new_sid, ctx.get("goal_id"))
         if snap:
             _stamp_snapshot(db, new_sid, snap)
         elif is_web:
@@ -120,6 +121,19 @@ def _create_inline_source(args, ctx, db, cfg: dict) -> str | None:
         # the practitioner's omission. Non-fatal stays; silent does not.
         logger.warning(f"inline --cite: source was NOT created ({type(e).__name__}: {e}); artifact logged without it")
         return None
+
+
+def _attach_source_to_goal(db, source_id: str, goal_id: str | None) -> None:
+    """Tie a new source to the goal it was added for (goal cbdb24d9): without it, 'unused' could not be told from
+    'used for a goal's work'. Same edge an artifact gets (attached_to). Never raises."""
+    attach = getattr(getattr(db, "breadcrumbs", None), "_attach_to_goal", None)
+    if not (goal_id and attach):
+        return
+    try:
+        attach(source_id, goal_id)
+        db.conn.commit()
+    except Exception as e:
+        logger.warning(f"source {source_id[:8]}: not attached to goal {str(goal_id)[:8]} ({type(e).__name__}: {e})")
 
 
 def _stamp_snapshot(db, source_id: str, snap: dict) -> None:
@@ -2885,6 +2899,13 @@ def handle_source_add_command(args):
         )
         db.conn.commit()
         _record_predicted_importance(db, source_id, args)
+        try:  # tie it to the goal in play, as an artifact is (goal cbdb24d9)
+            in_play = _resolve_goal_for_artifact(
+                None, session_id, db, transaction_id=transaction_id, project_id=project_id
+            )
+        except Exception:
+            in_play = None
+        _attach_source_to_goal(db, source_id, in_play)
 
         if entity_type and entity_type != "project" and entity_id:
             _create_entity_artifact_link(
