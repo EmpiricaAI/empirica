@@ -1,7 +1,7 @@
 ---
 name: epistemic-gardening
 description: "Use when the user says '/epistemic-gardening', 'garden the graph', 'de-weed', 'prune artifacts', 'epistemic hygiene', 'clean up findings/goals/sources', 'graph hygiene pass', or 'pre-release cleanup'. A PRAXIC pass that de-weeds a practice's epistemic graph — resolve stale/superseded findings, close answered unknowns, verify or drop assumptions, archive done goals and stale sources, prune dangling edges — so retrieval surfaces what's live, not what's rotted. Includes the mesh-wide propagation pattern for getting every practice to garden."
-version: 2.1.0
+version: 2.2.0
 ---
 
 # Epistemic Gardening 🌱
@@ -202,6 +202,21 @@ EOF
 Phantom CHECK rows (a second, all-0.5 CHECK the auto-checkpoint wrote before 1.14.6; no reasoning, `auto_checkpoint`
 true) are removed per practice with the same verb, previewing first:
 `echo '{"reflexes": {"phantom_checks": true}}' | empirica delete-artifacts -`, then the same with `--apply`.
+
+**Sources: fix, then ask importance** (David 2026-12-09). Run `empirica sources-check`, then `--apply` for what is
+safe (certain moves re-pointed, changed files refreshed). Its `importance` block names at most four folder groups to
+ask, where the predicted level and measured use disagree first. Ask the person about each group as a predicted-answer
+question (`AskUserQuestion`, your predicted level first, its one reason, the group's size and how many were used in
+90 days); the levels are core (kept fresh, reviewed first), supporting (used) and peripheral (archivable when
+unused). Apply each answer to the group's `unconfirmed_ids` in one batch, with exceptions the person names:
+
+```bash
+echo '{"updates": [{"type": "source", "id": "<id>", "importance": "core"}, ...]}' | empirica update-artifacts -
+```
+
+Four questions a pass at most: the rest come back next pass. Then the most-cited sources nobody has reviewed: read
+each, record `source-update --source-id <id> --review valid|stale|superseded|irrelevant`. At registration, pass your
+predicted `--importance` to `source-add`; it stays unconfirmed until a pass asks.
 
 ### 4 — Verify
 
