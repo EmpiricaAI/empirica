@@ -5,6 +5,50 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.2] - 2026-12-09
+
+### Added
+
+- **Web pages as sources.** POSTFLIGHT lists the web pages the transaction fetched that look like sources: a page a
+  later finding or decision names comes first. Each candidate comes with one call that registers the page and links
+  it. `--cite-url <url>` alone cites a page. A public page gives its title and a snapshot of what it said that day,
+  kept under `.empirica/sources/web/` (never committed), and is registered shared. A private address, a link carrying
+  a token, or a sign-in page is cited without a snapshot. `sources.web_candidates` in `.empirica/project.yaml` sets
+  how many candidates to list.
+- **A source's importance and relevance.** Importance is set by a person: core, supporting or peripheral. The AI
+  predicts it at registration (`source-add --importance`), and the gardening pass asks about up to four folder groups
+  at a time. Relevance is measured as active, dormant or unused over 90 days, from citations, reads, opens and open
+  goals. `sources-check` names the groups to ask, the most-cited sources nobody has reviewed, and archive candidates:
+  sources confirmed peripheral and unused for 90 days.
+- **Sources belong to goals and to one practice.** A new source is tied to the goal it was added for. Past ones are
+  back-filled from their transaction with `sources-check --apply` and marked inferred. A file in another practice's
+  repository points at that practice's own source, `practice://<owner>/<id>`. If the owner keeps it local, only its
+  title, owner and path show.
+- **Bibliographies.** `sources-map --bibliography --goal-id <id>` or `--document <path>` prints numbered entries with
+  title, address, date read and snapshot hash, ready to paste into a deliverable.
+- **Keeping sources fresh.** `sources-check` shows where a missing file went and lists sources whose file changed.
+  It suggests addresses for sources recorded by title only, and lists web pages a practice keeps reading without
+  registering them. `--apply` re-points the certain moves, refreshes changed sources, and re-sends a body only where
+  Cortex already holds one.
+- **Reviews and deletion on request.** `source-update --review valid|stale|superseded|irrelevant` records that a person
+  read the source. `--delete-snapshot --reason` removes a snapshot a client asked not to keep, while the citation and
+  an audit entry stay.
+- **Documents that arrive by shell.** POSTFLIGHT lists documents added by `cp`, `mv`, `git mv` or a commit during the
+  transaction that are not registered, with the command for each. A moved source gets a re-point.
+
+### Changed
+
+- **A check is not a review.** `sources-check` records when it checked each source (`last_checked_at`,
+  `check_verdict`). It no longer marks every source whose file exists as reviewed. Migrations 082 and 084 move the old
+  stamps out of the review fields.
+
+### Fixed
+
+- `practice-context --ai-id <name>` says which other seats share the name, each with its full address. Showing only
+  your own seat misled a send.
+- A source outside the practice opens when this machine added it and its path has no hidden folder. A Cortex link and
+  a folder say what they are.
+
 ## [1.18.1] - 2026-12-07
 
 ### Added
