@@ -3910,6 +3910,37 @@ def handle_source_archive_command(args):
             db.close()
 
 
+def _print_bibliography(args) -> int:
+    """sources-map --bibliography (goal e48f3a0f): the numbered sources of a goal (--goal-id) or a document
+    (--document), each with title, address, date read and snapshot hash; markdown, or JSON with --output json."""
+    from empirica.core import bibliography as bib
+    from empirica.core.source_prompt import _db_practice_root
+    from empirica.data.session_database import SessionDatabase
+
+    goal_id, document = getattr(args, "goal_id", None), getattr(args, "document", None)
+    if bool(goal_id) == bool(document):
+        print("sources-map --bibliography needs exactly one of --goal-id or --document", file=sys.stderr)
+        return 2
+    db = SessionDatabase()
+    try:
+        if document:
+            path = Path(document)
+            if not path.is_file():
+                print(f"sources-map --bibliography: no such document: {document}", file=sys.stderr)
+                return 1
+            entries = bib.for_document(db.conn, path, _db_practice_root(db.conn))
+        else:
+            entries = bib.for_goal(db.conn, goal_id)
+    finally:
+        db.close()
+    fmt = "json" if getattr(args, "output", "human") == "json" else "markdown"
+    if fmt == "json":
+        print(json.dumps({"ok": True, "count": len(entries), "entries": entries}, indent=2))
+    else:
+        print(bib.render(entries) if entries else "No sources cited.")
+    return 0
+
+
 def handle_sources_map_command(args):
     """Handle sources-map command — cross-mesh source discoverability view.
 
@@ -3926,6 +3957,8 @@ def handle_sources_map_command(args):
       - discoverable (--global only): sources from OTHER projects'
         per-project Qdrant collections, filtered to item_type='source'
     """
+    if getattr(args, "bibliography", False):
+        return _print_bibliography(args)
     db = None
     try:
         from empirica.data.session_database import SessionDatabase

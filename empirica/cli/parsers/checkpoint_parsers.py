@@ -1678,6 +1678,17 @@ def add_checkpoint_parsers(subparsers):
     sources_map_parser.add_argument(
         "--limit", type=int, default=20, help="Max cross-mesh results to surface (default: 20)"
     )
+    sources_map_parser.add_argument(
+        "--bibliography",
+        action="store_true",
+        help=(
+            "A numbered bibliography instead of the map: title, URL or path, date read, snapshot hash. With --goal-id, "
+            "the sources the goal's artifacts cite (first cited first); with --document, the registered sources its "
+            "text names (in order). Markdown to paste into a deliverable; --output json for the fields."
+        ),
+    )
+    sources_map_parser.add_argument("--goal-id", dest="goal_id", help="With --bibliography: the goal (id or prefix)")
+    sources_map_parser.add_argument("--document", help="With --bibliography: the document whose sources to list")
     sources_map_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     sources_map_parser.add_argument("--verbose", action="store_true", help="Show detailed info")
 
