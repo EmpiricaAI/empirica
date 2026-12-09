@@ -80,6 +80,69 @@ def _content_hash(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def _find_source(cur, source_id: str):
+    """The source row for an id or unique prefix, or None after saying why (not found, or ambiguous)."""
+    cur.execute(
+        "SELECT id, title, source_url, canonical_path, content_hash, lifecycle_audit_log "
+        "FROM epistemic_sources WHERE id = ? OR id LIKE ? LIMIT 2",
+        (source_id, f"{source_id}%"),
+    )
+    rows = cur.fetchall()
+    if not rows:
+        print(json.dumps({"ok": False, "error": f"Source not found: {source_id}"}))
+        return None
+    if len(rows) > 1:
+        print(json.dumps({"ok": False, "error": f"Source ID '{source_id}' is ambiguous — use the full UUID."}))
+        return None
+    return rows[0]
+
+
+def _delete_snapshot(db, source_id: str, canonical_path, content_hash, reason) -> int:
+    """Delete a web snapshot on request (goal e48f3a0f): the file under <practice>/.empirica/sources/web/ goes, and every
+    source sharing it (snapshots are stored by content) loses its content identity and gains a
+    snapshot_deleted_on_request audit event with the reason and the deleted copy's hash; the citations stay. Anything
+    outside the snapshot folder is refused: this never deletes a practice's own documents. Cortex's copies are named,
+    for cortex to delete."""
+    from empirica.core.source_prompt import _db_practice_root
+
+    def say(payload: dict) -> int:
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("ok") else 1
+
+    if not str(reason or "").strip():
+        return say({"ok": False, "source_id": source_id, "error": "--reason is required (who asked, and why)"})
+    root = _db_practice_root(db.conn)
+    folder = (root / ".empirica" / "sources" / "web").resolve() if root else None
+    target = (root / str(canonical_path or "")).resolve() if root and canonical_path else None
+    if not (folder and target and target.parent == folder):
+        return say({"ok": False, "source_id": source_id, "error": "not a web snapshot: nothing deleted"})
+    sharing = db.conn.execute(
+        "SELECT id, lifecycle_audit_log, cortex_uuid FROM epistemic_sources WHERE canonical_path = ?", (canonical_path,)
+    ).fetchall()
+    target.unlink(missing_ok=True)
+    now = time.time()
+    for sid, log, _cuuid in sharing:
+        try:
+            audit = json.loads(log) if log else []
+        except (TypeError, ValueError):
+            audit = []
+        audit = audit if isinstance(audit, list) else []
+        audit.append({"event": "snapshot_deleted_on_request", "at": now, "reason": str(reason).strip(),
+                      "content_hash": content_hash})  # fmt: skip
+        db.conn.execute(
+            "UPDATE epistemic_sources SET canonical_path = NULL, content_hash = NULL, size_bytes = NULL, "
+            "lifecycle_audit_log = ? WHERE id = ?",
+            (json.dumps(audit), sid),
+        )
+    db.conn.commit()
+    cortex = [c for _s, _l, c in sharing if c]
+    return say({
+        "ok": True, "source_id": source_id, "deleted": str(target), "cleared": [s for s, _l, _c in sharing],
+        "cortex_copies": cortex,
+        "next": "Cortex may hold copies of these: ask cortex to delete the bodies of " + ", ".join(cortex) if cortex else None,
+    })  # fmt: skip
+
+
 def handle_source_update_command(args):
     """source-update --source-id <id> — re-fetch + recompute content identity + audit."""
     db = None
@@ -92,19 +155,12 @@ def handle_source_update_command(args):
         db = SessionDatabase()
         cur = db.conn.cursor()
         # Resolve full id from a prefix (matches source-archive / log-artifacts UX).
-        cur.execute(
-            "SELECT id, title, source_url, canonical_path, content_hash, lifecycle_audit_log "
-            "FROM epistemic_sources WHERE id = ? OR id LIKE ? LIMIT 2",
-            (source_id, f"{source_id}%"),
-        )
-        rows = cur.fetchall()
-        if not rows:
-            print(json.dumps({"ok": False, "error": f"Source not found: {source_id}"}))
+        row = _find_source(cur, source_id)
+        if row is None:
             return 1
-        if len(rows) > 1:
-            print(json.dumps({"ok": False, "error": f"Source ID '{source_id}' is ambiguous — use the full UUID."}))
-            return 1
-        full_id, title, source_url, canonical_path, old_hash, audit_json = rows[0]
+        full_id, title, source_url, canonical_path, old_hash, audit_json = row
+        if getattr(args, "delete_snapshot", False):
+            return _delete_snapshot(db, full_id, canonical_path, old_hash, getattr(args, "reason", None))
 
         # Re-point (gardening "replant"): a source whose file MOVED is not dead, it is
         # mislocated — and until now the CLI could only re-fetch, never re-target, so a

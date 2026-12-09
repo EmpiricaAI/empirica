@@ -1739,6 +1739,17 @@ def add_checkpoint_parsers(subparsers):
         ),
     )
     source_update_parser.add_argument(
+        "--delete-snapshot",
+        dest="delete_snapshot",
+        action="store_true",
+        help=(
+            "Delete the source's web snapshot on request (a client engagement may require it): the copy under "
+            ".empirica/sources/web/ goes, for every source sharing it; the citation stays, with an audit entry giving "
+            "--reason and the deleted copy's hash. Never deletes a practice's own documents. Needs --reason."
+        ),
+    )
+    source_update_parser.add_argument("--reason", help="With --delete-snapshot: who asked, and why")
+    source_update_parser.add_argument(
         "--review",
         choices=["valid", "stale", "superseded", "irrelevant"],
         help=(
