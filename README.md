@@ -449,20 +449,21 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.1
+## What's New in 1.18.2
 
-- Held citations, a per-practice setting, off by default
-- A guide to working with the AI as a pair programmer
-- Archiving a source updates Cortex correctly
-- `plugin-sync` keeps its record of installed skills current, so a skill retired later is still removed; `-hv` before a removed command shows help.
-- The guides index lists every guide, with the upgrade guides first; command counts in the README and ARCHITECTURE follow the 1.18.0 removals.
+- Web pages as sources
+- A source's importance and relevance
+- Sources belong to goals and to one practice
+- Bibliographies
+- Keeping sources fresh
+- Reviews and deletion on request
 
-The full entry is in the [CHANGELOG](CHANGELOG.md).
+Plus 4 more entries in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.1** — Held citations, a per-practice setting, off by default
 - **1.18.0** — A release that removes, and adds no behaviour.
-- **1.17.23** — `empirica auth login --remote` shows key hints in a terminal
 
 ## What's Coming
 
@@ -470,7 +471,7 @@ Empirica's own forecast, made in 1.17.23 from its open work, the demand it has m
 
 | Direction | Confidence | Why we expect it | What would change our mind |
 |---|---|---|---|
-| **Sessions say which conversation they belong to**: At least 9 in 10 sessions created in Claude Code under a 1.18 release record the conversation they belong to, so the per-practitioner statusline counts are real. | 80% (measured, planned) | Measured on this practice before 1.17.23: 0 of 868 sessions recorded it, because the id came only from a terminal file that was stale. 1.17.23 reads the conversation's own environment variable inside its process tree; checked live in a shell, a sandbox and an inherited terminal pane. | Count sessions created after the 1.18.0 tag in a practice used from Claude Code, and find fewer than 90% with a practitioner id. |
+| **Sessions say which conversation they belong to**: At least 9 in 10 sessions created in Claude Code under a 1.18 release record the conversation they belong to, so the per-practitioner statusline counts are real. | 75% (measured, planned) | Measured on this practice before 1.17.23: 0 of 868 sessions recorded it, because the id came only from a terminal file that was stale. 1.17.23 reads the conversation's own environment variable inside its process tree; checked live in a shell, a sandbox and an inherited terminal pane. | Count sessions created after the 1.18.0 tag in a practice used from Claude Code, and find fewer than 90% with a practitioner id. |
 | **Sources travel in groups and from outside the practice**: Within the 1.18 line, several sources can be sent to a phone or shared in one message, and a source whose file lives outside the practice can be shown without reading anything the practice does not own. | 55% (reviewed, planned) | Both are designed on the core side and depend on one change in the show service to accept a list; the single-source path they extend was verified on the phone, both cockpit panes and the browser in 1.17.22. | By the 1.18.5 tag, sending two sources in one command produces two separate links, or showing a source whose file is outside the practice either fails or reads that file without the owner's consent. |
 | **The transaction, not the session, is the unit of work**: 1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, a goal's status changes are kept as history, and one command creates a project. | 50% (reviewed, planned) | Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a history table and the merge of the two project-creation commands are designed but not built. A minor release is reserved for a change in how Empirica works, which this is. | In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice; or two separate commands still create projects. |
 | **Searched findings name their source where a practice asks for it**: In a practice that turns on held citations, at least 1 in 4 findings tagged as coming from a search, logged during the 1.18 line, link to the source they came from. | 45% (measured, planned) | Measured for this forecast: 0 of 17 search-tagged findings cited a source in the three days after a prompt to cite shipped, and 5 of 233 in the month before. A prompt alone does not move it; POSTFLIGHT holding produced documents to registration did. Held citations follow that pattern behind a per-practice setting, off by default, so no one is forced to cite. | In this practice, with held citations on, count search-tagged findings logged between the release that adds the setting and the 1.18.5 tag; fewer than 25% have a source link. |

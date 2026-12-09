@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.18.1
-**Generated:** 2026-12-07 12:04:41 UTC
+**Framework version:** 1.18.2
+**Generated:** 2026-12-09 15:14:57 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -641,7 +641,7 @@ Log a discovery — something concrete you NOW know that wasn't obvious before. 
 - `--cite` — optional
   Inline source: create + link a source in one call (kills the source-add→--source two-step). Value is the source title; pair with --cite-url / --cite-type.
 - `--cite-url` — optional
-  URL/path for the --cite inline source.
+  URL/path for the inline source; enough on its own. A web page is fetched once for its title and a snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared.
 - `--cite-type` — optional · default=`reference`
   Source type for --cite (reference, doc, paper, url, design, …). Default: reference.
 - `--entity-type` — optional · type=`choice` · choices={project, organization, contact, engagement}
@@ -715,7 +715,7 @@ Log an open question — something you'd need to know before acting confidently,
 - `--cite` — optional
   Inline source: create + link a source in one call (kills the source-add→--source two-step). Value is the source title; pair with --cite-url / --cite-type.
 - `--cite-url` — optional
-  URL/path for the --cite inline source.
+  URL/path for the inline source; enough on its own. A web page is fetched once for its title and a snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared.
 - `--cite-type` — optional · default=`reference`
   Source type for --cite (reference, doc, paper, url, design, …). Default: reference.
 - `--entity-type` — optional · type=`choice` · choices={project, organization, contact, engagement}
@@ -827,7 +827,7 @@ Log an approach that didn't work. Use when you tried something and the result ru
 - `--cite` — optional
   Inline source: create + link a source in one call (kills the source-add→--source two-step). Value is the source title; pair with --cite-url / --cite-type.
 - `--cite-url` — optional
-  URL/path for the --cite inline source.
+  URL/path for the inline source; enough on its own. A web page is fetched once for its title and a snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared.
 - `--cite-type` — optional · default=`reference`
   Source type for --cite (reference, doc, paper, url, design, …). Default: reference.
 - `--entity-type` — optional · type=`choice` · choices={project, organization, contact, engagement}
@@ -888,7 +888,7 @@ Log a belief you're acting on without verification. Use when proceeding requires
 - `--cite` — optional
   Inline source: create + link a source in one call (kills the source-add→--source two-step). Value is the source title; pair with --cite-url / --cite-type.
 - `--cite-url` — optional
-  URL/path for the --cite inline source.
+  URL/path for the inline source; enough on its own. A web page is fetched once for its title and a snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared.
 - `--cite-type` — optional · default=`reference`
   Source type for --cite (reference, doc, paper, url, design, …). Default: reference.
 - `--visibility` — optional · type=`choice` · choices={public, shared, local}
@@ -933,7 +933,7 @@ Log a deliberate choice between alternatives. Use at every fork: which library, 
 - `--cite` — optional
   Inline source: create + link a source in one call (kills the source-add→--source two-step). Value is the source title; pair with --cite-url / --cite-type.
 - `--cite-url` — optional
-  URL/path for the --cite inline source.
+  URL/path for the inline source; enough on its own. A web page is fetched once for its title and a snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared.
 - `--cite-type` — optional · default=`reference`
   Source type for --cite (reference, doc, paper, url, design, …). Default: reference.
 - `--entity-type` — optional · type=`choice` · choices={project, organization, contact, engagement}
@@ -996,7 +996,7 @@ Log an error YOU made + how to prevent it. Use when you introduced a bug, mis-ap
 - `--cite` — optional
   Inline source: create + link a source in one call (kills the source-add→--source two-step). Value is the source title; pair with --cite-url / --cite-type.
 - `--cite-url` — optional
-  URL/path for the --cite inline source.
+  URL/path for the inline source; enough on its own. A web page is fetched once for its title and a snapshot of what it said (kept under .empirica/sources/web/, never committed) and registers as shared.
 - `--cite-type` — optional · default=`reference`
   Source type for --cite (reference, doc, paper, url, design, …). Default: reference.
 - `--visibility` — optional · type=`choice` · choices={public, shared, local}
@@ -1059,6 +1059,8 @@ Register external material as a citable source. Use for any evidence outside the
   Source created — output produced by action (source OUT)
 - `--confidence` — optional · type=`float` · default=`0.7`
   Confidence in source quality (0.0-1.0, default: 0.7)
+- `--importance` — optional · type=`choice` · choices={core, supporting, peripheral}
+  Your prediction of how much this source matters: core (kept fresh, reviewed first), supporting (used) or peripheral (can be archived when unused). Stored unconfirmed; a person confirms it per folder group in the gardening pass (sources-check lists the groups to ask).
 - `--visibility` — optional · type=`choice` · choices={public, shared, local}
   Visibility tier (default: local — sharing is opt-in). public=world-shareable, shared=org-visible, local=kept off Cortex; the other practices on this machine can read it. Required for cross-mesh source-map participation.
 - `--session-id` — optional
@@ -1163,6 +1165,12 @@ Show the cross-mesh source map for the current project. Locally owned sources (f
   Filter by source type (document, code, web, api, etc.)
 - `--limit` — optional · type=`int` · default=`20`
   Max cross-mesh results to surface (default: 20)
+- `--bibliography` — optional · flag
+  A numbered bibliography instead of the map: title, URL or path, date read, snapshot hash. With --goal-id, the sources the goal's artifacts cite (first cited first); with --document, the registered sources its text names (in order). Markdown to paste into a deliverable; --output json for the fields.
+- `--goal-id` — optional
+  With --bibliography: the goal (id or prefix)
+- `--document` — optional
+  With --bibliography: the document whose sources to list
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag
@@ -1207,6 +1215,8 @@ Probe the http(s) URLs in this project's epistemic sources and surface link-rot 
   Per-URL probe timeout in seconds (default: 6.0)
 - `--staleness-days` — optional · type=`int`
   Only re-probe sources older than N days (fresh ones presumed live); 0 probes everything. Default: the practice's hygiene_policy source_staleness_days (30).
+- `--apply` — optional · flag
+  Fix what can be fixed safely, through source-update: re-point each missing local source whose file moved (a rename git recorded, or the same name with the same content), keeping its id and links; and refresh the recorded content of each source whose file changed (a shared source whose body Cortex holds gets the new body). Without it both are only listed. A file matched by name alone is never re-pointed automatically.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
@@ -1237,6 +1247,12 @@ Re-fetch a source and recompute its content identity (content_hash / size / mime
   Source UUID (or unique prefix) to re-fetch
 - `--url` — optional
   Re-point the source at a new path/URL (gardening 'replant'). A source whose file MOVED is mislocated, not dead — without this it had to be archived and re-added, losing its id and every sourced_from edge pointing at it. The move is recorded in lifecycle_audit_log.
+- `--delete-snapshot` — optional · flag
+  Delete the source's web snapshot on request (a client engagement may require it): the copy under .empirica/sources/web/ goes, for every source sharing it; the citation stays, with an audit entry giving --reason and the deleted copy's hash. Never deletes a practice's own documents. Needs --reason.
+- `--reason` — optional
+  With --delete-snapshot: who asked, and why
+- `--review` — optional · type=`choice` · choices={valid, stale, superseded, irrelevant}
+  Record your review of the source after reading it: valid (it holds), stale (aged), superseded (another source replaced it) or irrelevant. A review is a practitioner's verdict; sources-check only checks that the file is there or the URL answers. sources-check lists the most-cited sources nobody has reviewed.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag

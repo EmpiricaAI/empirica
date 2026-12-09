@@ -356,14 +356,19 @@ items:
   - id: practitioner-recorded
     title: Sessions say which conversation they belong to
     prediction: "At least 9 in 10 sessions created in Claude Code under a 1.18 release record the conversation they belong to, so the per-practitioner statusline counts are real."
-    confidence: 0.8
+    confidence: 0.75
     evidence: measured
     basis: "Measured on this practice before 1.17.23: 0 of 868 sessions recorded it, because the id came only from a terminal file that was stale. 1.17.23 reads the conversation's own environment variable inside its process tree; checked live in a shell, a sandbox and an inherited terminal pane."
     falsifier: "Count sessions created after the 1.18.0 tag in a practice used from Claude Code, and find fewer than 90% with a practitioner id."
-    horizon: "1.18.2"
+    horizon: "1.19.0"
     steered: true
     status: predicted
     made_in: "1.17.23"
+    revisions:
+      - "on": "2026-12-09"
+        from: 0.8
+        to: 0.75
+        reason: Not testable at its 1.18.2 horizon. Sessions are long-lived, so few new ones exist to count. This practice created one session after the 1.18.0 tag, and it records its practitioner (1 of 1). The research practice's current session dates from 2026-11-14, before the fix, and research, workspace, cortex and outreach created none. The horizon moves to 1.19.0, where transactions become the unit and more sessions will have been created. The confidence drops a little, because the population is smaller than the prediction assumed.
 
   - id: citations-held
     title: Searched findings name their source where a practice asks for it
