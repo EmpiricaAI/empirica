@@ -554,6 +554,30 @@ def _format_importance(imp: dict) -> list[str]:
     return lines
 
 
+def _with_url_suggestions(not_a_locator: list[dict], project_root: Path | None) -> list[dict]:
+    """Each title-only source with the pages this practice read that it most likely names, and the command that
+    re-points it to the first (goal e48f3a0f). Unchanged when nothing can be told; never raises."""
+    if not not_a_locator or project_root is None:
+        return not_a_locator
+    try:
+        import shlex
+
+        from empirica.core.web_sources import suggest_urls
+
+        texts = {r.get("id"): f"{r.get('title') or ''} {r.get('url') or ''}" for r in not_a_locator}
+        found = suggest_urls(list(texts.values()), project_root)
+    except Exception:
+        return not_a_locator
+    out = []
+    for r in not_a_locator:
+        urls = found.get(texts[r.get("id")]) or []
+        if urls:
+            r = {**r, "suggested_urls": urls,
+                 "command": f"empirica source-update --source-id {r.get('id')} --url {shlex.quote(urls[0])}"}  # fmt: skip
+        out.append(r)
+    return out
+
+
 def _format_moved(moved: list[dict]) -> list[str]:
     if not moved:
         return []
@@ -620,7 +644,10 @@ def _format_human(result: dict) -> str:
         if not_a_locator:
             lines.append(f"  Not a locator:    {len(not_a_locator)}  (source_url holds a title — re-point these)")
             for r in not_a_locator[:5]:
-                lines.append(f"    - {str(r.get('title'))[:44]}")
+                hint = f" — likely {r['suggested_urls'][0]}" if r.get("suggested_urls") else ""
+                lines.append(f"    - {str(r.get('title'))[:44]}{hint}")
+            if any(r.get("suggested_urls") for r in not_a_locator):
+                lines.append("    (check a suggestion, then run its source-update command from --output json)")
 
     return "\n".join(lines)
 
@@ -839,6 +866,7 @@ def handle_sources_check_command(
     # reported clean. A source whose file is gone is exactly as dead as a 404.
     project_root = _project_root if _project_root is not None else _practice_root()
     local_ok, local_missing, not_a_locator, present = _check_local_sources(sources, project_root, verdicts)
+    not_a_locator = _with_url_suggestions(not_a_locator, project_root)
     apply = bool(getattr(args, "apply", False))
     changed = _apply_refresh(find_changed(present, sources), apply, _refresh or _make_default_refresh())
 

@@ -301,6 +301,51 @@ def recurring_unregistered(conn, root: Path, min_conversations: int = 2, min_rea
     return ranked[:limit]
 
 
+def suggest_urls(titles: list[str], root, limit: int = 3) -> dict[str, list[str]]:
+    """For each title-only source, the pages this practice read in 90 days that it most likely names (goal e48f3a0f).
+    A page qualifies when the title names its site AND a word of its address (or it is the site's home page), or names
+    two words of its address; naming the site alone is not enough (four different Mistral pages would all get the same
+    one). Best first (site counts two, each address word one), then the more-read. A suggestion only, never applied."""
+    reads = practice_reads(root, days=90)
+    out: dict[str, list[str]] = {}
+    for title in titles:
+        words = _words(str(title or ""))
+        scored = []
+        for url, page in reads.items():
+            site = _site(url)
+            path_words = _path_words(url) - {site}  # the site's own name in its address is not a second match
+            site_hit = bool(site) and site in words
+            path_hits = len(path_words & words)
+            if (site_hit and (path_hits or not path_words)) or path_hits >= 2:
+                scored.append((2 * site_hit + path_hits, page["reads"], url))
+        scored.sort(key=lambda t: (-t[0], -t[1], t[2]))
+        out[title] = [u for _s, _r, u in scored[:limit]]
+    return out
+
+
+_FILLER = frozenset(
+    {"www", "com", "org", "net", "html", "htm", "php", "index", "the", "and", "for", "with", "en", "es"}
+)
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.split(r"[^a-z0-9]+", text.lower()) if len(w) >= 3 and not w.isdigit() and w not in _FILLER}
+
+
+def _path_words(url: str) -> set[str]:
+    from urllib.parse import urlparse
+
+    return _words(urlparse(url).path)
+
+
+def _site(url: str) -> str:
+    """The site's own name: zapier from www.zapier.com (empty when too short to identify it)."""
+    from urllib.parse import urlparse
+
+    labels = [x for x in (urlparse(url).hostname or "").lower().split(".") if x and x != "www"]
+    return labels[-2] if len(labels) >= 2 and len(labels[-2]) >= 4 else ""
+
+
 def _shown_log() -> Path:
     return _empirica_home() / "web_source_candidates.jsonl"
 
