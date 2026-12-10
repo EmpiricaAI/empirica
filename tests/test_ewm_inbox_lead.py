@@ -57,7 +57,7 @@ def test_renders_pending_messages(monkeypatch):
     assert "prop_01" in out
     assert "empirica.david.ecodex" in out
     assert "Message 1" in out
-    assert "summary body 1" in out
+    assert "summary body 1" not in out  # titles only since 2026-12-10: the excerpts were mostly FYIs
     # leads before nothing here, but must carry the react-protocol footer
     assert "empirica mailbox reply" in out
 
@@ -77,27 +77,26 @@ def test_full_length_proposal_id_is_not_truncated(monkeypatch):
     assert full_id in out  # complete id, copyable into `mailbox reply --parent-id`
 
 
-def test_caps_at_eight_with_overflow_pointer(monkeypatch):
+def test_caps_at_three_with_overflow_pointer(monkeypatch):
     mod = _load_hook()
     monkeypatch.setattr(mod, "_resolve_ai_id_for_poll", lambda: "empirica")
     proposals = [_prop(i) for i in range(1, 21)]  # 20 pending
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: _fake_run(_poll_json(proposals)))
     out = mod._build_pending_inbox_lead()
     assert "Pending mesh messages (20)" in out
-    assert "prop_08" in out  # 8th shown
-    assert "prop_09" not in out  # 9th elided
-    assert "and 12 more" in out
+    assert "prop_03" in out  # 3rd shown
+    assert "prop_04" not in out  # 4th elided
+    assert "and 17 more" in out
 
 
-def test_truncates_long_summaries(monkeypatch):
+def test_long_summaries_are_not_rendered(monkeypatch):
     mod = _load_hook()
     monkeypatch.setattr(mod, "_resolve_ai_id_for_poll", lambda: "empirica")
     p = _prop(1)
     p["summary"] = "x" * 500
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: _fake_run(_poll_json([p])))
     out = mod._build_pending_inbox_lead()
-    assert "…" in out
-    assert "x" * 500 not in out  # not the full 500-char body
+    assert "x" * 50 not in out  # no excerpt at all: the title says what it is
 
 
 def test_empty_inbox_returns_blank(monkeypatch):

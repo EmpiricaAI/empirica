@@ -102,17 +102,20 @@ def format_calibration_block(config: dict, now: float | None = None) -> str:
     for i in insights[:MAX_INSIGHTS]:
         lines.append(f"  - {_one_line(i['description'])}")
 
+    # One line, not one per exclusion: the reasons are bookkeeping the AI does not act on at session start (2026-12-10);
+    # they stay in .breadcrumbs.yaml.
     excluded = cal.get("excluded")
-    for item in (excluded if isinstance(excluded, list) else [])[:3]:
+    gone: list[str] = []
+    total = 0
+    for item in excluded if isinstance(excluded, list) else []:
         if not isinstance(item, dict):
             continue
-        names = [str(v) for v in (item.get("vectors") or []) if _NAME_RE.fullmatch(str(v))]
         count = item.get("observations")
-        if names and isinstance(count, int) and not isinstance(count, bool):
-            lines.append(
-                f"Excluded as known-bad measurements ({', '.join(names)}, {count:,} observations): "
-                f"{_one_line(item.get('reason') or 'no reason recorded')}"
-            )
+        if isinstance(count, int) and not isinstance(count, bool):
+            total += count
+            gone += [str(v) for v in (item.get("vectors") or []) if _NAME_RE.fullmatch(str(v)) and str(v) not in gone]
+    if gone and total:
+        lines.append(f"Excluded as known-bad: {', '.join(gone)} ({total:,} observations; reasons in .breadcrumbs.yaml)")
 
     ungrounded = cal.get("ungrounded")
     names = [str(u) for u in ungrounded if _NAME_RE.fullmatch(str(u))] if isinstance(ungrounded, list) else []

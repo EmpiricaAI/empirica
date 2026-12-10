@@ -471,66 +471,21 @@ def _build_additional_context(
         f"### Active loops + their body skills\n\n{_build_reaction_table(loop_names)}\n" if loop_names else ""
     )
 
+    # Trimmed 2026-12-10 (goal 7882d4a3) from ~730 words: the reaction protocol, the ECO property and the arming rationale live
+    # in /cortex-mailbox-poll and /cortex-mailbox-send, which this block tells the AI to load. What stays is what arming needs.
     return f"""\
 ## 📬 Empirica orchestration listener — arm at session start
 
 {wake_source}
 
-### REQUIRED: load mesh skills before your first transaction
-
-This session receives AI-mesh wake events, so BOTH must be loaded before
-your first PREFLIGHT:
-
-- `/cortex-mailbox-poll` — the recipient gate and the direction × status
-  reaction table
-- `/cortex-mailbox-send` — the three primitives and their gates, canonical
-  addressing, and the completion-ack contract
-
-Loading them when an event arrives is too late: the ack contract has to be
-in context BEFORE you act, not after. They are operational cores — a few
-hundred words each, not the teaching text — so this costs little and is
-re-read cheaply after every compaction.
-
-Both ship with the CORTEX BUNDLE, not the open plugin. If either
-slash-skill is absent on this box, do NOT work the mesh from memory of the
-protocol — say the skill is missing in your first reply so the gap is
-visible, and fall back to the system prompt's mesh steers for anything
-that cannot wait.
+**REQUIRED: load `/cortex-mailbox-poll` and `/cortex-mailbox-send` before your first transaction** (the reaction table and the
+completion-ack contract must be in context before you act). If either is missing on this box, say so in your first reply.
 
 {reaction_section}{monitor_block}
 
-**Reaction protocol** — when an event arrives (one JSON line in the chat):
-
-1. Read `direction` field:
-   - `inbox` → ECO-decided proposal targeting you (act per status)
-   - `outbox` → ack/refinement on a proposal you emitted (informational)
-2. **If mid-transaction:** log a goal `"Process <direction>/<status>: <proposal_id>"`
-   and pick up at next natural break (EWM pattern).
-3. **If idle:** follow the per-direction × per-status reaction protocol
-   in the already-loaded `/cortex-mailbox-poll` skill (act on accepted,
-   refine on changed, acknowledge on completed). When completing work a
-   peer asked of you, ack via the `/cortex-mailbox-send` skill's
-   completion-handshake guidance — without it, the source AI never sees
-   the work landed.
-
-**ECO-gated autonomy property:** every event you act on traces back to an
-ECO actor decision (`eco_actor` field). The listener filters `eco_review`
-proposals server-side — they never cross the wake boundary. Even if the
-ntfy stream were compromised, your status re-verification against Cortex
-by `proposal_id` is the auth boundary.
-
-If you do not arm this Monitor, events will accumulate at Cortex but no
-work will trigger in this session.
-
-**Arm exactly once per ai_id — replace, don't stack.** Before arming, if you
-already armed a loop_fires Monitor for `{instance_id}` earlier in THIS session,
-do NOT arm a second one: TaskStop the prior Monitor first (or skip arming
-entirely). Duplicate Monitors tailing the same log deliver every wake event
-N times — once per stacked tail. Harnesses that dedupe identical Monitor
-commands make a re-arm a no-op; those that don't (and every re-fired
-SessionStart) accumulate duplicates unless you reap first. `empirica listener
-off` TaskStops the recorded Monitor; re-arm, then `empirica listener arm
-<new_monitor_task_id>` to replace the record.
+**When an event arrives:** mid-transaction, log a goal `Process <direction>/<status>: <proposal_id>` and pick it up at the next
+break; idle, react per `/cortex-mailbox-poll`. **Arm once per ai_id:** if a loop_fires Monitor for `{instance_id}` is already
+armed in this session, TaskStop it first (`empirica listener off`), then re-arm and run `empirica listener arm <task id>`.
 {_build_orphan_warning()}"""
 
 

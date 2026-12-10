@@ -105,7 +105,7 @@ def test_this_practices_own_specimen(hook, monkeypatch):
     block = _render(hook, monkeypatch, _payload(returned=20, matched=28, has_more=True))
 
     assert _headline_number(block) == 28
-    assert "…and 20 more" in block, "the overflow line must count from the true total, not the page"
+    assert "…and 25 more" in block, "the overflow line must count from the true total, not the page"
 
 
 def test_a_truncated_poll_does_not_advertise_a_command_that_reproduces_it(hook, monkeypatch):
@@ -129,7 +129,7 @@ def test_an_untruncated_poll_keeps_the_simple_command(hook, monkeypatch):
 
     assert _headline_number(block) == 12
     assert "--limit" not in block
-    assert "…and 4 more" in block
+    assert "…and 9 more" in block
 
 
 def test_an_older_cortex_without_matched_still_renders(hook, monkeypatch):

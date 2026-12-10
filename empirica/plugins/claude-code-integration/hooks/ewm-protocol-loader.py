@@ -489,7 +489,9 @@ def _build_pending_inbox_lead() -> str:
         return ""
 
     total = matched if isinstance(matched, int) and matched >= len(proposals) else len(proposals)
-    shown = proposals[:8]
+    shown = proposals[
+        :3
+    ]  # titles only, three of them: the 300-character excerpts of eight were mostly FYIs (2026-12-10)
     lines = [f"## 📬 Pending mesh messages ({total}) — handle these FIRST", ""]
     for p in shown:
         # Full id, NOT truncated: it's copied verbatim into `mailbox show <id>` /
@@ -500,12 +502,7 @@ def _build_pending_inbox_lead() -> str:
         status = p.get("status") or "?"
         ptype = p.get("type") or "?"
         title = (p.get("title") or "").strip()
-        summary = " ".join((p.get("summary") or "").split())
-        if len(summary) > 300:
-            summary = summary[:300] + "…"
         lines.append(f"- **[{pid}]** from `{src}` ({status}, {ptype}) — {title}")
-        if summary:
-            lines.append(f"  {summary}")
     if total > len(shown):
         lines.append("")
         # When the POLL itself was truncated, "the full list" is not one command
