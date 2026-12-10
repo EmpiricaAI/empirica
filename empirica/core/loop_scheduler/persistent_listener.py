@@ -245,6 +245,50 @@ _LAUNCHD_LISTENER_TEMPLATE = """\
 """
 
 
+def _merged_path(existing: str, template: str) -> str:
+    """The existing PATH entries first, in their order, then the template's that are missing."""
+    parts = [p for p in existing.split(":") if p]
+    return ":".join(parts + [p for p in template.split(":") if p and p not in parts])
+
+
+def _keep_launchd_environment(plist_file: Path, rendered: str) -> str:
+    """``rendered`` with the existing plist's EnvironmentVariables kept: its keys stay, the template's fill gaps, and PATH
+    keeps its own entries first (goal 47cf77a2: a reinstall dropped a seat's wake keys and its ~/.local/bin, and the wake
+    service stopped after every ecosystem update). The template itself when there is nothing to keep or it cannot be read."""
+    import plistlib
+
+    try:
+        old_env = plistlib.loads(plist_file.read_bytes()).get("EnvironmentVariables") or {}
+    except Exception:
+        return rendered
+    new = plistlib.loads(rendered.encode("utf-8"))
+    env = dict(new.get("EnvironmentVariables") or {})
+    merged = {**env, **{k: v for k, v in old_env.items() if k != "PATH"}}
+    if old_env.get("PATH"):
+        merged["PATH"] = _merged_path(str(old_env["PATH"]), str(env.get("PATH") or ""))
+    if merged == env:
+        return rendered
+    new["EnvironmentVariables"] = merged
+    return plistlib.dumps(new).decode("utf-8")
+
+
+def _keep_systemd_environment(unit_file: Path, rendered: str) -> str:
+    """``rendered`` with the existing unit's Environment= and EnvironmentFile= lines kept, placed after Type= (goal 47cf77a2).
+    Drop-ins (``<unit>.service.d/``) survive a reinstall on their own and are the better place for them."""
+    try:
+        old = unit_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return rendered
+    keep = [line for line in old if line.startswith(("Environment=", "EnvironmentFile=")) and line not in rendered]
+    if not keep:
+        return rendered
+    lines = rendered.splitlines()
+    at = next((i + 1 for i, line in enumerate(lines) if line.startswith("Type=")), None)
+    if at is None:
+        at = next((i + 1 for i, line in enumerate(lines) if line.strip() == "[Service]"), len(lines))
+    return "\n".join([*lines[:at], *keep, *lines[at:]]) + "\n"
+
+
 # ─── Dataclasses ────────────────────────────────────────────────────────
 
 
@@ -343,14 +387,12 @@ class PersistentListenerService:
         self._purge_legacy_systemd_unit(ai_id)
         unit_name = _unit_name(ai_id)
         unit_file = _systemd_user_dir() / f"{unit_name}.service"
-        unit_file.write_text(
-            _SYSTEMD_LISTENER_TEMPLATE.format(
-                ai_id=ai_id,
-                empirica_bin=self.empirica_bin,
-                log_path=log_path,
-            ),
-            encoding="utf-8",
+        rendered = _SYSTEMD_LISTENER_TEMPLATE.format(
+            ai_id=ai_id,
+            empirica_bin=self.empirica_bin,
+            log_path=log_path,
         )
+        unit_file.write_text(_keep_systemd_environment(unit_file, rendered), encoding="utf-8")
         _systemctl("daemon-reload", check=True)
         _systemctl("enable", "--now", f"{unit_name}.service", check=True)
         logger.info("Installed systemd listener service: %s", unit_file)
@@ -365,18 +407,17 @@ class PersistentListenerService:
         """
         self._purge_legacy_launchd_plist(ai_id)
         plist_file = _launchd_agents_dir() / f"com.empirica.listener.{_safe(ai_id)}.plist"
+        rendered = _LAUNCHD_LISTENER_TEMPLATE.format(
+            ai_id=ai_id,
+            ai_id_safe=_safe(ai_id),
+            empirica_bin=self.empirica_bin,
+            log_path=log_path,
+        )
+        merged = _keep_launchd_environment(plist_file, rendered)  # read before anything touches the old file
         # If a previous version is loaded, unload first so launchctl picks up the new file
         if plist_file.exists():
             _launchctl("unload", str(plist_file), check=False)
-        plist_file.write_text(
-            _LAUNCHD_LISTENER_TEMPLATE.format(
-                ai_id=ai_id,
-                ai_id_safe=_safe(ai_id),
-                empirica_bin=self.empirica_bin,
-                log_path=log_path,
-            ),
-            encoding="utf-8",
-        )
+        plist_file.write_text(merged, encoding="utf-8")
         _launchctl("load", "-w", str(plist_file), check=True)
         logger.info("Installed launchd listener service: %s", plist_file)
         return plist_file
