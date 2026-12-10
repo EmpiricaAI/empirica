@@ -195,3 +195,27 @@ def test_goals_ready_reads_on_a_compound_line(command):
     reads; it was on the gate's tier-1 list but not on discipline mode's by-name reads."""
     answer = _judge(command)
     assert answer["trivial"] and answer.get("read"), answer
+
+
+def test_every_tier1_entry_is_free_in_discipline_mode_or_excluded_by_name():
+    """One source of truth: discipline mode's reads derive from the tier-1 list, so the two cannot drift (35 of 62 had)."""
+    loose = [
+        p for p in gate.EMPIRICA_TIER1_PREFIXES
+        if p.strip() not in gate.DISCIPLINE_NOT_FREE_TIER1 and not gate.empirica_command_free_in_discipline(p.strip())
+    ]  # fmt: skip
+    assert loose == []
+    assert all(any(p.strip() == x for p in gate.EMPIRICA_TIER1_PREFIXES) for x in gate.DISCIPLINE_NOT_FREE_TIER1)
+
+
+@pytest.mark.parametrize("command", ["empirica listener on | tail -1", "empirica sentinel off; echo done"])
+def test_control_verbs_stay_judged_on_a_compound_line(command):
+    assert not (_judge(command).get("read"))
+
+
+def test_a_tier1_read_with_a_writing_option_is_not_a_read():
+    assert gate.empirica_command_only_reads("empirica doctor")
+    assert not gate.empirica_command_only_reads("empirica doctor --apply")
+    assert not gate.empirica_command_only_reads("empirica doctor --apply=all")
+    assert gate.empirica_command_only_reads(
+        "empirica doctor --applications"
+    )  # near miss: a word that only starts alike

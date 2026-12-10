@@ -1284,11 +1284,40 @@ EMPIRICA_READS_BY_NAME = (
 )
 
 
+#: Tier-1 entries that discipline mode does NOT run freely outside a transaction: they control a listener, loop, instance
+#: or the Sentinel, switch the project, or send. Every other tier-1 entry is a read there too, derived rather than copied:
+#: two hand-kept lists had drifted until 35 of 62 tier-1 reads were refused inside a compound line (David 2026-12-10).
+DISCIPLINE_NOT_FREE_TIER1 = frozenset(
+    {
+        "empirica project-switch",
+        "empirica sentinel",
+        "empirica loop",
+        "empirica listener",
+        "empirica instance",
+        "empirica notify",
+        "empirica tui",
+        "empirica project-bootstrap",  # records session context: the decision record classes it as changing state
+    }
+)
+
+
+def _tier1_reads() -> tuple[str, ...]:
+    return tuple(p.strip() for p in EMPIRICA_TIER1_PREFIXES if p.strip() not in DISCIPLINE_NOT_FREE_TIER1)
+
+
+#: An option that turns a tier-1 read into a write (`doctor --apply` repairs): a tier-1 line carrying one is not a read.
+_TIER1_WRITE_OPTIONS = ("--apply", "--fix", "--repair")
+
+
 def empirica_command_only_reads(cmd: str) -> bool:
-    """Does this empirica command only read? Its verb's name, or one of the reads whose name does not say so."""
-    return is_read_shaped_empirica_verb(cmd) or any(
+    """Does this empirica command only read? Its verb's name, one of the reads whose name does not say so, or a tier-1 entry
+    (less the control verbs above) without a writing option."""
+    if is_read_shaped_empirica_verb(cmd) or any(
         cmd == prefix or cmd.startswith(prefix + " ") for prefix in EMPIRICA_READS_BY_NAME
-    )
+    ):
+        return True
+    writes = any(t.split("=", 1)[0].startswith(_TIER1_WRITE_OPTIONS) for t in cmd.split()[2:])
+    return not writes and any(cmd == prefix or cmd.startswith(prefix + " ") for prefix in _tier1_reads())
 
 
 def empirica_command_free_in_discipline(cmd: str) -> bool:
