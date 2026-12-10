@@ -896,6 +896,61 @@ def _cited_item(item: dict, done) -> tuple[dict, int | None]:
     return chosen, None
 
 
+#: Cortex's cap on one list message (cortex ab53bc05).
+LIST_MAX = 20
+
+
+def _list_to_phone(args, refs: list[str], done) -> int:
+    """Several items as ONE notification whose link opens a list, to your phone or --share-with (goal 83bf57c0; David
+    2026-12-10: all or nothing, so a list never arrives partly; cortex ab53bc05: POST /v1/show with items). A local item
+    refuses the list: uploading one notifies on its own, so it goes alone with --upload-once."""
+    share_with = (getattr(args, "share_with", None) or "").strip()
+    to = getattr(args, "to", None) or "auto"
+    if to in ("pane", "browser"):
+        hint = "the pane and the browser show one item at a time; several go to the phone (--to phone) or --share-with"
+        return done({"ok": False, "error": "one_at_a_time", "hint": hint}, f"❌ {hint}")
+    if len(refs) > LIST_MAX:
+        hint = f"{len(refs)} items: one message carries up to {LIST_MAX}"
+        return done({"ok": False, "error": "too_many", "hint": hint}, f"❌ {hint}")
+    db = _open_db()
+    try:
+        items = [(ref, resolve(db.conn, ref.strip())) for ref in refs]
+    finally:
+        db.close()
+    missing = [ref for ref, item in items if item is None]
+    if missing:
+        hint = f"not in this practice (or the prefix matches several): {', '.join(missing)}; nothing was sent"
+        return done({"ok": False, "error": "not_found", "refs": missing, "hint": hint}, f"❌ {hint}")
+    local = [ref for ref, item in items if item and item["visibility"] == "local"]
+    if local:
+        hint = (
+            f"local, so they never leave this machine unasked: {', '.join(local)}. Share them with your organisation, or "
+            "send each alone with --upload-once; nothing was sent"
+        )
+        return done({"ok": False, "error": "local", "refs": local, "hint": hint}, f"❌ {hint}")
+    cortex_url, bearer = _cortex(args)
+    if not (cortex_url and bearer):
+        hint = "no Cortex sign-in on this machine (empirica auth login); the phone needs Cortex"
+        return done({"ok": False, "error": "no_cortex", "hint": hint}, f"❌ {hint}")
+    for _ref, item in items:
+        _ensure_body_on_cortex(item, cortex_url, bearer)
+    payload: dict[str, Any] = {"items": [{"kind": item["kind"], "ref": item["ref"]} for _ref, item in items if item]}
+    if share_with:
+        payload["to"] = share_with
+    if getattr(args, "practice", None):
+        payload["practice"] = args.practice
+    status, body = _post_json(f"{cortex_url.rstrip('/')}/v1/show", bearer, payload)
+    if status == 200 and body.get("ok"):
+        keys = ("list_ref", "sent", "link_expires_at", "shared_with")
+        result = {"ok": True, "to": "phone", "count": len(items), **{k: body.get(k) for k in keys if k in body}}
+        result["note"] = LINK_WARNING
+        who = f"shared with {body.get('shared_with') or share_with}" if share_with else "sent to your phone"
+        until = _when(body.get("link_expires_at"))
+        return done(result, f"📱 {len(items)} items {who} as one list (link valid until {until}). {LINK_WARNING}")
+    error = body.get("error") or body.get("detail") or f"HTTP {status}"
+    return done({"ok": False, "error": error, "status": status}, f"❌ Cortex refused the list: {error}")
+
+
 def handle_source_show_command(args) -> int:
     output = getattr(args, "output", "human")
 
@@ -905,7 +960,11 @@ def handle_source_show_command(args) -> int:
 
     if getattr(args, "watch", False):
         return _watch()
-    ref = (getattr(args, "ref", None) or getattr(args, "id", None) or "").strip()
+    refs = getattr(args, "ref", None) or []
+    refs = [refs] if isinstance(refs, str) else list(refs)
+    if len(refs) > 1:
+        return _list_to_phone(args, refs, done)
+    ref = (refs[0] if refs else getattr(args, "id", None) or "").strip()
     item, refused = _find_item(ref, (getattr(args, "query", None) or "").strip(), done)
     if refused is not None:
         return refused

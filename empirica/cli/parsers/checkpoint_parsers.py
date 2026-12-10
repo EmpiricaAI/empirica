@@ -1602,7 +1602,12 @@ def add_checkpoint_parsers(subparsers):
             "a shared item."
         ),
     )
-    source_show_parser.add_argument("ref", nargs="?", help="Source or artifact id (or a unique prefix, 8+ chars)")
+    source_show_parser.add_argument(
+        "ref",
+        nargs="*",
+        help="Source or artifact id (or a unique prefix, 8+ chars). Several (up to 20) go to the phone or --share-with as "
+        "one message with a list, all or nothing",
+    )
     source_show_parser.add_argument("--id", help="The same id, as a flag")
     source_show_parser.add_argument(
         "--query",
