@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - After compaction, a transaction already closed was shown as still open, with advice to continue in it.
+- `goals-ready` is a read outside a transaction too: a command line holding it is no longer refused.
 - The routing advice and pointers the prompt hook adds now reach the model under ecodex too; they were sent in a shape
   it does not read.
 - `release.py --verify` waits out PyPI's CDN before calling a channel missing, and names republishing only when PyPI
