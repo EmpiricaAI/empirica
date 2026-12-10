@@ -219,3 +219,11 @@ def test_a_tier1_read_with_a_writing_option_is_not_a_read():
     assert gate.empirica_command_only_reads(
         "empirica doctor --applications"
     )  # near miss: a word that only starts alike
+
+
+def test_argparse_abbreviations_and_building_modes_are_not_reads():
+    """1.18.4 third pass: argparse expands --ap to --apply; diagnose --frontend ecodex runs cargo check."""
+    assert not gate.empirica_command_only_reads("empirica doctor --scrub-secrets --ap")
+    assert not gate.empirica_command_only_reads("empirica diagnose --frontend ecodex")
+    assert gate.empirica_command_only_reads("empirica diagnose")
+    assert gate.empirica_command_only_reads("empirica doctor --applications")

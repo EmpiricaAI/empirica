@@ -1306,7 +1306,16 @@ def _tier1_reads() -> tuple[str, ...]:
 
 
 #: An option that turns a tier-1 read into a write (`doctor --apply` repairs): a tier-1 line carrying one is not a read.
-_TIER1_WRITE_OPTIONS = ("--apply", "--fix", "--repair")
+_TIER1_WRITE_OPTIONS = ("apply", "fix", "repair", "frontend")  # frontend: `diagnose --frontend ecodex` runs cargo check
+
+
+def _names_tier1_write_option(token: str) -> bool:
+    """argparse takes any unambiguous prefix, so `--ap` is `--apply` on doctor (1.18.4 third pass); a longer word that only
+    starts alike (`--applications`) is not one."""
+    if not token.startswith("--") or len(token) < 4:
+        return False
+    name = token[2:].split("=", 1)[0]
+    return any(option.startswith(name) for option in _TIER1_WRITE_OPTIONS)
 
 
 def empirica_command_only_reads(cmd: str) -> bool:
@@ -1316,7 +1325,7 @@ def empirica_command_only_reads(cmd: str) -> bool:
         cmd == prefix or cmd.startswith(prefix + " ") for prefix in EMPIRICA_READS_BY_NAME
     ):
         return True
-    writes = any(t.split("=", 1)[0].startswith(_TIER1_WRITE_OPTIONS) for t in cmd.split()[2:])
+    writes = any(_names_tier1_write_option(t) for t in cmd.split()[2:])
     return not writes and any(cmd == prefix or cmd.startswith(prefix + " ") for prefix in _tier1_reads())
 
 

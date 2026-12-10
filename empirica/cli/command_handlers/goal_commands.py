@@ -2665,7 +2665,8 @@ def _workload_messages(no_mail: bool) -> tuple[list[dict], str | None]:
     if not data.get("ok", True) or "proposals" not in data:
         return [], f"mailbox not checked: {data.get('error') or 'no proposals in the answer'}"
     _workload_messages.queried_as = data.get("queried_as")  # type: ignore[attr-defined]
-    return list(data.get("proposals") or []), None
+    note = "more mail than one page: some messages are not ranked" if data.get("has_more") else None
+    return list(data.get("proposals") or []), note
 
 
 def _workload_answered(since: str | None) -> set[str] | None:
@@ -2677,19 +2678,20 @@ def _workload_answered(since: str | None) -> set[str] | None:
             [*command, *(["--since", since] if since else [])], capture_output=True, text=True, timeout=10
         )
         data = json.loads(r.stdout or "{}")
-        if "proposals" not in data:
-            return None
+        if "proposals" not in data or data.get("has_more"):
+            return None  # unread, or only partly read: answered mail could show as waiting either way
         return {p["parent_id"] for p in data.get("proposals") or [] if p.get("parent_id")}
     except (subprocess.SubprocessError, OSError, ValueError, TypeError):
         return None
 
 
 def _own_ai_id() -> str | None:
+    """This practice's ai_id, found as `mailbox poll` finds it (walking up from the working directory), so a subdirectory
+    does not turn off the read and acked filters (1.18.4 third pass)."""
     try:
-        import yaml
+        from empirica.cli.command_handlers.mailbox_commands import _default_resolve_ai_id
 
-        with open(os.path.join(os.getcwd(), ".empirica", "project.yaml")) as f:
-            return (yaml.safe_load(f) or {}).get("ai_id")
+        return _default_resolve_ai_id()
     except Exception:
         return None
 
@@ -2719,7 +2721,7 @@ def _handle_workload(args) -> int:
             oldest = min((str(m.get("created_at") or "") for m in messages), default="") or None
             replied = _workload_answered(oldest)
             if replied is None:
-                mail_note = "replies not read: mail already answered may show as waiting"
+                mail_note = "replies not fully read: mail already answered may show as waiting"
             answered = replied or set()
             ai_id = _own_ai_id()
             if ai_id:

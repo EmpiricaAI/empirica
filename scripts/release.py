@@ -1343,10 +1343,10 @@ class ReleaseManager:
         pypi_only = all(n.startswith("PyPI") or n.startswith("Install check") for n in missing)
         if unknown and pypi_only:
             return "   A check could not reach its source: that is UNKNOWN, not absent. Re-run --verify; do NOT republish on it."
-        if unknown:  # another channel really missed: say how to recover it, and that the PyPI line is unknown (second pass)
+        if unknown:  # some checks could not look: name recovery only for the channels confirmed missing (third pass)
             return (
-                "   PyPI could not be checked (UNKNOWN, not absent). For the other channels: "
-                "python scripts/release.py --publish --local-artifacts"
+                "   Some checks could not reach their source (UNKNOWN, not absent): re-run --verify for those. Republish only "
+                "for a channel confirmed missing: python scripts/release.py --publish --local-artifacts"
             )
         if pypi_only and pypi_landed:
             return (
@@ -1447,9 +1447,27 @@ class ReleaseManager:
                 simple_missed = True
             results.append((f"PyPI {pkg}", bool(ok), detail))
 
+        def _status(url: str) -> tuple[int | None, str | None]:
+            """(HTTP status, body): a 404 is an answer, a network error is None (1.18.4 third pass: _get's None read an
+            unreachable Docker Hub or GitHub as 'not there', and the hint then said to republish)."""
+            import urllib.error
+            import urllib.request
+
+            try:
+                with urllib.request.urlopen(url, timeout=15) as r:
+                    return r.status, r.read().decode("utf-8", "replace")
+            except urllib.error.HTTPError as e:
+                return e.code, None
+            except Exception:
+                return None, None
+
         for tag in (v, f"{v}-alpine"):
-            ok = _get(f"https://hub.docker.com/v2/repositories/nubaeon/empirica/tags/{tag}") is not None
-            results.append((f"Docker {tag}", ok, "present" if ok else "tag not found"))
+            code, _body = _status(f"https://hub.docker.com/v2/repositories/nubaeon/empirica/tags/{tag}")
+            if code is None:
+                unknown = True
+                results.append((f"Docker {tag}", False, "COULD NOT REACH Docker Hub — UNKNOWN, not absent"))
+            else:
+                results.append((f"Docker {tag}", code == 200, "present" if code == 200 else f"tag not found ({code})"))
 
         gh = subprocess.run(
             ["gh", "release", "view", f"v{v}", "--json", "assets", "-q", ".assets|length"],
@@ -1469,9 +1487,12 @@ class ReleaseManager:
         # message literally said "check the formula version", i.e. it deferred
         # the only question that mattered. It passed on 1.13.7 while the tap
         # served no empirica formula at all.
-        tap_raw = _get(f"https://raw.githubusercontent.com/EmpiricaAI/homebrew-tap/HEAD/{self.TAP_FORMULA_RELPATH}")
+        tap_code, tap_raw = _status(f"https://raw.githubusercontent.com/EmpiricaAI/homebrew-tap/HEAD/{self.TAP_FORMULA_RELPATH}")
         tap_ok = bool(tap_raw and v in tap_raw)
-        if not tap_raw:
+        if tap_code is None:
+            unknown = True
+            tap_detail = "COULD NOT REACH the tap — UNKNOWN, not absent"
+        elif not tap_raw:
             tap_detail = f"no formula at {self.TAP_FORMULA_RELPATH} — brew cannot resolve it"
         elif not tap_ok:
             tap_detail = f"{self.TAP_FORMULA_RELPATH} exists but does not carry {v}"

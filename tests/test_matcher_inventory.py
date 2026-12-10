@@ -21,7 +21,7 @@ SRC = ROOT / "empirica"
 #: "<path relative to the repo>:<CONST>" -> "<test file>::<test name>" holding the text the matcher must NOT fire on.
 NEAR_MISS_TESTS: dict[str, str] = {
     "empirica/plugins/claude-code-integration/hooks/sentinel-gate.py:_TIER1_WRITE_OPTIONS": (
-        "tests/test_discipline_reads_and_workflow_verbs.py::test_a_tier1_read_with_a_writing_option_is_not_a_read"
+        "tests/test_discipline_reads_and_workflow_verbs.py::test_argparse_abbreviations_and_building_modes_are_not_reads"
     ),
     "empirica/plugins/claude-code-integration/hooks/tool-router.py:_NOTIFICATION_STARTS": (
         "tests/test_tool_router_skips_notifications.py::test_a_prompt_that_quotes_a_notification_is_still_a_prompt"
