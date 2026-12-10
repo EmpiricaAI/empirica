@@ -4,7 +4,7 @@
     Empirica Storage Architecture - Complete Data Flow
   </text>
   <text x="450" y="50" font-size="12" text-anchor="middle" fill="#7f8c8d">
-    4-Layer Architecture + Bridge: SQLite + Git Notes + JSON Logs + Qdrant + Session Start
+    3-Layer Architecture + Bridge: SQLite + Git Notes + Qdrant + Session Start (JSON logs retired in 1.18.3)
   </text>
 
   <!-- Epistemic Event -->
@@ -84,7 +84,7 @@
   <!-- JSON Logs -->
   <rect x="470" y="310" width="200" height="120" fill="#f39c12" stroke="#d68910" stroke-width="2" rx="5"/>
   <text x="570" y="335" font-size="13" font-weight="bold" text-anchor="middle" fill="white">
-    JSON Reflex Logs
+    JSON Reflex Logs (retired 1.18.3)
   </text>
   <text x="570" y="355" font-size="9" text-anchor="middle" fill="white">
     .empirica_reflex_logs/
@@ -216,7 +216,7 @@
 
   <rect x="50" y="1060" width="800" height="25" fill="#d5dbdb"/>
   <text x="60" y="1077" font-size="10" fill="#2c3e50">Deep debugging</text>
-  <text x="310" y="1077" font-size="10" fill="#2c3e50">JSON Logs</text>
+  <text x="310" y="1077" font-size="10" fill="#2c3e50">SQLite reflexes table</text>
   <text x="510" y="1077" font-size="10" fill="#2c3e50">Full reasoning context</text>
 
   <rect x="50" y="1085" width="800" height="25" fill="#ecf0f1"/>
@@ -236,7 +236,7 @@
 
   <!-- Footer -->
   <text x="450" y="1200" font-size="11" text-anchor="middle" fill="#7f8c8d">
-    4-layer + bridge: SQLite (queryable) + Git Notes (versioned) + JSON (audit) + Qdrant (semantic) + session start (bridge)
+    3-layer + bridge: SQLite (queryable) + Git Notes (versioned) + Qdrant (semantic) + session start (bridge)
   </text>
 
   <!-- Arrow marker definition -->

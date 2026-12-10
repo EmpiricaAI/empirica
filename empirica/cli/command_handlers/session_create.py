@@ -1111,8 +1111,9 @@ def handle_session_create_command(args):
 
     except Exception as e:
         if getattr(args, "output", "default") == "json":
+            # One JSON document: handle_cli_error answers JSON too under --output json, and two made stdout unparseable
             print(json.dumps({"ok": False, "error": str(e)}, indent=2))
         else:
             print(f"❌ Failed to create session: {e}")
-        handle_cli_error(e, "Session create", getattr(args, "verbose", False))
+            handle_cli_error(e, "Session create", getattr(args, "verbose", False))
         sys.exit(1)

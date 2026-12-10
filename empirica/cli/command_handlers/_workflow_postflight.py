@@ -2454,11 +2454,18 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
 
 
 def _accepted_exemptions(exemptions) -> list[dict]:
-    """The source exemptions a POSTFLIGHT can accept: a ref and a non-empty reason, nothing else (goal 8f534de8)."""
+    """The source exemptions a POSTFLIGHT can accept: a path, or an artifact ref of at least 8 characters (the gate ignores
+    shorter ones), and a
+    non-empty reason, capped at 500 characters since both land in the checkpoint and its git note (goal 8f534de8; 1.18.3
+    sweep: refs the gate ignored were recorded as accepted)."""
     out = []
     for e in exemptions if isinstance(exemptions, list) else []:
-        if isinstance(e, dict) and str(e.get("ref") or "").strip() and str(e.get("reason") or "").strip():
-            out.append({"ref": str(e["ref"]).strip(), "reason": str(e["reason"]).strip()})
+        if not isinstance(e, dict):
+            continue
+        ref, reason = str(e.get("ref") or "").strip(), str(e.get("reason") or "").strip()
+        # an artifact id needs 8 characters, as the citations gate requires; a document exemption names a path
+        if (len(ref) >= 8 or "/" in ref) and reason:
+            out.append({"ref": ref[:512], "reason": reason[:500]})
     return out
 
 

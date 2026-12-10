@@ -49,7 +49,7 @@ class FieldSpec:
 
 
 # The settable surface — mirrors persona EpistemicConfig (weights + thresholds).
-# Defaults match the current base config (reflex_exporter overall weights +
+# Defaults match the current base config (the former reflex_exporter overall weights +
 # persona/UniversalConstraints threshold defaults). Extensible: add rows here
 # (e.g. comprehension.high) as the tuning surface grows.
 SCHEMA: tuple[FieldSpec, ...] = (

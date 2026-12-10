@@ -142,11 +142,18 @@ def same_origin(a: str | None, b: str | None) -> bool:
 
     def key(u: str | None):
         p = urlparse(str(u or "").strip())
+        scheme = p.scheme.lower()
         host = (p.hostname or "").lower().replace("localhost", "127.0.0.1")
-        port = p.port or {"http": 80, "https": 443}.get(p.scheme.lower())
-        return (p.scheme.lower(), host, port)
+        if scheme not in ("http", "https") or not host:
+            return None  # 'evil.com' parses with no host: two such strings must not compare equal (1.18.3 sweep)
+        try:
+            port = p.port or {"http": 80, "https": 443}[scheme]
+        except ValueError:
+            return None  # an unparseable port is no origin, not a traceback
+        return (scheme, host, port)
 
-    return bool(a) and bool(b) and key(a) == key(b)
+    ka, kb = key(a), key(b)
+    return ka is not None and ka == kb
 
 
 def local_server_url() -> str:

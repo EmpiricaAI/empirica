@@ -36,3 +36,36 @@ def test_schemes_are_case_insensitive():
 def test_sign_in_titles(title, wall):
     same = "https://x.example.com/page"
     assert wsn._signed_in_wall(same, same, title) is wall
+
+
+SIGN_IN = [
+    "Sign in - Google Accounts", "GitHub: Sign in", "Sign in to GitHub · GitHub", "Sign in to your account",
+    "Log in to Discord", "Login to your account", "Log in or sign up | Facebook", "Sign-in options | Microsoft", "» Sign in",
+    "Login", "Single sign-on",
+]  # fmt: skip
+NOT_SIGN_IN = [
+    "Sign in with Apple", "Login Page Design", "Login.gov", "Auto-Login | Windows docs", "Re-login: troubleshooting",
+    "How to sign in to Gmail", "Logins and passwords: a history",
+]  # fmt: skip
+
+
+def test_sign_in_titles_and_their_near_misses():
+    from empirica.core.web_snapshot import _is_sign_in_title
+
+    assert [t for t in SIGN_IN if not _is_sign_in_title(t)] == []
+    assert [t for t in NOT_SIGN_IN if _is_sign_in_title(t)] == []
+
+
+def test_a_git_fixture_inside_the_practice_is_not_its_root(tmp_path):
+    from empirica.core.source_prompt import _parts_below_repo
+
+    practice = tmp_path / "proj"
+    (practice / ".empirica").mkdir(parents=True)
+    (practice / ".git").mkdir()
+    fixture = practice / "tests" / "fixtures" / "sample"
+    (fixture / ".git").mkdir(parents=True)
+    assert _parts_below_repo(fixture / "README.md") == ("tests", "fixtures", "sample")
+    sub = practice / "skills" / "vendored"
+    sub.mkdir(parents=True)
+    (sub / ".git").write_text("gitdir: ../../.git/modules/vendored\n")  # a submodule's .git file
+    assert _parts_below_repo(sub / "README.md") == ("skills", "vendored")

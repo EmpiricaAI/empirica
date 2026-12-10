@@ -2,7 +2,7 @@
 
 **Modules:** `empirica.core.canonical`, `empirica.core.canonical.empirica_git`, `empirica.core.qdrant`
 
-This is the module-level reference for how epistemic state reaches disk. Empirica persists it in four places plus a Claude Code bridge: **SQLite** (the working store), **git notes** (the replicated mirror), **JSON logs** (checkpoint audit files) and **Qdrant** (semantic search, optional). For the data-flow picture, the layer comparison and the verification tables, read [STORAGE_ARCHITECTURE_COMPLETE.md](./STORAGE_ARCHITECTURE_COMPLETE.md). For the sync model, read [SYNC_ARCHITECTURE.md](./SYNC_ARCHITECTURE.md).
+This is the module-level reference for how epistemic state reaches disk. Empirica persists it in three places plus a Claude Code bridge: **SQLite** (the working store), **git notes** (the replicated mirror) and **Qdrant** (semantic search, optional). The JSON checkpoint copies under `.empirica_reflex_logs/` were retired in 1.18.3: the `reflexes` table holds every checkpoint. For the data-flow picture, the layer comparison and the verification tables, read [STORAGE_ARCHITECTURE_COMPLETE.md](./STORAGE_ARCHITECTURE_COMPLETE.md). For the sync model, read [SYNC_ARCHITECTURE.md](./SYNC_ARCHITECTURE.md).
 
 **Related docs:**
 - [STORAGE_ARCHITECTURE_COMPLETE.md](./STORAGE_ARCHITECTURE_COMPLETE.md) - layers, schemas, data flow

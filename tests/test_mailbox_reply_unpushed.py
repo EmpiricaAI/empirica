@@ -38,5 +38,17 @@ def test_the_git_probe_reads_this_repository(tmp_path, monkeypatch):
         capture_output=True,
     )
     sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    assert mc._default_commit_on_remote(sha) is False  # a commit here, no remote
+    assert mc._default_commit_on_remote(sha) is None  # no remote at all: peers read this repository directly
     assert mc._default_commit_on_remote("0" * 40) is None  # not a commit here
+    subprocess.run(["git", "remote", "add", "origin", str(tmp_path / "nowhere.git")], check=True, capture_output=True)
+    assert mc._default_commit_on_remote(sha) is False  # a remote exists and holds no branch with it
+
+
+def test_no_close_sends_no_sha_so_nothing_is_checked(capsys):
+    from types import SimpleNamespace
+
+    args = SimpleNamespace(parent_id="prop_x", summary="q", result="shipped", commit_sha="abc1234", no_close=True)
+    rc = mc.handle_mailbox_reply_command(
+        args, _resolve_cortex_creds=lambda: (None, None), _commit_on_remote=lambda sha: False
+    )
+    assert rc == 1 and "no remote branch" not in capsys.readouterr().err  # it got past the check (stopped at sign-in)

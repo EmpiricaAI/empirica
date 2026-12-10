@@ -52,3 +52,14 @@ def test_the_parser_takes_the_flag():
 
     args = create_argument_parser().parse_args(["project-register", "--confirm-near-name"])
     assert args.confirm_near_name is True
+
+
+def test_a_slug_taken_whose_message_mentions_the_phrase_is_not_a_near_duplicate():
+    body = {"detail": {"error": "slug_taken", "message": "not a near_duplicate_name case", "existing_id": "x"}}
+    assert pc._interpret_cortex_register_response(409, body, "pid-1")["outcome"] == "slug_taken"
+
+
+def test_the_bulk_path_reports_a_near_duplicate_as_failed(monkeypatch):
+    monkeypatch.setattr(pc, "_post_project", lambda *a, **k: (409, _BODY))
+    out = pc._register_one_project({"name": "empirica-cortx", "project_id": "pid-1"}, "http://c.invalid", "k", 1.0)
+    assert out["outcome"] == "failed" and "near_duplicate_name" in out["reason"]

@@ -405,11 +405,17 @@ def _nearest_flags(parser, parsed, extras: list[str]) -> str:
     """' (did you mean --status?)' for an unknown flag close to one the called verb takes (cortex prop_ecolrkzc)."""
     import difflib
 
-    sub = None
-    for action in parser._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            sub = action.choices.get(getattr(parsed, "command", None) or "")
-    options = [o for a in (sub or parser)._actions for o in a.option_strings if o.startswith("--")]
+    # Walk to the deepest parser the command line chose (mailbox -> reply), not the top-level verb (1.18.3 sweep).
+    current = parser
+    for _ in range(4):
+        chosen = None
+        for action in current._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                chosen = action.choices.get(getattr(parsed, action.dest, None) or "")
+        if chosen is None:
+            break
+        current = chosen
+    options = [o for a in current._actions for o in a.option_strings if o.startswith("--")]
     hints = []
     for token in extras:
         flag = token.split("=", 1)[0]

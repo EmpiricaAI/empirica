@@ -25,7 +25,7 @@ This guide provides a comprehensive and visual explanation of Empirica's **four-
 - High-level overview of how data is compressed and accessed by different use cases (live dashboard, historical trends, debugging, crypto signing, semantic search).
 
 **Key Takeaways:**
-1.  **Four-layer storage + bridge** ensures data redundancy, semantic search, and optimized access patterns.
+1.  **Three-layer storage + bridge** ensures data redundancy, semantic search, and optimized access patterns.
 2.  **Different storage for different use cases:** SQLite for fast SQL queries, Git Notes for compressed and distributed state, Qdrant for semantic retrieval, and the session-start hook as the bridge into Claude Code.
 3.  **Significant token reduction** (e.g., 15,000 tokens → 450 tokens, 97% reduction) for efficient storage and transfer of epistemic state.
 
@@ -95,7 +95,7 @@ This guide provides a comprehensive and visual explanation of Empirica's **four-
 | Format | Size | Use Case |
 |--------|------|----------|
 | **Full reasoning transcript** | ~15,000 tokens | Training data only |
-| **Full reflex log (JSON)** | ~6,500 tokens | Deep debugging, audit |
+| **Full checkpoint (reflexes row)** | ~6,500 tokens | Deep debugging, audit |
 | **Compressed checkpoint** | ~450 tokens | Session resumption, multi-AI handoff |
 | **Git diff** | ~50 tokens | Code changes only |
 
@@ -488,8 +488,7 @@ Full Assessment (from AI)
 Compressed Checkpoint (~450 tokens)
   ↓ [parallel writes]
   ├─→ SQLite (reflexes table)
-  ├─→ Git Notes (refs/notes/empirica/...)
-  └─→ JSON File (.empirica_reflex_logs/...)
+  └─→ Git Notes (refs/notes/empirica/...)
 ```
 
 ---
@@ -522,7 +521,7 @@ Compressed Checkpoint (~450 tokens)
 | Format | Size | Content |
 |--------|------|---------|
 | **Full Reasoning Transcript** | ~15,000 tokens | "I started by examining the auth module. First I looked at JWT..." |
-| **Full Reflex Log (JSON)** | ~6,500 tokens | All vectors with rationales, evidence, reasoning |
+| **Full checkpoint (reflexes row)** | ~6,500 tokens | All vectors with rationales, evidence, reasoning |
 | **Compressed Checkpoint** | ~450 tokens | Vector scores + high-level metadata only |
 | **Git Diff** | ~50 tokens | Just code changes (no reasoning) |
 
@@ -889,7 +888,7 @@ git push    # Share your contributions
 
 ---## Standardized Data Formats
 
-### JSON (Reflex Logs)
+### JSON (a checkpoint's shape, as stored in the reflexes table and git notes; the separate JSON files were retired in 1.18.3)
 ```json
 {
   "session_id": "abc-123",

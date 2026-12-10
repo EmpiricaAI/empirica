@@ -108,14 +108,17 @@ def is_deliverable_document(path: str) -> bool:
 
 
 def _parts_below_repo(p: Path) -> tuple[str, ...]:
-    """The folder names between the repository (the nearest folder holding .git or .empirica) and the file: a practice
-    kept under ~/code/hooks/ is not a hooks folder (1.18.3). Every part when no repository is found."""
-    for parent in p.parents:
-        if (parent / ".git").exists() or (parent / ".empirica").is_dir():
-            try:
-                return p.parent.relative_to(parent).parts
-            except ValueError:
-                break
+    """The folder names between the practice (the nearest folder holding .empirica, else the nearest holding .git) and the
+    file: a practice kept under ~/code/hooks/ is not a hooks folder (1.18.3). A git fixture or a submodule inside the
+    practice is not its root (1.18.3 sweep: tests/fixtures/sample/README.md counted as a deliverable). Every part when no
+    repository is found."""
+    for marker in (lambda d: (d / ".empirica").is_dir(), lambda d: (d / ".git").exists()):
+        for parent in p.parents:
+            if marker(parent):
+                try:
+                    return p.parent.relative_to(parent).parts
+                except ValueError:
+                    break
     return p.parent.parts
 
 

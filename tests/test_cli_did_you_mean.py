@@ -78,3 +78,8 @@ def test_the_hook_nudges_hold_their_near_misses():
     )  # a filter error
     pytest_run = {"command": "python -m pytest tests/test_x.py -q"}
     assert mod._name_error_nudge("E   AssertionError: no such column: x", pytest_run) is None  # a test's own output
+
+
+def test_a_nested_verb_gets_its_own_flags_suggested(capsys):
+    code, err = _run(["mailbox", "reply", "--parent-id", "p", "--comit-sha", "abc"], capsys)
+    assert code == 2 and "--commit-sha" in err

@@ -52,11 +52,18 @@ _SECRET_KEYS = re.compile(
     re.IGNORECASE,
 )  # third pass: refresh_token, client_secret, X-Api-Key, private_token, ';'-separated
 _SIGN_IN_PATH = re.compile(r"(?:^|[/.])(?:login|log-in|signin|sign-in|sso|oauth2?|auth)(?:[/?.]|$)", re.IGNORECASE)
-#: A title that is a sign-in ("Sign in - Google Accounts", "GitHub: Sign in"), not one about signing in ("Sign in with Apple").
-_SIGN_IN_TITLE = re.compile(
-    r"(?:^|[|:,\u2013\u2014\u00b7-])\s*(?:sign[ -]?in|log[ -]?in|single sign-on)\s*(?:$|[|:,\u2013\u2014\u00b7-])",
-    re.IGNORECASE,
-)  # the phrase is the title or a separated part of it: not 'Login.gov', 'Sign in with Apple', 'Login Page Design' (1.18.3)
+#: A title that is a sign-in ("Sign in - Google Accounts", "GitHub: Sign in", "Sign in to GitHub · GitHub"), not one about
+#: signing in ("Sign in with Apple", "Login Page Design", "Login.gov", "Auto-Login | Windows docs"). The title is split at its
+#: separators (a hyphen only with spaces around it, so 'Auto-Login' stays one word), and a part is a sign-in when it IS the
+#: phrase, or the phrase followed by 'to ...', 'or sign up' or 'options' (1.18.3 sweep: the second pass lost 'Sign in to X').
+_TITLE_PARTS = re.compile(r"\s+[-\u2013\u2014]\s+|[|:,\u00b7\u00bb\u2013\u2014]")
+_SIGN_IN_PART = re.compile(
+    r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)(?:\s+(?:to|or)\b.*|\s+options?)?\W*$", re.IGNORECASE
+)
+
+
+def _is_sign_in_title(title: str) -> bool:
+    return any(_SIGN_IN_PART.match(part.strip()) for part in _TITLE_PARTS.split(title) if part.strip())
 
 
 def is_public_url(url: str) -> bool:
@@ -124,7 +131,7 @@ def _signed_in_wall(url: str, final: str, title: str | None) -> bool:
     )  # a trailing slash is no move
     if moved and _SIGN_IN_PATH.search((b.hostname or "") + (b.path or "")):
         return True
-    return bool(title and _SIGN_IN_TITLE.search(title))
+    return bool(title and _is_sign_in_title(title))
 
 
 def _title(body: bytes, mime: str) -> str | None:

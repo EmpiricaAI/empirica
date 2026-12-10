@@ -59,7 +59,6 @@ class GitEnhancedReflexLogger:
     Storage Architecture:
     - SQLite: Queryable checkpoints (fallback)
     - Git Notes: Compressed (~450 tokens), distributed, signable
-    - JSON Logs: Full audit trail (optional)
 
     Orchestrates focused modules:
     - GitStateCapture: Git repository state tracking
@@ -322,7 +321,7 @@ class GitEnhancedReflexLogger:
             if checkpoint and self._is_fresh(checkpoint, max_age_hours):
                 return checkpoint
 
-        # Fallback to SQLite/JSON
+        # Fallback to SQLite (the reflexes table)
         return self.checkpoint_storage.load_from_sqlite(phase=phase, max_age_hours=max_age_hours)
 
     def _is_fresh(self, checkpoint: dict[str, Any], max_age_hours: int) -> bool:

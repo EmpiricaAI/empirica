@@ -143,8 +143,10 @@ def _resolve_cortex_config(args) -> tuple[str | None, str | None]:
         creds = mesh_bearer()
     except Exception:
         creds = {}
-    if arg_url and not arg_key and creds.get("url") and not _same_origin(arg_url, creds.get("url")):
-        creds = {}  # a stored token goes only to the host it was issued for, any edition (1.15.1 R1; triage 36f3ddcc)
+    if arg_url and not arg_key and not _same_origin(arg_url, creds.get("url")):
+        # A stored token goes only to the host it was issued for, any edition (1.15.1 R1; triage 36f3ddcc). With no host
+        # recorded beside it, an override URL gets none either (1.18.3 sweep: it went to any host).
+        creds = {}
     url = arg_url or creds.get("url")
     key = arg_key or creds.get("bearer")
     return (url.rstrip("/") if url else None, key or None)

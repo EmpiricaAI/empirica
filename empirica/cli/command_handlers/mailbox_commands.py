@@ -278,6 +278,9 @@ def _default_commit_on_remote(sha: str) -> bool | None:
         known = subprocess.run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, timeout=5)
         if known.returncode != 0:
             return None
+        remotes = subprocess.run(["git", "remote"], capture_output=True, text=True, timeout=5)
+        if remotes.returncode != 0 or not remotes.stdout.strip():
+            return None  # a repository with no remote: peers on this machine read it directly (1.18.3 sweep)
         remote = subprocess.run(["git", "branch", "-r", "--contains", sha], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -321,7 +324,9 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
     if not summary:
         sys.stderr.write("mailbox reply: --summary is required\n")
         return 1
-    unpushed = _unpushed_refusal(getattr(args, "result", None), getattr(args, "commit_sha", None), _commit_on_remote)
+    # --no-close sends no commit_sha (only the completion carries it), so there is nothing to check
+    sha_sent = None if getattr(args, "no_close", False) else getattr(args, "commit_sha", None)
+    unpushed = _unpushed_refusal(getattr(args, "result", None), sha_sent, _commit_on_remote)
     if unpushed:
         sys.stderr.write(unpushed)
         return 1

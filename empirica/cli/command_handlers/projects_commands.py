@@ -1141,8 +1141,10 @@ def _resolve_cortex_config(args, org_id: str | None = None) -> tuple[str | None,
             creds = mesh_bearer()
     except Exception:
         creds = {}
-    if arg_url and not arg_key and creds.get("url") and not _same_origin(arg_url, creds.get("url")):
-        creds = {}  # a stored token goes only to the host it was issued for, any edition (1.15.1 R1; triage 36f3ddcc)
+    if arg_url and not arg_key and not _same_origin(arg_url, creds.get("url")):
+        # A stored token goes only to the host it was issued for, any edition (1.15.1 R1; triage 36f3ddcc). With no host
+        # recorded beside it, an override URL gets none either (1.18.3 sweep: it went to any host).
+        creds = {}
     url = arg_url or creds.get("url")
     key = arg_key or creds.get("bearer")
     return (url.rstrip("/") if url else None, key or None)
@@ -1405,7 +1407,7 @@ def _register_one_project(
                 **_provides_ack(body),
             }
             break
-        if status == 409 and "near_duplicate_name" in str(body or ""):
+        if status == 409 and _is_near_duplicate(body):
             register_result = {
                 "name": project["name"],
                 "outcome": "failed",
@@ -2755,6 +2757,17 @@ def _is_owner_conflict(status: int, body: dict[str, Any] | None) -> bool:
     return "different owner" in msg or "already registered to a different" in msg
 
 
+def _is_near_duplicate(body) -> bool:
+    """Cortex's 409 near_duplicate_name, read from its code field (top level or under ``detail``), never from a substring
+    of the whole body: a slug_taken whose message mentions the phrase is not one (1.18.3 sweep)."""
+    for holder in (body, (body or {}).get("detail") if isinstance(body, dict) else None):
+        if holder == "near_duplicate_name":
+            return True
+        if isinstance(holder, dict) and "near_duplicate_name" in (holder.get("error"), holder.get("code")):
+            return True
+    return False
+
+
 def _near_names(body) -> list[str]:
     """The ``near`` names of Cortex's 409 near_duplicate_name, top-level or under ``detail`` (prop_45jft3ua, 2026-12-10)."""
     for holder in (body, (body or {}).get("detail") if isinstance(body, dict) else None):
@@ -2797,7 +2810,7 @@ def _interpret_cortex_register_response(
             # Cortex's answer to a provides_domains declaration (goal b15f79b9); absent when none was sent.
             **{k: (body or {})[k] for k in ("provides_domains_stored", "provides_domains_error") if k in (body or {})},
         }
-    if status == 409 and "near_duplicate_name" in str(body or ""):
+    if status == 409 and _is_near_duplicate(body):
         near = _near_names(body)
         return {
             "ok": False,
