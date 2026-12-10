@@ -323,3 +323,13 @@ def test_failed_active_work_write_is_reported_on_stderr(post_compact, tmp_path, 
     ok = post_compact._write_active_work_for_new_conversation("cc-1", str(tmp_path), "sess", "inst")
     assert ok is False
     assert "could NOT write active_work" in capsys.readouterr().err
+
+
+def test_a_snapshot_already_marked_closed_is_not_shown_as_open(post_compact):
+    """2026-12-10: the post-compact block printed 'Status: closed' beside 'This transaction is still open'. A snapshot whose
+    own status is closed was passed through, and the renderer asserts open for whatever it is given."""
+    snap = _snap("2026-09-18T12-30-00", status="closed")
+    tx, _note = post_compact._validate_snapshot_transaction(
+        snap, snap["active_transaction"], is_open_in_db=lambda _id: None, now=NOW
+    )
+    assert tx is None

@@ -385,6 +385,10 @@ def _validate_snapshot_transaction(
         )
 
     tx = active_transaction if isinstance(active_transaction, dict) else None
+    if tx and tx.get("status") != "open":
+        # A snapshot that already says closed is not an active transaction: passed through, the block printed 'Status: closed'
+        # beside 'This transaction is still open' (2026-12-10).
+        tx = None
     if tx and tx.get("status") == "open":
         verdict = None
         try:
