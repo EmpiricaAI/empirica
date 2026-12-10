@@ -31,3 +31,30 @@ def test_an_ordinary_last_task_is_unchanged():
 
 def test_without_a_project_the_focus_list_stays():
     assert _hook()._focus_or_workload({"session_context": {}}, "FOCUS") == "FOCUS"
+
+
+def test_the_workload_is_added_to_the_focus_never_in_place_of_it(monkeypatch):
+    """2e066f36a replaced the focus (and the bootstrap breadcrumbs appended to it) with the workload; David caught it."""
+    import sys
+    import types
+
+    hook = _hook()
+    fake_workload = types.SimpleNamespace(
+        rank=lambda items: items,
+        top_actionable=lambda ranked, **_: [
+            {"action": "do_now", "kind": "goal", "id": "g1234567", "title": "t", "reasons": ["due"]}
+        ],
+    )
+    fake_items = types.SimpleNamespace(collect=lambda *a, **k: [])
+
+    class _DB:
+        conn = None
+
+        def close(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "empirica.core.workload", fake_workload)
+    monkeypatch.setitem(sys.modules, "empirica.data.workload_items", fake_items)
+    monkeypatch.setitem(sys.modules, "empirica.data.session_database", types.SimpleNamespace(SessionDatabase=_DB))
+    out = hook._focus_or_workload({"session_context": {"project_id": "p"}}, "FOCUS AND BREADCRUMBS")
+    assert out.index("WORKLOAD") < out.index("FOCUS AND BREADCRUMBS")

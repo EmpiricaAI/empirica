@@ -1228,8 +1228,8 @@ def _readable_last_task(text) -> str:
 
 
 def _focus_or_workload(dynamic_context: dict, epistemic_focus: str) -> str:
-    """The workload's top actionable items (goal 7882d4a3, David 2026-12-10: one ranked resume block for session start and
-    compaction), falling back to the relevance-ranked focus when the workload cannot be read here."""
+    """The workload's top actionable items, followed by the relevance-ranked focus and whatever bootstrap context was appended
+    to it (goal 7882d4a3). Only the focus when the workload cannot be read here."""
     try:
         from empirica.core.workload import rank, top_actionable
         from empirica.data.session_database import SessionDatabase
@@ -1250,13 +1250,15 @@ def _focus_or_workload(dynamic_context: dict, epistemic_focus: str) -> str:
         return epistemic_focus
     if not ranked:
         return epistemic_focus
+    # The workload says what to do; the focus (and, after a new session, the bootstrap breadcrumbs appended to it) says what
+    # is known about the work. Both, in that order: 2e066f36a replaced the second with the first, and David caught it.
     lines = ["## WORKLOAD (top actionable; `empirica goals-ready --workload` lists all, messages included)", ""]
     for r in ranked:
         active = r["action"] == "later" and r.get("status") == "in_progress"
         label, reason = ("in progress", "") if active else (r["action"], (r.get("reasons") or [""])[0])
         tail = f" ({reason})" if reason else ""
         lines.append(f"- {label}: {r.get('kind')} {str(r.get('id'))[:8]} {str(r.get('title') or '')[:90]}{tail}")
-    return "\n".join(lines)
+    return "\n".join(lines) + ("\n\n" + epistemic_focus if epistemic_focus else "")
 
 
 def _generate_new_session_prompt(
