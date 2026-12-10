@@ -98,3 +98,16 @@ def test_installing_twice_never_saves_our_own_hooks_as_the_beads_ones(tmp_path):
         subprocess.run(["bash", str(dest / "install.sh")], cwd=repo, env=env, check=True, capture_output=True)
     assert not (repo / ".git/hooks/pre-push.beads").exists()
     assert not (repo / ".git/hooks/pre-commit.beads").exists()
+
+
+def test_a_beads_copy_of_our_own_pre_push_is_removed(tmp_path):
+    """An older installer saved our pre-push as pre-push.beads; it delegated to itself on every push."""
+    repo, env = _repo(tmp_path)
+    src = Path(__file__).resolve().parents[1] / "scripts/git-hooks"
+    dest = repo / "scripts/git-hooks"
+    dest.mkdir(parents=True)
+    for name in ("install.sh", "pre-push", "pre-commit"):
+        (dest / name).write_text((src / name).read_text())
+    (repo / ".git/hooks/pre-push.beads").write_text((src / "pre-push").read_text())
+    subprocess.run(["bash", str(dest / "install.sh")], cwd=repo, env=env, check=True, capture_output=True)
+    assert not (repo / ".git/hooks/pre-push.beads").exists()

@@ -88,3 +88,15 @@ def test_a_nested_verb_gets_its_own_flags_suggested(capsys):
 def test_a_removed_flag_names_its_replacement(capsys):
     code, err = _run(["postflight-submit", "--changes", "x"], capsys)
     assert code == 2 and "--changes was removed in 1.18.0" in err and "postflight-submit --reasoning" in err
+
+
+def test_jq_1_6_parse_errors_without_the_prefix_are_read_too():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/tool-failure.py"
+    spec = importlib.util.spec_from_file_location("tool_failure_hook_jq16", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    merged = {"command": "empirica goals-list --output json 2>&1 | jq .x"}
+    assert mod._merged_stderr_nudge(merged, "parse error: Invalid numeric literal at line 1, column 5")

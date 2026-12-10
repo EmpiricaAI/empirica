@@ -302,7 +302,7 @@ def _name_error_nudge(error: str, tool_input=None) -> str | None:
 
 # Only a PARSE error: jq's own filter errors ("jq: error: syntax error", "Cannot index") are not merged stderr. The 2>&1 must
 # reach jq through one pipeline: ';', '&&', '||' or a newline end it (1.18.3 sweep: an earlier `make > log 2>&1;` fired it).
-_JQ_FAILED = re.compile(r"jq: parse error", re.IGNORECASE)
+_JQ_FAILED = re.compile(r"(?:^|jq: )parse error", re.IGNORECASE | re.MULTILINE)  # jq 1.6 prints no 'jq: ' prefix
 _STDERR_INTO_JQ = re.compile(r"2>&1[^|;&\n]*\|[^|;&\n]*\bjq\b")
 
 

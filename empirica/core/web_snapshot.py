@@ -52,18 +52,26 @@ _SECRET_KEYS = re.compile(
     re.IGNORECASE,
 )  # third pass: refresh_token, client_secret, X-Api-Key, private_token, ';'-separated
 _SIGN_IN_PATH = re.compile(r"(?:^|[/.])(?:login|log-in|signin|sign-in|sso|oauth2?|auth)(?:[/?.]|$)", re.IGNORECASE)
-#: A title that is a sign-in ("Sign in - Google Accounts", "GitHub: Sign in", "Sign in to GitHub · GitHub"), not one about
-#: signing in ("Sign in with Apple", "Login Page Design", "Login.gov", "Auto-Login | Windows docs"). The title is split at its
-#: separators (a hyphen only with spaces around it, so 'Auto-Login' stays one word), and a part is a sign-in when it IS the
-#: phrase, or the phrase followed by 'to ...', 'or sign up' or 'options' (1.18.3 sweep: the second pass lost 'Sign in to X').
-_TITLE_PARTS = re.compile(r"\s+[-\u2013\u2014]\s+|[|:,\u00b7\u00bb\u2013\u2014]")
+#: A title that is a sign-in ("Sign in - Google Accounts", "Sign in to GitHub · GitHub", "Log In ‹ My Blog — WordPress"), not
+#: one about signing in ("Sign in with Apple", "Login to Office 365 fails | Microsoft Learn", "Auto-Login | Windows docs").
+#: The title is split at its separators (a hyphen only with spaces around it). One part must BE the sign-in: the phrase
+#: alone, with 'options', 'or sign up / register / create an account', or 'to' and a capitalised name, 'your account' or
+#: 'continue to X' (the name's capitals are case-sensitive); and every other part must be a short name (two words at most), as a site's own sign-in title is, so a
+#: help article that leads with 'Login to WordPress' is not one (1.18.3 sweep, second pass).
+_TITLE_PARTS = re.compile(r"\s+[-\u2013\u2014]\s+|[|:,\u00b7\u00bb\u2039\u203a\u2013\u2014]")
 _SIGN_IN_PART = re.compile(
-    r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)(?:\s+(?:to|or)\b.*|\s+options?)?\W*$", re.IGNORECASE
+    r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)"
+    r"(?:\s+options?|\s+or\s+(?:sign[ -]?up|register|create an account)"
+    r"|\s+to\s+(?:your account|continue(?:\s+to\s+\S+)?|(?-i:[A-Z0-9][\w.&'-]*(?:\s+[A-Z0-9][\w.&'-]*){0,2})))?\W*$",
+    re.IGNORECASE,
 )
+_NAME_PART = re.compile(r"^\S+(?:\s+\S+)?$")
 
 
 def _is_sign_in_title(title: str) -> bool:
-    return any(_SIGN_IN_PART.match(part.strip()) for part in _TITLE_PARTS.split(title) if part.strip())
+    parts = [part.strip() for part in _TITLE_PARTS.split(title) if part.strip()]
+    hits = [i for i, part in enumerate(parts) if _SIGN_IN_PART.match(part)]
+    return bool(hits) and all(i in hits or _NAME_PART.match(part) for i, part in enumerate(parts))
 
 
 def is_public_url(url: str) -> bool:

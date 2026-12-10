@@ -1130,7 +1130,6 @@ def _resolve_cortex_config(args, org_id: str | None = None) -> tuple[str | None,
     # reads the same credentials.yaml/env the loader does, plus the OAuth token.
     try:
         from empirica.core.mesh_endpoint import mesh_bearer
-        from empirica.core.mesh_endpoint import same_origin as _same_origin
 
         creds = {}
         if org_id:  # the sign-in for the practice being registered, not the working directory's (goal 898cfceb)
@@ -1141,6 +1140,8 @@ def _resolve_cortex_config(args, org_id: str | None = None) -> tuple[str | None,
             creds = mesh_bearer()
     except Exception:
         creds = {}
+    from empirica.core.mesh_endpoint import same_origin as _same_origin  # outside the try: the guard must always run
+
     if arg_url and not arg_key and not _same_origin(arg_url, creds.get("url")):
         # A stored token goes only to the host it was issued for, any edition (1.15.1 R1; triage 36f3ddcc). With no host
         # recorded beside it, an override URL gets none either (1.18.3 sweep: it went to any host).

@@ -18,6 +18,12 @@ DEST="$HOOK_DIR/pre-push"
 
 mkdir -p "$HOOK_DIR"
 
+# A pre-push.beads saved from our own hook by an older installer delegates to itself on every push: remove it.
+if [ -f "$HOOK_DIR/pre-push.beads" ] && grep -q 'empirica pre-push' "$HOOK_DIR/pre-push.beads"; then
+    rm -f "$HOOK_DIR/pre-push.beads"
+    echo "removed a pre-push.beads that was a copy of empirica's own hook"
+fi
+
 # Preserve an existing beads pre-push so our hook can delegate to it. Never our own: it mentions beads too, and a second run
 # saved it as pre-push.beads, which then delegated to itself on every push (1.18.3 sweep).
 if [ -f "$DEST" ] && grep -qE 'bd-hooks-version|beads' "$DEST" 2>/dev/null && ! grep -q 'empirica pre-push' "$DEST"; then

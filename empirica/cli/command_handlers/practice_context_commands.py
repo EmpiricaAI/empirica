@@ -138,11 +138,12 @@ def _resolve_cortex_config(args) -> tuple[str | None, str | None]:
     # OAuth-only seat with the api_key retired still authenticates here.
     try:
         from empirica.core.mesh_endpoint import mesh_bearer
-        from empirica.core.mesh_endpoint import same_origin as _same_origin
 
         creds = mesh_bearer()
     except Exception:
         creds = {}
+    from empirica.core.mesh_endpoint import same_origin as _same_origin  # outside the try: the guard must always run
+
     if arg_url and not arg_key and not _same_origin(arg_url, creds.get("url")):
         # A stored token goes only to the host it was issued for, any edition (1.15.1 R1; triage 36f3ddcc). With no host
         # recorded beside it, an override URL gets none either (1.18.3 sweep: it went to any host).

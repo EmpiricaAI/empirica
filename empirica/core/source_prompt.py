@@ -112,7 +112,8 @@ def _parts_below_repo(p: Path) -> tuple[str, ...]:
     file: a practice kept under ~/code/hooks/ is not a hooks folder (1.18.3). A git fixture or a submodule inside the
     practice is not its root (1.18.3 sweep: tests/fixtures/sample/README.md counted as a deliverable). Every part when no
     repository is found."""
-    for marker in (lambda d: (d / ".empirica").is_dir(), lambda d: (d / ".git").exists()):
+    # .empirica/project.yaml, not .empirica alone: ~/.empirica is the global data folder on every seat (second pass)
+    for marker in (lambda d: (d / ".empirica" / "project.yaml").is_file(), lambda d: (d / ".git").exists()):
         for parent in p.parents:
             if marker(parent):
                 try:

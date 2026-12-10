@@ -41,11 +41,15 @@ def test_sign_in_titles(title, wall):
 SIGN_IN = [
     "Sign in - Google Accounts", "GitHub: Sign in", "Sign in to GitHub · GitHub", "Sign in to your account",
     "Log in to Discord", "Login to your account", "Log in or sign up | Facebook", "Sign-in options | Microsoft", "» Sign in",
-    "Login", "Single sign-on",
+    "Login", "Single sign-on", "Sign In | Notion", "Login – WordPress.com", "Log In ‹ My Blog — WordPress",
+    "Sign in to continue to Gmail", "Sign in or create an account", "LOG IN TO DISCORD",
 ]  # fmt: skip
 NOT_SIGN_IN = [
     "Sign in with Apple", "Login Page Design", "Login.gov", "Auto-Login | Windows docs", "Re-login: troubleshooting",
-    "How to sign in to Gmail", "Logins and passwords: a history",
+    "How to sign in to Gmail", "Logins and passwords: a history", "Login to Office 365 fails | Microsoft Learn",
+    "Sign in to Outlook not working - Microsoft Community", "Log in to your router: step by step",
+    "Login to WordPress: 5 ways (guide) - Kinsta", "Sign up | X", "Logout", "Signing in to Azure: a guide",
+    "Login | Settings | Help center article",
 ]  # fmt: skip
 
 
@@ -61,6 +65,7 @@ def test_a_git_fixture_inside_the_practice_is_not_its_root(tmp_path):
 
     practice = tmp_path / "proj"
     (practice / ".empirica").mkdir(parents=True)
+    (practice / ".empirica" / "project.yaml").write_text("name: proj\n")
     (practice / ".git").mkdir()
     fixture = practice / "tests" / "fixtures" / "sample"
     (fixture / ".git").mkdir(parents=True)
@@ -69,3 +74,14 @@ def test_a_git_fixture_inside_the_practice_is_not_its_root(tmp_path):
     sub.mkdir(parents=True)
     (sub / ".git").write_text("gitdir: ../../.git/modules/vendored\n")  # a submodule's .git file
     assert _parts_below_repo(sub / "README.md") == ("skills", "vendored")
+
+
+def test_the_global_data_folder_in_home_is_not_a_practice_root(tmp_path):
+    """~/.empirica exists on every seat; a repository under ~/code/hooks/ must still measure from its own root."""
+    from empirica.core.source_prompt import _parts_below_repo
+
+    home = tmp_path / "home"
+    (home / ".empirica").mkdir(parents=True)  # the global data folder, no project.yaml
+    repo = home / "code" / "hooks" / "repo"
+    (repo / ".git").mkdir(parents=True)
+    assert _parts_below_repo(repo / "docs" / "report.md") == ("docs",)
