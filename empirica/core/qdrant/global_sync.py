@@ -552,7 +552,7 @@ def sync_high_impact_to_global(project_id: str, min_impact: float = 0.7) -> int:
         synced = 0
         visibility_placeholders = ", ".join("?" for _ in FEDERATED_VISIBILITY)
 
-        # Get high-impact, unresolved findings with shared/public visibility
+        # Get high-impact current findings (not retired) with shared/public visibility
         cursor = db.conn.cursor()
         cursor.execute(
             f"""

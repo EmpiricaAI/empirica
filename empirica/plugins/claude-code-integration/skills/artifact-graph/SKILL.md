@@ -1,7 +1,7 @@
 ---
 name: artifact-graph
 description: "Use when logging two or more artifacts at once, when unsure which type an observation is (finding, unknown, assumption, decision, mistake, dead end), when connecting artifacts with edges, when closing one (retract, expire, invalidate, assess), when deciding whether to share one beyond the practice, or when a claim you logged turns out false. Covers type collapse, split-before-you-log, the gaps every practice shares, lifecycles and their honest endings, what federates and what does not, use by practice type, orphans and the cognitive immune system. Triggers: 'which artifact type', 'retract', 'expire', 'share this', 'visibility', 'orphan', 'log-artifacts', 'type collapse'."
-version: 1.1.0
+version: 1.1.1
 ---
 
 # Artifact graph
@@ -102,7 +102,7 @@ text is never edited. A tripped falsifier does not close its parent: invalidate 
 | A pattern another practice can act on | a **lesson** with `sharing_policy` `org` or `public` in the payload. Findings *describe*, lessons *transfer* |
 | Another practice to own the follow-up | log it there with `--project-id <practice>`, or ask over the mesh, and cite the original |
 
-What actually federates to `global_learnings`: unresolved findings with impact 0.7 or more that are shared or public; resolved
+What actually federates to `global_learnings`: current findings (not retired as stale, superseded or retracted) with impact 0.7 or more that are shared or public; resolved
 unknowns that are shared or public; shared or public dead ends; lessons at `org` or `public`. **Assumptions and decisions accept
 `--visibility` and nothing federates them yet.** There is no verb that moves an existing artifact to another practice.
 

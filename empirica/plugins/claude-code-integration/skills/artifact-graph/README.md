@@ -6,6 +6,6 @@
 
 The depth behind the prompt's artifact-type table, for the moment you log, connect, close or share. The full reference, with diagrams of every lifecycle and where each type is stored, is `docs/reference/ARTIFACT_GRAPH.md`. The vocabularies are the ones `empirica log-artifacts --schema` and `empirica resolve-artifacts --schema` print; when this skill and a schema disagree, the schema is right.
 
-Skill `artifact-graph` · version 1.1.0 · load with `/artifact-graph` in Claude Code.
+Skill `artifact-graph` · version 1.1.1 · load with `/artifact-graph` in Claude Code.
 
 Full skill: [SKILL.md](SKILL.md)

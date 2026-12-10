@@ -77,7 +77,7 @@ def _own_confidence(cursor, artifact_id: str) -> tuple[str, float] | None:
     """Resolve an id to ``(type, own_confidence)``, or None if it is not an artifact.
 
     A ``finding`` has no confidence column — ``impact`` is how much it MATTERS,
-    not how sure we are — so an unresolved finding is treated as an assertion at
+    not how sure we are — so a current finding is treated as an assertion at
     1.0 and does not cap anything. That is the honest reading: a finding claims
     to be an observation. What DOES cap is a finding that has since been
     resolved, and especially one retracted as false.
