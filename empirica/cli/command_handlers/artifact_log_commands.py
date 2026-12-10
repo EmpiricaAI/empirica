@@ -2776,6 +2776,13 @@ def _record_predicted_importance(db, source_id: str, args) -> None:
         logger.warning(f"source-add: importance not recorded ({type(e).__name__}: {e})")
 
 
+def _print_share_refusal(shared_register) -> None:
+    """One line when sharing was asked for and Cortex did not register the source (goal 14f6578b)."""
+    if isinstance(shared_register, dict) and not shared_register.get("registered"):
+        why = shared_register.get("error") or shared_register.get("reason") or "Cortex did not register it"
+        print(f"   ⚠ Saved here, but not shared with Cortex: {why}")
+
+
 def handle_source_add_command(args):
     """Handle source-add command — entity-agnostic epistemic source logging.
 
@@ -2958,7 +2965,7 @@ def handle_source_add_command(args):
         # cortex's catalogue so it reaches the one surface the extension +
         # sources-map read (not stranded in local epistemic_sources). --media
         # already registers via the /body upsert, so skip it there.
-        _register_shared_source_if_applicable(
+        shared_register = _register_shared_source_if_applicable(
             args, source_id, project_id, title, source_type, visibility, identity, media_path,
             url=source_url if (source_url or "").startswith(("http://", "https://")) else None,
             description=getattr(args, "description", None),
@@ -2983,6 +2990,9 @@ def handle_source_add_command(args):
                         "git_stored": git_stored,
                         "embedded": embedded,
                         "media_push": media_push,
+                        # what Cortex said to sharing it: dropped until 2026-12-10, so a refusal (the local server's 501
+                        # for sources.shared, or any error) read as shared (goal 14f6578b)
+                        "cortex_register": shared_register,
                         "error": (media_push or {}).get("error") if media_failed else None,
                         "message": (
                             f"Source row created but media upload FAILED: {(media_push or {}).get('error')}"
@@ -3006,6 +3016,7 @@ def handle_source_add_command(args):
             if source_url:
                 print(f"   URL: {source_url}")
             _print_media_push_status(media_push, visibility)
+            _print_share_refusal(shared_register)
 
         return 1 if media_failed else 0
 
