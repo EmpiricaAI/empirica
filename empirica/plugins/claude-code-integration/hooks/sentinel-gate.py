@@ -141,18 +141,22 @@ NOETIC_MCP_CORTEX = {
 
 # The CRM MCP server's READ tools (the CRM lane doc: reads are equally good through either door). Every upsert,
 # delete, link, scope, supersede, transfer and consent-event tool stays gated; an unclassified tool is praxic.
-NOETIC_MCP_CRM_READS = {
-    "mcp__empirica-crm__crm_whoami",
-    "mcp__empirica-crm__crm_schema",
-    "mcp__empirica-crm__crm_get",
-    "mcp__empirica-crm__crm_list_organizations",
-    "mcp__empirica-crm__crm_list_contacts",
-    "mcp__empirica-crm__crm_list_engagements",
-    "mcp__empirica-crm__crm_list_touchpoints",
-    "mcp__empirica-crm__crm_list_revenue_events",
-    "mcp__empirica-crm__crm_scope_changes",  # The disclosure log: read-only
-    "mcp__empirica-crm__crm_consent_state",  # Reads the current consent state; crm_record_consent_event is the write
-}
+_CRM_READ_TOOLS = (
+    "crm_whoami",
+    "crm_schema",
+    "crm_get",
+    "crm_list_organizations",
+    "crm_list_contacts",
+    "crm_list_engagements",
+    "crm_list_touchpoints",
+    "crm_list_revenue_events",
+    "crm_scope_changes",  # The disclosure log: read-only
+    "crm_consent_state",  # Reads the current consent state; crm_record_consent_event is the write
+)
+# The connector key decides the prefix a model sees. 'empirica-records' is the alias for the rename to Empirica records
+# (David 2026-12-10); both keys are served during the notice period, so the same reads stay noetic under either.
+_CRM_CONNECTOR_KEYS = ("empirica-crm", "empirica-records")
+NOETIC_MCP_CRM_READS = {f"mcp__{key}__{tool}" for key in _CRM_CONNECTOR_KEYS for tool in _CRM_READ_TOOLS}
 
 
 def _is_readonly_monitor_call(tool_name: str, tool_input) -> bool:
