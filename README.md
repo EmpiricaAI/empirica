@@ -457,7 +457,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 - **A stored Cortex token goes only to the host it was issued for.**
 - **`--output json` answers JSON even when a command fails.**
 
-All 13 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 14 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 

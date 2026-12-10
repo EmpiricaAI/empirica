@@ -35,6 +35,8 @@ classes of error, and the largest classes were turned into guards at the point w
 - **`project-register --confirm-near-name`** registers, on purpose, a name Cortex refused as too close to one you
   already hold.
 - POSTFLIGHT records the source exemptions it accepted, with their reasons.
+- The Sentinel treats the records (CRM) server's read tools as reads under the coming `empirica-records` connector name
+  as well as `empirica-crm`.
 - The eat-the-broccoli skill gains patterns from this work, among them "confidently wrong name".
 
 ### Fixed
