@@ -455,7 +455,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 - **Session start and compaction carry what the AI acts on:** the work to resume first, then what is known about it, with less static text.
 - **Fixed after compaction:** a closed transaction was shown as still open.
 
-All 10 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 11 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 

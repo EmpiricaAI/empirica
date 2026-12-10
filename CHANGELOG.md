@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The listener-arming instructions at session start are about half as long; the reaction protocol lives in the mesh
   skills they ask you to load. Pending mesh mail shows as a count and three titles. Calibration's known-bad
   exclusions are one line.
+- The always-loaded instructions: every name an agent acts on (a command, flag, column, field, tool, package, URL, id)
+  comes from a source read in the session, never from memory, and an Empirica command runs one per statement with its
+  payload as JSON on stdin. The brief for delegated agents carries the first rule too.
 - A finding is "current" until it is resolved; "unresolved" is kept for unknowns and assumptions.
 - The eat-the-broccoli skill gains five patterns: four ecodex mined from its own mistakes ("verification scope recalled,
   not read", "second constructor", "expected output captured in a degraded environment", "containment tested on
