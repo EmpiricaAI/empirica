@@ -1018,13 +1018,14 @@ def _hook_output(context_parts: list[str]) -> dict:
     Claude Code delivers model-visible text from `hookSpecificOutput.additionalContext`, which every sibling hook uses. This hook
     put it under a top-level `context` key Claude Code does not read: measured on this box, 244 hook-context blocks reached one
     session's transcript and none was the router's (routing advice, the EPP pointer, the probe-first block, AAP hedges), although it
-    runs on every prompt. Other harnesses (ecodex) keep the legacy shape: this hook serves them too and their reader is not ours to
-    guess at.
+    runs on every prompt. ecodex reads the same shape: its UserPromptSubmit wire takes hookSpecificOutput.additionalContext and has
+    no top-level `context`, so the legacy shape delivered nothing there (codex-rs/hooks/src/schema.rs, read 2026-12-10, goal
+    5b64f162). Any other harness keeps the legacy shape: its reader is not ours to guess at.
     """
     if not context_parts:
         return {"continue": True}
     text = "\n".join(context_parts)
-    if _harness() == "claude-code":
+    if _harness() in ("claude-code", "codex"):
         return {
             "continue": True,
             "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text},
