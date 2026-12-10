@@ -278,6 +278,25 @@ def _clear_pane_waiting() -> None:
         pass
 
 
+#: Errors that say a NAME does not exist: a column, table, verb, flag or choice (cortex prop_ecolrkzc, 2026-12-10).
+_NAME_ERRORS = re.compile(
+    r"no such column|no such table|unrecognized arguments|invalid choice|unknown command|"
+    r"no such option|unknown option|did you mean",
+    re.IGNORECASE,
+)
+
+
+def _name_error_nudge(error: str) -> str | None:
+    """After an error naming something that does not exist, the move is to read the names, not to guess again."""
+    if not _NAME_ERRORS.search(error or ""):
+        return None
+    return (
+        "The error names something that does not exist. Read the real names before retrying, rather than guessing a "
+        "second one: `empirica <verb> --help` or `--schema`, `sqlite3 <db> 'PRAGMA table_info(<table>)'`, the tool's "
+        "own catalogue. A plausible name from memory is the usual cause."
+    )
+
+
 def main():
     _clear_pane_waiting()
     try:
@@ -292,6 +311,10 @@ def main():
     _record_outcome(hook_input, "interrupted" if is_interrupt else "failure")
 
     logger.info(f"ToolFailure: {tool_name} | interrupt={is_interrupt} | {_truncate(error, 100)}")
+
+    nudge = None if is_interrupt else _name_error_nudge(error)
+    if nudge:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": nudge}}))
 
     # Skip interrupts — user cancelled, not a real failure
     if is_interrupt:

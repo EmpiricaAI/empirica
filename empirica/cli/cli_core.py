@@ -397,8 +397,27 @@ class _LegibleErrorParser(argparse.ArgumentParser):
     def parse_args(self, args=None, namespace=None):  # type: ignore[override]
         parsed, extras = self.parse_known_args(args, namespace)
         if extras:
-            self.error(_unrecognized_message(extras))
+            self.error(_unrecognized_message(extras) + _nearest_flags(self, parsed, extras))
         return parsed
+
+
+def _nearest_flags(parser, parsed, extras: list[str]) -> str:
+    """' (did you mean --status?)' for an unknown flag close to one the called verb takes (cortex prop_ecolrkzc)."""
+    import difflib
+
+    sub = None
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            sub = action.choices.get(getattr(parsed, "command", None) or "")
+    options = [o for a in (sub or parser)._actions for o in a.option_strings if o.startswith("--")]
+    hints = []
+    for token in extras:
+        flag = token.split("=", 1)[0]
+        if flag.startswith("--"):
+            near = difflib.get_close_matches(flag, options, n=2, cutoff=0.7)
+            if near:
+                hints.append(f"{flag} -> {' or '.join(near)}")
+    return f" (did you mean: {'; '.join(hints)}?)" if hints else ""
 
 
 def create_argument_parser():
@@ -970,6 +989,21 @@ def _subcommand_names(parser) -> set[str]:
     return set()
 
 
+def _nearest_command_hint(parser, word: str) -> str:
+    """An unknown verb's nearest valid names, not the whole list of every verb (cortex prop_ecolrkzc, 2026-12-10:
+    agents act on plausible but wrong names; the answer should be the nearest right one)."""
+    import difflib
+
+    if word.startswith("-"):
+        return ""
+    near = difflib.get_close_matches(word, sorted(_subcommand_names(parser)), n=3, cutoff=0.6)
+    # argparse's own wording is kept (scripts and tests match "invalid choice: '<verb>'"); only the dump of every verb goes
+    head = f"empirica: error: argument <command>: invalid choice: '{word}'."
+    if near:
+        return f"{head} Did you mean: {', '.join(near)}?"
+    return f"{head} `empirica --help` lists every command."
+
+
 def _removed_command_hint(word: str) -> str | None:
     """'X was removed in V; use Y' for a command name config/removed_names.yaml records, instead of argparse's list of
     every command (1.18.0 sweep: the replacement was recorded but nothing read it)."""
@@ -1038,7 +1072,7 @@ def main(args=None):
             for a in before
         )
         unknown = first and first not in _subcommand_names(parser) and not asks_help
-        hint = _removed_command_hint(first) if unknown else None
+        hint = (_removed_command_hint(first) or _nearest_command_hint(parser, first)) if unknown else None
         if hint:
             print(hint, file=sys.stderr)
             sys.exit(2)

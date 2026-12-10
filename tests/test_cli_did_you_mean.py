@@ -1,0 +1,45 @@
+"""Confidently wrong names (cortex prop_ecolrkzc, 2026-12-10): an unknown verb or flag answers with the nearest valid
+names instead of the whole list (230 verbs) or nothing."""
+
+from __future__ import annotations
+
+import pytest
+
+from empirica.cli import cli_core
+
+
+def _run(argv, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli_core.main(argv)
+    return e.value.code, capsys.readouterr().err
+
+
+def test_an_unknown_verb_names_the_nearest(capsys):
+    code, err = _run(["goals-lsit"], capsys)
+    assert code == 2 and "goals-list" in err and "did you mean" in err.lower()
+    assert "sessions-list, session-list" not in err  # not the 230-verb dump
+
+
+def test_a_verb_with_nothing_near_says_where_to_look(capsys):
+    code, err = _run(["zzzzqqqq"], capsys)
+    assert code == 2 and "empirica --help" in err
+
+
+def test_an_unknown_flag_names_the_nearest_flag_of_that_verb(capsys):
+    code, err = _run(["goals-list", "--stauts", "x"], capsys)
+    assert code == 2 and "--status" in err and "did you mean" in err.lower()
+
+
+def test_the_tool_failure_hook_nudges_a_read_of_the_names_only_for_name_errors():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/tool-failure.py"
+    spec = importlib.util.spec_from_file_location("tool_failure_hook", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for err in ("Error: in prepare, no such column: is_archived", "empirica: error: unrecognized arguments: --stauts",
+                "argument <command>: invalid choice: 'goals-lsit'"):  # fmt: skip
+        assert "--help" in mod._name_error_nudge(err)
+    for err in ("Permission denied", "No such file or directory: /tmp/x", "timed out after 120 seconds"):
+        assert mod._name_error_nudge(err) is None
