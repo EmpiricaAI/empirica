@@ -509,6 +509,11 @@ def add_checkpoint_parsers(subparsers):
         help="Carry force_metadata_update:true so cortex refreshes name/repo_url on an existing row.",
     )
     project_register_parser.add_argument(
+        "--confirm-near-name",
+        action="store_true",
+        help="Register a name Cortex refused as within two edits of one you hold (409 near_duplicate_name), on purpose.",
+    )
+    project_register_parser.add_argument(
         "--cortex-url", help="Override cortex URL (default: ~/.empirica/credentials.yaml)"
     )
     project_register_parser.add_argument(

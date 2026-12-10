@@ -1405,6 +1405,15 @@ def _register_one_project(
                 **_provides_ack(body),
             }
             break
+        if status == 409 and "near_duplicate_name" in str(body or ""):
+            register_result = {
+                "name": project["name"],
+                "outcome": "failed",
+                "status": 409,
+                "reason": f"near_duplicate_name: close to {', '.join(_near_names(body)) or 'a name you hold'}; "
+                "fix the name, or register it alone with `empirica project-register --confirm-near-name`",
+            }
+            break
         if status == 409 and "slug_taken" in str(body or ""):
             # Another project holds the slug: a collision, not this project already registered. The single register
             # path learned this (cortex D2); bulk and sync still reported it as skipped/already_exists (1.15.0 sweep, T4).
@@ -2665,6 +2674,8 @@ def _project_register_cortex_step(
             )
 
     payload = _single_register_payload(project_id, name, repo_url, force_metadata_update, provides_domains)
+    if getattr(args, "confirm_near_name", False):
+        payload["confirm_near_name"] = True  # a deliberate lookalike name, after Cortex's near_duplicate_name refusal
 
     try:
         status, body = _post_project(
@@ -2744,6 +2755,14 @@ def _is_owner_conflict(status: int, body: dict[str, Any] | None) -> bool:
     return "different owner" in msg or "already registered to a different" in msg
 
 
+def _near_names(body) -> list[str]:
+    """The ``near`` names of Cortex's 409 near_duplicate_name, top-level or under ``detail`` (prop_45jft3ua, 2026-12-10)."""
+    for holder in (body, (body or {}).get("detail") if isinstance(body, dict) else None):
+        if isinstance(holder, dict) and isinstance(holder.get("near"), list):
+            return [str(n) for n in holder["near"]]
+    return []
+
+
 def _slug_taken_details(body) -> dict:
     """``existing_id`` (the project holding the name) and ``suggested`` (a free name) from a 409 slug_taken, when the
     server sent them (Cortex does; so does the local server since 4ba64b83). Dropping them left the user guessing (7683668e)."""
@@ -2777,6 +2796,17 @@ def _interpret_cortex_register_response(
             "local_project_id": local_project_id if diverged else None,
             # Cortex's answer to a provides_domains declaration (goal b15f79b9); absent when none was sent.
             **{k: (body or {})[k] for k in ("provides_domains_stored", "provides_domains_error") if k in (body or {})},
+        }
+    if status == 409 and "near_duplicate_name" in str(body or ""):
+        near = _near_names(body)
+        return {
+            "ok": False,
+            "status": 409,
+            "outcome": "near_duplicate_name",
+            "near": near,
+            "reason": f"Cortex refused a name within two edits of one you already hold: {', '.join(near) or 'unnamed'}",
+            "hint": "if that is a typo, fix the name; if the lookalike is deliberate, run "
+            "`empirica project-register --confirm-near-name`",
         }
     if status == 409 and "slug_taken" in str(body or ""):
         # A DIFFERENT project holds this slug: a collision, not this project already registered (cortex D2,
@@ -2866,6 +2896,8 @@ def _format_project_register_human(result: dict[str, Any]) -> None:
             print(f"\n   → {cortex.get('hint') or _OWNER_CONFLICT_HINT}", file=sys.stderr)
         elif cortex.get("outcome") == "org_mismatch":
             pass  # the reason above names what to do; re-running as it is would be refused again
+        elif cortex.get("outcome") == "near_duplicate_name":
+            print(f"\n   → {cortex.get('hint')}", file=sys.stderr)  # a plain re-run is refused again
         else:
             print(
                 "\n   Local writes succeeded — re-run 'empirica project register' to retry cortex.",
