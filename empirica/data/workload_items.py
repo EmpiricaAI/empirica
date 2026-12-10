@@ -94,7 +94,8 @@ def collect(
     *,
     messages: list[dict] | None = None,
     answered: set[str] | None = None,
-    self_id: str | None = None,
+    is_self=None,
+    read: set[str] | None = None,
     root: str | None = None,
     now: datetime | None = None,
 ) -> list[dict]:
@@ -232,18 +233,20 @@ def collect(
         mid = m.get("id") or m.get("proposal_id")
         if m.get("status") not in (None, "accepted") or m.get("is_archived") or mid in (answered or set()):
             continue
+        # The cockpit's mail-count rules (core/cockpit/bar.py), so the two never disagree: a collab_brief this practice has
+        # read is done; a multi-target proposal counts only while this practice still owes its part, matched by its exact
+        # or canonical name (a suffix match read another tenant's same-named practice as this one, 1.16.3 sweep A4).
+        if m.get("type") == "collab_brief" and mid in (read or set()):
+            continue
         pending = m.get("pending_targets") or []
-        if pending and self_id and not any(str(t) == self_id or str(t).endswith("." + self_id) for t in pending):
-            continue  # sent to several, and this practice has acked its part (as the cockpit's count does)
-        # A collab_brief is an FYI unless it asks: it is listed, but not as waiting on a reply (1.18.4 sweep: 29 of 32 'do_now'
-        # messages on the first run were FYIs). A typed request (code_change_request and the rest) waits on this seat.
-        fyi = m.get("type") == "collab_brief"
+        if pending and is_self is not None and not any(is_self(t) for t in pending):
+            continue
         items.append(
             {
                 "kind": "message",
                 "id": mid,
                 "title": m.get("title"),
-                "awaiting_reply_since": None if fyi else m.get("created_at"),
+                "awaiting_reply_since": m.get("created_at"),
                 "created_at": m.get("created_at"),
                 "last_activity_at": m.get("created_at"),
             }

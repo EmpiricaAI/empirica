@@ -104,20 +104,31 @@ def test_ungraded_decisions_come_a_few_at_a_time_most_retrieved_first(db):
     assert got == ["d7", "d6", "d5", "d4", "d3"]
 
 
-def test_mail_already_answered_acked_or_fyi_does_not_wait_on_a_reply(db):
+def test_mail_follows_the_cockpit_rules(db):
+    """Answered, read-FYI and acked-by-us mail does not wait; an unread brief (a question can be sent as one) does; another
+    tenant's same-named practice still owing its part is not this practice (second pass)."""
+    from empirica.core.cockpit.bar import _names
+
+    def msg(mid, typ="code_change_request", **extra):
+        return {"id": mid, "type": typ, "status": "accepted", "created_at": "2026-12-01T00:00:00Z", **extra}
+
     msgs = [
-        {"id": "p-fyi", "type": "collab_brief", "status": "accepted", "created_at": "2026-12-01T00:00:00Z"},
-        {"id": "p-ask", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z"},
-        {"id": "p-answered", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z"},
-        {"id": "p-acked", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z",
-         "pending_targets": ["empirica.david.ecodex"]},
-        {"id": "p-mine", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z",
-         "pending_targets": ["empirica.david.empirica"]},
-    ]  # fmt: skip
-    items = {i["id"]: i for i in collect(db.conn, PID, messages=msgs, answered={"p-answered"}, self_id="empirica")}
-    assert "p-answered" not in items and "p-acked" not in items
-    assert items["p-fyi"]["awaiting_reply_since"] is None and items["p-ask"]["awaiting_reply_since"]
-    assert items["p-mine"]["awaiting_reply_since"]
+        msg("p-read-fyi", "collab_brief"),
+        msg("p-unread-question", "collab_brief"),
+        msg("p-answered"),
+        msg("p-acked", pending_targets=["empirica.philipp.empirica"]),
+        msg("p-mine", pending_targets=["empirica.david.empirica"]),
+    ]
+    items = {
+        i["id"]: i
+        for i in collect(
+            db.conn, PID, messages=msgs, answered={"p-answered"}, read={"p-read-fyi"},
+            is_self=lambda w: _names("empirica", w, "empirica.david.empirica"),
+        )
+    }  # fmt: skip
+    assert set(items) >= {"p-unread-question", "p-mine"}
+    assert not {"p-read-fyi", "p-answered", "p-acked"} & set(items)
+    assert items["p-unread-question"]["awaiting_reply_since"]
 
 
 def test_skipped_tasks_are_not_open_and_count_as_done(db):

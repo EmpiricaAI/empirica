@@ -2664,21 +2664,24 @@ def _workload_messages(no_mail: bool) -> tuple[list[dict], str | None]:
         return [], f"mailbox not checked: {type(e).__name__}"
     if not data.get("ok", True) or "proposals" not in data:
         return [], f"mailbox not checked: {data.get('error') or 'no proposals in the answer'}"
+    _workload_messages.queried_as = data.get("queried_as")  # type: ignore[attr-defined]
     return list(data.get("proposals") or []), None
 
 
-def _workload_answered() -> set[str]:
-    """Proposals this seat has already replied to (parents of its outbox), so they do not count as waiting (1.18.4 sweep)."""
+def _workload_answered(since: str | None) -> set[str] | None:
+    """Proposals this seat has replied to (parents of its outbox since the oldest inbox item), or None when the outbox could
+    not be read: then answered mail may show as waiting, and the mail note says so (1.18.4 second pass)."""
+    command = ["empirica", "mailbox", "poll", "--outbox", "--limit", "500", "--output", "json"]
     try:
         r = subprocess.run(
-            ["empirica", "mailbox", "poll", "--outbox", "--limit", "300", "--output", "json"],
-            capture_output=True,
-            text=True,
-            timeout=10,
+            [*command, *(["--since", since] if since else [])], capture_output=True, text=True, timeout=10
         )
-        return {p["parent_id"] for p in json.loads(r.stdout or "{}").get("proposals") or [] if p.get("parent_id")}
+        data = json.loads(r.stdout or "{}")
+        if "proposals" not in data:
+            return None
+        return {p["parent_id"] for p in data.get("proposals") or [] if p.get("parent_id")}
     except (subprocess.SubprocessError, OSError, ValueError, TypeError):
-        return set()
+        return None
 
 
 def _own_ai_id() -> str | None:
@@ -2711,9 +2714,23 @@ def _handle_workload(args) -> int:
             return 1
         messages, mail_note = _workload_messages(getattr(args, "no_mail", False))
         root = os.getcwd()
-        answered = _workload_answered() if messages else set()
+        answered, is_self, read = set(), None, set()
+        if messages:
+            oldest = min((str(m.get("created_at") or "") for m in messages), default="") or None
+            replied = _workload_answered(oldest)
+            if replied is None:
+                mail_note = "replies not read: mail already answered may show as waiting"
+            answered = replied or set()
+            ai_id = _own_ai_id()
+            if ai_id:
+                from empirica.core.cockpit.bar import _names
+                from empirica.core.mailbox_seen import seen_ids
+
+                queried_as = getattr(_workload_messages, "queried_as", None)
+                is_self = lambda wire: _names(ai_id, wire, queried_as)  # noqa: E731
+                read = seen_ids(ai_id)
         ranked = rank(
-            collect(db.conn, project_id, messages=messages, answered=answered, self_id=_own_ai_id(), root=root)
+            collect(db.conn, project_id, messages=messages, answered=answered, is_self=is_self, read=read, root=root)
         )
     finally:
         db.close()

@@ -630,7 +630,7 @@ def _env_seconds(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
     try:
         return max(int(float(raw)), 0) if raw else default
-    except ValueError:
+    except (ValueError, OverflowError):  # 'abc', 'inf', '1e400' (second pass)
         return default
 
 
@@ -1340,9 +1340,14 @@ class ReleaseManager:
     def _recovery_hint(missing: list[str], pypi_landed: bool | None, v: str, unknown: bool = False) -> str:
         """What to do about the misses. Republishing races CI, so it is named only when PyPI itself does not list ``v``, and
         never on a check that could not look (1.18.4 sweep: an unreachable index during the wait read as absent)."""
-        if unknown:
-            return "   A check could not reach its source: that is UNKNOWN, not absent. Re-run --verify; do NOT republish on it."
         pypi_only = all(n.startswith("PyPI") or n.startswith("Install check") for n in missing)
+        if unknown and pypi_only:
+            return "   A check could not reach its source: that is UNKNOWN, not absent. Re-run --verify; do NOT republish on it."
+        if unknown:  # another channel really missed: say how to recover it, and that the PyPI line is unknown (second pass)
+            return (
+                "   PyPI could not be checked (UNKNOWN, not absent). For the other channels: "
+                "python scripts/release.py --publish --local-artifacts"
+            )
         if pypi_only and pypi_landed:
             return (
                 f"   PyPI's JSON API lists {v}: the upload landed and the CDN still serves the old index. Re-run --verify in a few\n"
@@ -1422,7 +1427,11 @@ class ReleaseManager:
                 continue
 
             def _simple_check(pkg=pkg, fname=fname):
-                fresh = _get(f"https://pypi.org/simple/{pkg}/")
+                fresh = None
+                for _ in range(3):  # the same three tries as the first fetch: one dropped request is not UNKNOWN
+                    fresh = _get(f"https://pypi.org/simple/{pkg}/")
+                    if fresh is not None:
+                        break
                 if fresh is None:
                     return None, "could not reach the simple index"
                 return (True, "simple index") if fname in fresh else (False, "absent from the simple index")

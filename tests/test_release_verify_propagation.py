@@ -60,6 +60,12 @@ def test_an_unknown_check_never_suggests_republishing():
 
 def test_the_wait_setting_survives_bad_values(monkeypatch):
     mod, _rm, _s = _manager()
-    for raw, want in (("abc", 420), ("7.5", 7), ("", 420), ("0", 0), ("-5", 0)):
+    for raw, want in (("abc", 420), ("7.5", 7), ("", 420), ("0", 0), ("-5", 0), ("inf", 420), ("1e400", 420)):
         monkeypatch.setenv("EMPIRICA_VERIFY_PROPAGATION_SECONDS", raw)
         assert mod._env_seconds("EMPIRICA_VERIFY_PROPAGATION_SECONDS", 420) == want, raw
+
+
+def test_unknown_pypi_beside_a_real_docker_miss_still_names_recovery():
+    mod, _rm, _s = _manager()
+    hint = mod.ReleaseManager._recovery_hint(["PyPI empirica", "Docker 1.18.4"], None, "1.18.4", unknown=True)
+    assert "UNKNOWN" in hint and "--local-artifacts" in hint
