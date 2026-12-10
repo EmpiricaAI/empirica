@@ -1,0 +1,61 @@
+#!/bin/sh
+# empirica pre-commit: the checks a command chain can lose, run by git itself.
+#
+# WHY: the most recurring class in core's mistakes (8+ of 59, 2026-11-15 to 2026-12-10) is a check whose result was lost
+# before a commit: ';' between check and commit, a pipe through tail/head/rg hiding the exit status, pyright on source
+# files but not tests, a generated README left stale. Several recurred after their prevention was logged: a record is not
+# a guard. pre-push catches them, but only after the bad commit exists. This runs on what is STAGED, so no chain can skip it.
+#
+# - ruff check and ruff format --check on each staged .py, read from the index (git show :path), not the working tree.
+# - pyright on the staged .py files (working-tree copies; a few seconds). EMPIRICA_PRECOMMIT_PYRIGHT=0 skips it.
+# - the generated skill READMEs and the schema doc, when a skill or a migration is staged.
+# Then the beads pre-commit (preserved by the installer as pre-commit.beads). `git commit --no-verify` skips the hook.
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT" || exit 1
+FAILED=""
+# One path per line, so a path with a space stays one word.
+IFS='
+'
+
+STAGED_PY=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+if [ -n "$STAGED_PY" ] && command -v ruff >/dev/null 2>&1; then
+    for f in $STAGED_PY; do
+        if ! git show ":$f" | ruff check --quiet --stdin-filename "$f" - >&2; then FAILED="$FAILED ruff-check:$f"; fi
+        if ! git show ":$f" | ruff format --check --quiet --stdin-filename "$f" - >/dev/null 2>&1; then
+            echo "would reformat: $f" >&2
+            FAILED="$FAILED ruff-format:$f"
+        fi
+    done
+fi
+
+if [ -n "$STAGED_PY" ] && [ "${EMPIRICA_PRECOMMIT_PYRIGHT:-1}" != "0" ] && command -v pyright >/dev/null 2>&1; then
+    EXISTING=$(for f in $STAGED_PY; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done)
+    # shellcheck disable=SC2086
+    if [ -n "$EXISTING" ] && ! pyright $EXISTING >/dev/null 2>&1; then
+        # shellcheck disable=SC2086
+        pyright $EXISTING 2>&1 | grep -E 'error' >&2
+        FAILED="$FAILED pyright"
+    fi
+fi
+
+if git diff --cached --name-only | grep -q '/skills/'; then
+    python3 scripts/gen_skill_readmes.py --check >/dev/null 2>&1 || FAILED="$FAILED skill-readmes(run: python3 scripts/gen_skill_readmes.py)"
+fi
+if git diff --cached --name-only | grep -qE 'migrations/|schema_registry'; then
+    python3 scripts/gen_schema_doc.py --check >/dev/null 2>&1 || FAILED="$FAILED schema-doc(run: python3 scripts/gen_schema_doc.py)"
+fi
+
+if [ -n "$FAILED" ]; then
+    echo "" >&2
+    echo "❌ pre-commit: refused —$FAILED" >&2
+    echo "   Fix and re-stage (make check-fix formats and auto-fixes). Skip only on purpose: git commit --no-verify." >&2
+    exit 1
+fi
+
+BEADS_HOOK="$(git rev-parse --git-path hooks/pre-commit.beads)"
+if [ -x "$BEADS_HOOK" ]; then
+    "$BEADS_HOOK" "$@"
+    exit $?
+fi
+exit 0

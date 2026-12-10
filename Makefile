@@ -76,7 +76,7 @@ check: format-check lint typecheck ## Run all code quality checks
 check-fix: format lint-fix typecheck ## Format, fix linting issues, and typecheck
 
 .PHONY: install-hooks
-install-hooks: ## Install the CI-parity pre-push ruff gate (composes with beads)
+install-hooks: ## Install the pre-commit and pre-push gates (compose with beads)
 	@bash scripts/git-hooks/install.sh
 
 # Release Validation

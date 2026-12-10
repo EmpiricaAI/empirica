@@ -31,3 +31,17 @@ cp "$SRC" "$DEST"
 chmod +x "$DEST"
 echo "installed CI-parity pre-push hook → $DEST"
 echo "  (runs ruff check + format --check before every push; delegates to beads if present)"
+
+# pre-commit: the checks a command chain can lose (ruff, format, pyright on staged files; generated docs), same composition.
+PC_SRC="$REPO_ROOT/scripts/git-hooks/pre-commit"
+PC_DEST="$HOOK_DIR/pre-commit"
+if [ -f "$PC_DEST" ] && grep -qE 'bd-hooks-version|beads' "$PC_DEST" 2>/dev/null && ! grep -q 'empirica pre-commit' "$PC_DEST"; then
+    if [ ! -f "$HOOK_DIR/pre-commit.beads" ]; then
+        cp "$PC_DEST" "$HOOK_DIR/pre-commit.beads"
+        chmod +x "$HOOK_DIR/pre-commit.beads"
+        echo "preserved existing beads pre-commit → $HOOK_DIR/pre-commit.beads"
+    fi
+fi
+cp "$PC_SRC" "$PC_DEST"
+chmod +x "$PC_DEST"
+echo "installed pre-commit hook → $PC_DEST (ruff, format and pyright on staged files; generated docs)"
