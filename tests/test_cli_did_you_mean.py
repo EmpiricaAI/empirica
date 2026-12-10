@@ -59,3 +59,22 @@ def test_a_jq_failure_on_a_pipe_that_merged_stderr_says_to_drop_it():
     assert "2>&1" in mod._merged_stderr_nudge(merged, err)
     assert mod._merged_stderr_nudge(alone, err) is None  # stdout alone: a real non-JSON stdout, not this
     assert mod._merged_stderr_nudge(merged, "Permission denied") is None
+
+
+def test_the_hook_nudges_hold_their_near_misses():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/tool-failure.py"
+    spec = importlib.util.spec_from_file_location("tool_failure_hook_near", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    parse = "jq: parse error: Invalid numeric literal at line 1, column 5"
+    earlier = {"command": "make lint > out.log 2>&1; empirica goals-list --output json | jq .x"}
+    assert mod._merged_stderr_nudge(earlier, parse) is None  # the 2>&1 belongs to the earlier command
+    merged = {"command": "empirica goals-list --output json 2>&1 | jq .x"}
+    assert (
+        mod._merged_stderr_nudge(merged, "jq: error: syntax error, unexpected INVALID_CHARACTER") is None
+    )  # a filter error
+    pytest_run = {"command": "python -m pytest tests/test_x.py -q"}
+    assert mod._name_error_nudge("E   AssertionError: no such column: x", pytest_run) is None  # a test's own output

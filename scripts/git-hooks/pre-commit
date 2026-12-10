@@ -8,7 +8,8 @@
 #
 # - ruff check and ruff format --check on each staged .py, read from the index (git show :path), not the working tree.
 # - pyright on the staged .py files (working-tree copies; a few seconds). EMPIRICA_PRECOMMIT_PYRIGHT=0 skips it.
-# - the generated skill READMEs and the schema doc, when a skill or a migration is staged.
+# - the generated skill READMEs and the schema doc, when a skill, a migration or a schema module is staged (these read the
+#   working tree, like pyright: with a partial stage, the copy on disk is what is checked).
 # Then the beads pre-commit (preserved by the installer as pre-commit.beads). `git commit --no-verify` skips the hook.
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
@@ -18,9 +19,12 @@ FAILED=""
 IFS='
 '
 
-STAGED_PY=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+# core.quotePath=false: a non-ASCII name came back quoted ("caf\303\251.py"), git show failed, and ruff passed the empty
+# input, so the file skipped the gate (1.18.3 sweep). Only empirica/ and tests/, as CI and `make lint` check.
+STAGED_PY=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR -- 'empirica/*.py' 'tests/*.py')
 if [ -n "$STAGED_PY" ] && command -v ruff >/dev/null 2>&1; then
     for f in $STAGED_PY; do
+        if ! git cat-file -e ":$f" 2>/dev/null; then FAILED="$FAILED unreadable-in-index:$f"; continue; fi
         if ! git show ":$f" | ruff check --quiet --stdin-filename "$f" - >&2; then FAILED="$FAILED ruff-check:$f"; fi
         if ! git show ":$f" | ruff format --check --quiet --stdin-filename "$f" - >/dev/null 2>&1; then
             echo "would reformat: $f" >&2
@@ -42,7 +46,7 @@ fi
 if git diff --cached --name-only | grep -q '/skills/'; then
     python3 scripts/gen_skill_readmes.py --check >/dev/null 2>&1 || FAILED="$FAILED skill-readmes(run: python3 scripts/gen_skill_readmes.py)"
 fi
-if git diff --cached --name-only | grep -qE 'migrations/|schema_registry'; then
+if git diff --cached --name-only | grep -qE 'migrations/|schema_registry|empirica/data/schema/'; then
     python3 scripts/gen_schema_doc.py --check >/dev/null 2>&1 || FAILED="$FAILED schema-doc(run: python3 scripts/gen_schema_doc.py)"
 fi
 

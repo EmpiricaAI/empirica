@@ -18,8 +18,9 @@ DEST="$HOOK_DIR/pre-push"
 
 mkdir -p "$HOOK_DIR"
 
-# Preserve an existing beads pre-push so our hook can delegate to it.
-if [ -f "$DEST" ] && grep -qE 'bd-hooks-version|beads' "$DEST" 2>/dev/null; then
+# Preserve an existing beads pre-push so our hook can delegate to it. Never our own: it mentions beads too, and a second run
+# saved it as pre-push.beads, which then delegated to itself on every push (1.18.3 sweep).
+if [ -f "$DEST" ] && grep -qE 'bd-hooks-version|beads' "$DEST" 2>/dev/null && ! grep -q 'empirica pre-push' "$DEST"; then
     if [ ! -f "$HOOK_DIR/pre-push.beads" ]; then
         cp "$DEST" "$HOOK_DIR/pre-push.beads"
         chmod +x "$HOOK_DIR/pre-push.beads"

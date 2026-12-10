@@ -136,6 +136,19 @@ them. `EMPIRICA_PREPUSH_SUITE=0` skips them as well. The release's publish step 
 it, because `release.py --prepare` has just run the suite on that commit. `git push
 --no-verify` skips the whole hook; use it only on purpose.
 
+`make install-hooks` also installs a pre-commit hook, which runs on what is staged
+before a commit exists, so a command chain that loses a check's exit status (`;`
+between check and commit, a pipe through `tail`) cannot carry the failure into it:
+
+1. `ruff check` and `ruff format --check` on each staged `.py`, read from the index
+   (the staged copy, not the working tree).
+2. pyright on the staged files; `EMPIRICA_PRECOMMIT_PYRIGHT=0` skips it.
+3. `scripts/gen_skill_readmes.py --check` when a skill is staged, and
+   `scripts/gen_schema_doc.py --check` when a migration is.
+
+An existing beads pre-commit is kept and runs after it. `git commit --no-verify`
+skips it.
+
 A stale installed hook is easy to miss, since nothing reinstalls hooks after an
 update. `scripts/release.py --prepare` therefore refuses to continue when the
 installed hook is missing or differs from the tracked `scripts/git-hooks/pre-push`;

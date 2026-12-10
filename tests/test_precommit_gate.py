@@ -34,6 +34,7 @@ def _repo(tmp_path: Path) -> tuple[Path, dict]:
     run("git", "init", "-q")
     run("git", "config", "user.email", "t@example.invalid")
     run("git", "config", "user.name", "t")
+    (repo / "empirica").mkdir()
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text(_HOOK.read_text())
     hook.chmod(0o755)
@@ -46,19 +47,54 @@ def _commit(repo: Path, env: dict) -> subprocess.CompletedProcess:
 
 def test_an_unformatted_staged_file_is_refused_and_a_clean_one_commits(tmp_path):
     repo, env = _repo(tmp_path)
-    (repo / "a.py").write_text("x=1\n\n\n\ny = 2\n")
-    subprocess.run(["git", "add", "a.py"], cwd=repo, env=env, check=True)
+    (repo / "empirica" / "a.py").write_text("x=1\n\n\n\ny = 2\n")
+    subprocess.run(["git", "add", "empirica/a.py"], cwd=repo, env=env, check=True)
     refused = _commit(repo, env)
-    assert refused.returncode != 0 and "ruff-format:a.py" in refused.stderr
-    (repo / "a.py").write_text("x = 1\n\n\ny = 2\n")
-    subprocess.run(["git", "add", "a.py"], cwd=repo, env=env, check=True)
+    assert refused.returncode != 0 and "ruff-format:empirica/a.py" in refused.stderr
+    (repo / "empirica" / "a.py").write_text("x = 1\n\n\ny = 2\n")
+    subprocess.run(["git", "add", "empirica/a.py"], cwd=repo, env=env, check=True)
     assert _commit(repo, env).returncode == 0
 
 
 def test_the_staged_copy_is_checked_not_the_working_tree(tmp_path):
     repo, env = _repo(tmp_path)
-    (repo / "b.py").write_text("import os\n")  # F401: unused import
-    subprocess.run(["git", "add", "b.py"], cwd=repo, env=env, check=True)
-    (repo / "b.py").write_text("x = 1\n")  # fixed on disk, never staged
+    (repo / "empirica" / "b.py").write_text("import os\n")  # F401: unused import
+    subprocess.run(["git", "add", "empirica/b.py"], cwd=repo, env=env, check=True)
+    (repo / "empirica" / "b.py").write_text("x = 1\n")  # fixed on disk, never staged
     refused = _commit(repo, env)
-    assert refused.returncode != 0 and "ruff-check:b.py" in refused.stderr
+    assert refused.returncode != 0 and "ruff-check:empirica/b.py" in refused.stderr
+
+
+def _stage(repo: Path, env: dict, rel: str, text: str) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    subprocess.run(["git", "add", rel], cwd=repo, env=env, check=True)
+
+
+def test_a_non_ascii_file_name_is_checked_not_skipped(tmp_path):
+    """git quoted the name, git show failed, ruff passed the empty input, and the commit went through (1.18.3 sweep)."""
+    repo, env = _repo(tmp_path)
+    _stage(repo, env, "empirica/café.py", "import os\n")
+    refused = _commit(repo, env)
+    assert refused.returncode != 0 and "café.py" in refused.stderr
+
+
+def test_a_file_outside_what_ci_lints_is_not_gated(tmp_path):
+    repo, env = _repo(tmp_path)
+    _stage(repo, env, "scripts/tool.py", "import os\n")  # CI and make lint check only empirica/ and tests/
+    assert _commit(repo, env).returncode == 0
+
+
+def test_installing_twice_never_saves_our_own_hooks_as_the_beads_ones(tmp_path):
+    """A second run saved our pre-push (which mentions beads) as pre-push.beads, and it then delegated to itself."""
+    repo, env = _repo(tmp_path)
+    src = Path(__file__).resolve().parents[1] / "scripts/git-hooks"
+    dest = repo / "scripts/git-hooks"
+    dest.mkdir(parents=True)
+    for name in ("install.sh", "pre-push", "pre-commit"):
+        (dest / name).write_text((src / name).read_text())
+    for _ in range(2):
+        subprocess.run(["bash", str(dest / "install.sh")], cwd=repo, env=env, check=True, capture_output=True)
+    assert not (repo / ".git/hooks/pre-push.beads").exists()
+    assert not (repo / ".git/hooks/pre-commit.beads").exists()
