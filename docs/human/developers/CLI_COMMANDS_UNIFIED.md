@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.18.2
-**Generated:** 2026-12-09 15:14:57 UTC
+**Framework version:** 1.18.3
+**Generated:** 2026-12-10 07:58:18 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -5441,6 +5441,8 @@ Atomic single-project register: read .empirica/project.yaml at PATH, dual-write 
   Skip the defensive user-project link after register.
 - `--force-metadata-update` — optional · flag
   Carry force_metadata_update:true so cortex refreshes name/repo_url on an existing row.
+- `--confirm-near-name` — optional · flag
+  Register a name Cortex refused as within two edits of one you hold (409 near_duplicate_name), on purpose.
 - `--cortex-url` — optional
   Override cortex URL (default: ~/.empirica/credentials.yaml)
 - `--api-key` — optional

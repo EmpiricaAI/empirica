@@ -449,21 +449,20 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.2
+## What's New in 1.18.3
 
-- Web pages as sources
-- A source's importance and relevance
-- Sources belong to goals and to one practice
-- Bibliographies
-- Keeping sources fresh
-- Reviews and deletion on request
+- **Found by Empirica in its own records:** three practices' logged mistakes and dead ends were grouped into classes of error, and the largest became the guards below, each tested on the near misses it must not catch.
+- **Wrong names get the nearest right ones:** an unknown command or flag answers with the closest real ones, a removed flag names its replacement, and after a "no such column"-style error the AI is told to read the real names before guessing again.
+- **Checks run at commit time:** a pre-commit hook runs ruff, the format check and pyright on what is staged, so a command chain can no longer lose a failing check.
+- **A stored Cortex token goes only to the host it was issued for.**
+- **`--output json` answers JSON even when a command fails.**
 
-Plus 4 more entries in the [CHANGELOG](CHANGELOG.md).
+All 13 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.2** — Web pages as sources
 - **1.18.1** — Held citations, a per-practice setting, off by default
-- **1.18.0** — A release that removes, and adds no behaviour.
 
 ## What's Coming
 

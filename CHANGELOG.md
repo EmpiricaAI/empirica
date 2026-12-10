@@ -5,6 +5,56 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.3] - 2026-12-10
+
+A patch release that came out of Empirica's own records. Three practices' logged mistakes and dead ends were grouped into
+classes of error, and the largest classes were turned into guards at the point where the error happens.
+
+### Highlights
+
+- **Found by Empirica in its own records:** three practices' logged mistakes and dead ends were grouped into classes of error, and the largest became the guards below, each tested on the near misses it must not catch.
+- **Wrong names get the nearest right ones:** an unknown command or flag answers with the closest real ones, a removed flag names its replacement, and after a "no such column"-style error the AI is told to read the real names before guessing again.
+- **Checks run at commit time:** a pre-commit hook runs ruff, the format check and pyright on what is staged, so a command chain can no longer lose a failing check.
+- **A stored Cortex token goes only to the host it was issued for.**
+- **`--output json` answers JSON even when a command fails.**
+
+### Security
+
+- A stored Cortex token is sent only to the host it was issued for. A `--cortex-url` naming another host, or any host
+  when none is recorded beside the token, gets no token.
+
+### Added
+
+- **Did-you-mean for commands and flags.** `goals-lsit` answers "did you mean goals-list"; `--stauts` answers
+  `--status`, also for nested commands (`mailbox reply --comit-sha`). A flag recorded as removed names its replacement.
+- **Nudges after a failed tool call.** After an error naming something that does not exist (a column, a flag, a
+  command), the AI is told to read the real names (`--help`, `--schema`, `PRAGMA table_info`). After `jq` fails to
+  parse the output of a command that merged stderr into it (`2>&1 | jq`), it is told to pipe stdout alone.
+- **A pre-commit hook**, installed by `make install-hooks` beside the pre-push hook: ruff and the format check on each
+  staged file as staged, pyright, and the generated-doc checks when a skill, migration or schema module is staged.
+- **`project-register --confirm-near-name`** registers, on purpose, a name Cortex refused as too close to one you
+  already hold.
+- POSTFLIGHT records the source exemptions it accepted, with their reasons.
+- The eat-the-broccoli skill gains patterns from this work, among them "confidently wrong name".
+
+### Fixed
+
+- **Under `--output json`, a failing command answers `{"ok": false, "error": ...}`** instead of a human error line on
+  stdout. The contract test that should have caught this skipped such output; it now fails on it.
+- **Cortex's lookalike-name refusal is a refusal.** `project-register`, `projects sync` and mesh connect read it as
+  "already registered" and reported success while nothing was registered.
+- `mailbox reply --result shipped` refuses a commit that is in this repository but on no remote branch, which the
+  peer could not fetch.
+- Sign-in pages titled "Sign in to …" or "Log in or sign up" are recognised again and not kept as snapshots, and
+  titles such as "Auto-Login" are not mistaken for one.
+- A git fixture or submodule inside a practice no longer counts as the practice's root when deciding whether a new
+  file is a deliverable.
+
+### Removed
+
+- The JSON copy of each checkpoint under `.empirica_reflex_logs/checkpoints/`. The database holds every checkpoint, and
+  the folder can be deleted.
+
 ## [1.18.2] - 2026-12-09
 
 ### Added
