@@ -135,6 +135,20 @@ def same_local_url(a: str | None, b: str | None) -> bool:
     return bool(a) and norm(a) == norm(b)
 
 
+def same_origin(a: str | None, b: str | None) -> bool:
+    """Whether two URLs name the same server: scheme, host and port (localhost and 127.0.0.1 are one host; a path or a
+    trailing slash does not matter). A stored token goes only to its own origin (triage 36f3ddcc)."""
+    from urllib.parse import urlparse
+
+    def key(u: str | None):
+        p = urlparse(str(u or "").strip())
+        host = (p.hostname or "").lower().replace("localhost", "127.0.0.1")
+        port = p.port or {"http": 80, "https": 443}.get(p.scheme.lower())
+        return (p.scheme.lower(), host, port)
+
+    return bool(a) and bool(b) and key(a) == key(b)
+
+
 def local_server_url() -> str:
     return f"http://127.0.0.1:{os.environ.get('EMPIRICA_SERVE_PORT', '8000')}"
 
