@@ -1212,8 +1212,8 @@ def _create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> 
     return result
 
 
-_TASK_SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.S)
-_PROPOSAL_TITLE = re.compile(r'"proposal_title":\s*"([^"]*)"')
+_TASK_SUMMARY = re.compile(r"<summary>(.*?)(?:</summary>|$)", re.S)  # the snapshot caps last_task at 500 characters
+_PROPOSAL_TITLE = re.compile(r'"proposal_title":\s*"((?:[^"\\]|\\.)*)')
 
 
 def _readable_last_task(text) -> str:
@@ -1223,7 +1223,8 @@ def _readable_last_task(text) -> str:
     if "<task-notification>" not in text:
         return text
     parts = [m.group(1).strip() for m in _TASK_SUMMARY.finditer(text)][:1]
-    parts += [m.group(1).strip() for m in _PROPOSAL_TITLE.finditer(text)][:1]
+    title = [m.group(1).replace('\\"', '"').strip() for m in _PROPOSAL_TITLE.finditer(text)][:1]
+    parts += [t for t in title if t and not any(t in p for p in parts)]
     return " — ".join(p for p in parts if p) or "a background task notification"
 
 
@@ -1511,8 +1512,7 @@ Your **transaction is still open**, so the measurement window carries across —
 
 **⚡ ACTIVE:** tx {tx_id}... · session {tx_session}... · {tx_project} · pre-compact know={pre_know} unc={pre_unc}
 {last_task_section}{temporal_trail}
-## EPISTEMIC FOCUS
-{_focus_or_workload(dynamic_context, epistemic_focus)}
+{_focus_or_workload(dynamic_context, "## EPISTEMIC FOCUS" + chr(10) + epistemic_focus)}
 {calibration_section}
 → Continue; close with POSTFLIGHT when the task's done.
 """

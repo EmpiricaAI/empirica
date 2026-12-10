@@ -624,6 +624,16 @@ print(json.dumps({"checked": checked, "errors": errors}))
 """
 
 
+def _env_seconds(name: str, default: int) -> int:
+    """A whole number of seconds from the environment; the default for an unset, empty or malformed value (1.18.4 sweep: a
+    non-integer crashed every mode at import, and an empty value silently turned the wait off)."""
+    raw = os.environ.get(name, "").strip()
+    try:
+        return max(int(float(raw)), 0) if raw else default
+    except ValueError:
+        return default
+
+
 class ReleaseManager:
     def __init__(
         self,
@@ -1298,7 +1308,7 @@ class ReleaseManager:
 
     #: PyPI's CDN edges serve a new release minutes after upload (1.18.3: about 5). Absent and old-version answers are retried over
     #: this window before they count as misses; EMPIRICA_VERIFY_PROPAGATION_SECONDS overrides it (goal 5d76e3d1).
-    PROPAGATION_SECONDS = int(os.environ.get("EMPIRICA_VERIFY_PROPAGATION_SECONDS", "420") or 0)
+    PROPAGATION_SECONDS = _env_seconds("EMPIRICA_VERIFY_PROPAGATION_SECONDS", 420)
     PROPAGATION_STEP = 60
     _sleep = staticmethod(time.sleep)
 
@@ -1327,8 +1337,11 @@ class ReleaseManager:
         return (data.get("info") or {}).get("version") == v or v in (data.get("releases") or {})
 
     @staticmethod
-    def _recovery_hint(missing: list[str], pypi_landed: bool | None, v: str) -> str:
-        """What to do about the misses. Republishing races CI, so it is named only when PyPI itself does not list ``v``."""
+    def _recovery_hint(missing: list[str], pypi_landed: bool | None, v: str, unknown: bool = False) -> str:
+        """What to do about the misses. Republishing races CI, so it is named only when PyPI itself does not list ``v``, and
+        never on a check that could not look (1.18.4 sweep: an unreachable index during the wait read as absent)."""
+        if unknown:
+            return "   A check could not reach its source: that is UNKNOWN, not absent. Re-run --verify; do NOT republish on it."
         pypi_only = all(n.startswith("PyPI") or n.startswith("Install check") for n in missing)
         if pypi_only and pypi_landed:
             return (
@@ -1384,6 +1397,8 @@ class ReleaseManager:
         # Observed on the 1.13.39 cut: three consecutive verifies disagreed with
         # each other and with a direct curl. Retried, because a transient is the
         # common case and a real absence stays absent.
+        unknown = False  # a check that could not look anywhere: never answered with 'republish'
+        simple_missed = False
         for pkg, fname in (("empirica", f"empirica-{v}"),):
             body = None
             for _ in range(3):
@@ -1400,6 +1415,7 @@ class ReleaseManager:
                         "absent. Do not republish on this; curl the index yourself first.",
                     )
                 )
+                unknown = True
                 continue
             if fname in body:
                 results.append((f"PyPI {pkg}", True, "simple index"))
@@ -1412,10 +1428,14 @@ class ReleaseManager:
                 return (True, "simple index") if fname in fresh else (False, "absent from the simple index")
 
             ok, detail, waited = self._await_propagation(_simple_check, f"PyPI {pkg}")
-            if waited and ok:
+            if ok is None:
+                detail = f"COULD NOT REACH the simple index after {waited}s of waiting — UNKNOWN, not absent"
+                unknown = True
+            elif waited and ok:
                 detail = f"{detail} (after {waited}s of CDN propagation)"
             elif waited:
                 detail = f"{detail} after {waited}s"
+                simple_missed = True
             results.append((f"PyPI {pkg}", bool(ok), detail))
 
         for tag in (v, f"{v}-alpine"):
@@ -1452,11 +1472,17 @@ class ReleaseManager:
 
         # Install check: verify what a user RECEIVES (`pip install -U empirica` in a clean venv), not what was uploaded. Best-effort: a
         # venv/network failure is a WARN (the per-channel checks stand); a wrong RESOLVED version is a hard miss.
-        closure_ok, closure_detail, closure_waited = self._await_propagation(
-            lambda: self._verify_install_closure(v), "Install check (pip -U)"
-        )
+        if simple_missed:  # the index still lacks it after its window: pip cannot resolve it either, so one try, not a second window
+            closure_ok, closure_detail = self._verify_install_closure(v)
+            closure_waited = 0
+        else:
+            closure_ok, closure_detail, closure_waited = self._await_propagation(
+                lambda: self._verify_install_closure(v), "Install check (pip -U)"
+            )
         if closure_waited and closure_ok:
             closure_detail = f"{closure_detail} (after {closure_waited}s of CDN propagation)"
+        elif closure_waited and closure_ok is False:
+            closure_detail = f"{closure_detail.split(' Re-run --verify')[0]} (still after {closure_waited}s)"
         if closure_ok is None:
             info(f"Install closure: {closure_detail}")
         else:
@@ -1471,7 +1497,7 @@ class ReleaseManager:
             error(
                 f"{len(missing)} channel(s) did not land: {', '.join(missing)}\n"
                 f"   CI job status is NOT evidence of publication — a gated skip still concludes success.\n"
-                f"{self._recovery_hint(missing, pypi_landed, v)}"
+                f"{self._recovery_hint(missing, pypi_landed, v, unknown=unknown)}"
             )
         success(f"All {len(results)} channels carry {v}")
 

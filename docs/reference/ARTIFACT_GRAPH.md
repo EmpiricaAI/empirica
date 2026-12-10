@@ -263,7 +263,7 @@ flowchart LR
 | `--project-id` | logs straight into another practice | that practice |
 | mesh (`cortex_collab`, `cortex_propose`) | a question, an FYI, a request for work | the addressed practice |
 
-What reaches `global_learnings`: current findings (not retired as stale, superseded or retracted) with impact 0.7 or more that are shared or public; resolved unknowns that
+What reaches `global_learnings`: current findings (not yet resolved in any way: stale, superseded, retracted or mistyped) with impact 0.7 or more that are shared or public; resolved unknowns that
 are shared or public; shared or public dead ends; lessons whose policy is `org` or `public`. A superseded lesson does not
 federate. Assumptions and decisions accept `--visibility`, but nothing federates them yet.
 

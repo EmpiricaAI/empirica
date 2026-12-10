@@ -34,7 +34,7 @@ def test_no_workload_no_section():
     assert _hook()._workload_lines({"due": [], "workload": []}) == []
 
 
-def test_with_a_workload_the_artifact_block_drops_its_goal_section():
+def test_with_a_workload_the_artifact_block_keeps_its_goal_section():
     ctx = {
         "due": [],
         "workload": [{"kind": "goal", "id": "g1234567", "title": "work", "action": "do_now", "reason": "due"}],
@@ -42,4 +42,6 @@ def test_with_a_workload_the_artifact_block_drops_its_goal_section():
                         "findings": [{"id": "f1234567", "finding": "a fact", "impact": 0.5}]},
     }  # fmt: skip
     text = _hook().format_context(ctx)
-    assert "**Workload**" in text and "**Goals:**" not in text and "**Findings:**" in text
+    assert (
+        "**Workload**" in text and "**Goals:**" in text and "**Findings:**" in text
+    )  # Goals carries what the workload does not

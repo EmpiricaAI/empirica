@@ -102,3 +102,28 @@ def test_ungraded_decisions_come_a_few_at_a_time_most_retrieved_first(db):
     db.conn.commit()
     got = [i["id"] for i in collect(db.conn, PID) if i["kind"] == "decision_grade"]
     assert got == ["d7", "d6", "d5", "d4", "d3"]
+
+
+def test_mail_already_answered_acked_or_fyi_does_not_wait_on_a_reply(db):
+    msgs = [
+        {"id": "p-fyi", "type": "collab_brief", "status": "accepted", "created_at": "2026-12-01T00:00:00Z"},
+        {"id": "p-ask", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z"},
+        {"id": "p-answered", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z"},
+        {"id": "p-acked", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z",
+         "pending_targets": ["empirica.david.ecodex"]},
+        {"id": "p-mine", "type": "code_change_request", "status": "accepted", "created_at": "2026-12-01T00:00:00Z",
+         "pending_targets": ["empirica.david.empirica"]},
+    ]  # fmt: skip
+    items = {i["id"]: i for i in collect(db.conn, PID, messages=msgs, answered={"p-answered"}, self_id="empirica")}
+    assert "p-answered" not in items and "p-acked" not in items
+    assert items["p-fyi"]["awaiting_reply_since"] is None and items["p-ask"]["awaiting_reply_since"]
+    assert items["p-mine"]["awaiting_reply_since"]
+
+
+def test_skipped_tasks_are_not_open_and_count_as_done(db):
+    _goal(db.conn, "g1")
+    _task(db.conn, "t-done", "g1", "completed")
+    _task(db.conn, "t-skip", "g1", "skipped")
+    db.conn.commit()
+    items = {i["id"]: i for i in collect(db.conn, PID)}
+    assert "t-skip" not in items and items["g1"]["delivered"] is True

@@ -50,3 +50,16 @@ def test_republishing_is_named_only_when_pypi_itself_lacks_the_version():
     assert "Do NOT republish" in lag and "--local-artifacts" not in lag
     assert "--local-artifacts" in hint(["PyPI empirica"], False, "1.18.3")
     assert "--local-artifacts" in hint(["PyPI empirica", "Docker 1.18.3"], True, "1.18.3")  # Docker is not CDN lag
+
+
+def test_an_unknown_check_never_suggests_republishing():
+    mod, _rm, _s = _manager()
+    hint = mod.ReleaseManager._recovery_hint(["PyPI empirica"], None, "1.18.4", unknown=True)
+    assert "UNKNOWN" in hint and "--local-artifacts" not in hint
+
+
+def test_the_wait_setting_survives_bad_values(monkeypatch):
+    mod, _rm, _s = _manager()
+    for raw, want in (("abc", 420), ("7.5", 7), ("", 420), ("0", 0), ("-5", 0)):
+        monkeypatch.setenv("EMPIRICA_VERIFY_PROPAGATION_SECONDS", raw)
+        assert mod._env_seconds("EMPIRICA_VERIFY_PROPAGATION_SECONDS", 420) == want, raw

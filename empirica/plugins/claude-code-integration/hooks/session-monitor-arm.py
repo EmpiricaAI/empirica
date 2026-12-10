@@ -484,8 +484,8 @@ completion-ack contract must be in context before you act). If either is missing
 {reaction_section}{monitor_block}
 
 **When an event arrives:** mid-transaction, log a goal `Process <direction>/<status>: <proposal_id>` and pick it up at the next
-break; idle, react per `/cortex-mailbox-poll`. **Arm once per ai_id:** if a loop_fires Monitor for `{instance_id}` is already
-armed in this session, TaskStop it first (`empirica listener off`), then re-arm and run `empirica listener arm <task id>`.
+break; idle, react per `/cortex-mailbox-poll`. **Arm once per ai_id:** if a loop_fires Monitor for `{instance_id}` is still running in this session, TaskStop it first
+(`empirica listener off`); one that expired needs no stop. Then arm and run `empirica listener arm <task id>`.
 {_build_orphan_warning()}"""
 
 

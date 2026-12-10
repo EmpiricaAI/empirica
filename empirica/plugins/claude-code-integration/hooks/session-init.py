@@ -881,11 +881,11 @@ def format_context(ctx: dict) -> str:
 
     if isinstance(ctx.get("breadcrumbs"), dict):
         try:  # one renderer for the whole bootstrap contract, under a token budget (goal 2e686e79)
-            from context_render import SECTIONS, render
+            from context_render import render
 
-            # The workload already lists the goals to act on: the artifact sections carry the rest (goal 7882d4a3)
-            only = {key for key, _ in SECTIONS if key != "goals"} if workload else None
-            return render(ctx["breadcrumbs"], head=due_head, only=only)
+            # The Goals section stays beside the workload: it carries the planned, blocked and overflow goals the workload's
+            # five places do not (1.18.4 sweep reverted dropping it: 'replaced by its weakest sample' again).
+            return render(ctx["breadcrumbs"], head=due_head)
         except Exception:
             pass  # an older lib beside a newer hook: the short form below still reads
 

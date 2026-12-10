@@ -26,7 +26,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 
 #: Bumped whenever a rule below changes, together with the fixture's expected results.
-RANKING_VERSION = 1
+RANKING_VERSION = 2  # 2: after:<tag> counts as a date; 'blocks' needs the goal listed open; epoch timestamps
 
 #: Planned work this many days past its date with no activity since is asked about, not pushed.
 STALE_OVERDUE_DAYS = 14
@@ -47,7 +47,12 @@ _KIND_WEIGHT = {
 
 
 def _when(value) -> datetime | None:
-    """An ISO date or timestamp as an aware datetime; None for anything else (including ``after:<tag>``)."""
+    """An ISO date or timestamp, or epoch seconds, as an aware datetime; None for anything else (including ``after:<tag>``)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.fromtimestamp(float(value), tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
     if not value or not isinstance(value, str) or value.startswith("after:"):
         return None
     try:
@@ -92,7 +97,7 @@ def _assess(item: dict, now: datetime, open_goals: set[str]) -> tuple[float, lis
         reasons.append("due" if overdue is None else f"due {overdue:.0f} day(s) ago")
         return 1.8 + min(overdue or 0, 30) / 100 + impact * 0.1, reasons, "do_now"
 
-    blocks = [g for g in (item.get("blocks") or []) if g in open_goals or not open_goals]
+    blocks = [g for g in (item.get("blocks") or []) if g in open_goals]
     if kind in ("unknown", "assumption") and blocks:
         reasons.append(f"blocks {len(blocks)} open goal(s)")
         score += 0.3 * min(len(blocks), 3)
@@ -101,7 +106,8 @@ def _assess(item: dict, now: datetime, open_goals: set[str]) -> tuple[float, lis
         reasons.append("blocked by other work")
         score -= 0.4
 
-    if due is None and idle is not None and idle > UNTOUCHED_DAYS:
+    waits_on_release = str(item.get("due_at") or "").startswith("after:")  # dated by a release, not undated (v2)
+    if due is None and not waits_on_release and idle is not None and idle > UNTOUCHED_DAYS:
         reasons.append(f"untouched for {idle:.0f} days and no date: still wanted?")
         return 1.0 + impact * 0.1, reasons, "ask"
 

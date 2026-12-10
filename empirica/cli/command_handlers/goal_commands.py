@@ -2667,6 +2667,30 @@ def _workload_messages(no_mail: bool) -> tuple[list[dict], str | None]:
     return list(data.get("proposals") or []), None
 
 
+def _workload_answered() -> set[str]:
+    """Proposals this seat has already replied to (parents of its outbox), so they do not count as waiting (1.18.4 sweep)."""
+    try:
+        r = subprocess.run(
+            ["empirica", "mailbox", "poll", "--outbox", "--limit", "300", "--output", "json"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return {p["parent_id"] for p in json.loads(r.stdout or "{}").get("proposals") or [] if p.get("parent_id")}
+    except (subprocess.SubprocessError, OSError, ValueError, TypeError):
+        return set()
+
+
+def _own_ai_id() -> str | None:
+    try:
+        import yaml
+
+        with open(os.path.join(os.getcwd(), ".empirica", "project.yaml")) as f:
+            return (yaml.safe_load(f) or {}).get("ai_id")
+    except Exception:
+        return None
+
+
 def _handle_workload(args) -> int:
     """`goals-ready --workload`: collect, rank, print (goal 6d62b917)."""
     from empirica.core.workload import rank
@@ -2687,7 +2711,10 @@ def _handle_workload(args) -> int:
             return 1
         messages, mail_note = _workload_messages(getattr(args, "no_mail", False))
         root = os.getcwd()
-        ranked = rank(collect(db.conn, project_id, messages=messages, root=root))
+        answered = _workload_answered() if messages else set()
+        ranked = rank(
+            collect(db.conn, project_id, messages=messages, answered=answered, self_id=_own_ai_id(), root=root)
+        )
     finally:
         db.close()
     counts: dict[str, int] = {}
@@ -2697,7 +2724,8 @@ def _handle_workload(args) -> int:
         print(json.dumps({"ok": True, "project_id": project_id, "counts": counts, "mail": mail_note, "items": ranked}))
         return 0
     print(
-        f"Workload for {project_id[:8]}: " + ", ".join(f"{n} {a}" for a, n in sorted(counts.items())) or "nothing open"
+        f"Workload for {project_id[:8]}: "
+        + (", ".join(f"{n} {a}" for a, n in sorted(counts.items())) or "nothing open")
     )
     if mail_note:
         print(f"  ({mail_note})")

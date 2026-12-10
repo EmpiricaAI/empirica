@@ -79,7 +79,7 @@ def _goals(conn, project_id: str, fired: set[str]) -> tuple[list[dict], set[str]
                 "last_activity_at": _iso(last),
                 "due_at": due,
                 "fired": gid in fired,
-                "delivered": bool(mine) and all(s == "completed" for s, _ in mine),
+                "delivered": bool(mine) and all(s in ("completed", "skipped") for s, _ in mine),
             }
         )
         open_ids.add(gid)
@@ -93,6 +93,8 @@ def collect(
     project_id: str,
     *,
     messages: list[dict] | None = None,
+    answered: set[str] | None = None,
+    self_id: str | None = None,
     root: str | None = None,
     now: datetime | None = None,
 ) -> list[dict]:
@@ -111,7 +113,7 @@ def collect(
     for tid, gid, desc, created in _rows(
         conn,
         "SELECT s.id, s.goal_id, s.description, s.created_timestamp FROM subtasks s JOIN goals g ON g.id = s.goal_id "
-        "WHERE g.project_id = ? AND g.status = 'in_progress' AND s.status != 'completed'",
+        "WHERE g.project_id = ? AND g.status = 'in_progress' AND s.status NOT IN ('completed', 'skipped')",
         (project_id,),
     ):
         if gid in active_goals:
@@ -214,7 +216,8 @@ def collect(
         conn,
         "SELECT s.id, s.title, COUNT(e.from_id) FROM epistemic_sources s "
         "JOIN artifact_edges e ON e.to_id = s.id AND e.relation = 'sourced_from' "
-        "WHERE COALESCE(s.archived, 0) = 0 AND s.last_reviewed_at IS NULL GROUP BY s.id ORDER BY 3 DESC LIMIT 5",
+        "WHERE s.project_id = ? AND COALESCE(s.archived, 0) = 0 AND s.last_reviewed_at IS NULL GROUP BY s.id ORDER BY 3 DESC LIMIT 5",
+        (project_id,),
     ):
         items.append(
             {
@@ -226,17 +229,25 @@ def collect(
         )
 
     for m in messages or []:
-        if m.get("status") in (None, "accepted") and not m.get("is_archived"):
-            mid = m.get("id") or m.get("proposal_id")
-            items.append(
-                {
-                    "kind": "message",
-                    "id": mid,
-                    "title": m.get("title"),
-                    "awaiting_reply_since": m.get("created_at"),
-                    "created_at": m.get("created_at"),
-                }
-            )
+        mid = m.get("id") or m.get("proposal_id")
+        if m.get("status") not in (None, "accepted") or m.get("is_archived") or mid in (answered or set()):
+            continue
+        pending = m.get("pending_targets") or []
+        if pending and self_id and not any(str(t) == self_id or str(t).endswith("." + self_id) for t in pending):
+            continue  # sent to several, and this practice has acked its part (as the cockpit's count does)
+        # A collab_brief is an FYI unless it asks: it is listed, but not as waiting on a reply (1.18.4 sweep: 29 of 32 'do_now'
+        # messages on the first run were FYIs). A typed request (code_change_request and the rest) waits on this seat.
+        fyi = m.get("type") == "collab_brief"
+        items.append(
+            {
+                "kind": "message",
+                "id": mid,
+                "title": m.get("title"),
+                "awaiting_reply_since": None if fyi else m.get("created_at"),
+                "created_at": m.get("created_at"),
+                "last_activity_at": m.get("created_at"),
+            }
+        )
 
     for item in items:
         item.setdefault("practice", project_id)

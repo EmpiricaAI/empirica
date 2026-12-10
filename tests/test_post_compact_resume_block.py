@@ -58,3 +58,10 @@ def test_the_workload_is_added_to_the_focus_never_in_place_of_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "empirica.data.session_database", types.SimpleNamespace(SessionDatabase=_DB))
     out = hook._focus_or_workload({"session_context": {"project_id": "p"}}, "FOCUS AND BREADCRUMBS")
     assert out.index("WORKLOAD") < out.index("FOCUS AND BREADCRUMBS")
+
+
+def test_a_cut_off_notification_still_reads_and_escaped_titles_survive():
+    raw = "<task-notification><task-id>x</task-id><summary>Monitor event: a long summary cut by the cap"
+    assert _hook()._readable_last_task(raw) == "Monitor event: a long summary cut by the cap"
+    raw2 = '<task-notification><summary>S</summary><event>{"proposal_title": "Fix the \\"x\\" bug", "status": 1}'
+    assert 'Fix the "x" bug' in _hook()._readable_last_task(raw2)
