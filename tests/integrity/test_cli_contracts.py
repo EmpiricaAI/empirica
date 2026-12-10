@@ -79,6 +79,13 @@ STATELESS_COMMANDS = [
     "epistemics-list",
     "system-status",
     "project-bootstrap",
+    # The list verbs agents pipe into jq most (goal 4fa7ecf8, 2026-12-10)
+    "unknown-list",
+    "source-list",
+    "sources-map",
+    "sources-check",
+    "falsifier-list",
+    "goals-ready",
 ]
 
 # Commands whose JSON output is known to omit the 'ok' field.
@@ -190,13 +197,12 @@ class TestValidJson:
         if not stdout:
             pytest.skip(f"{command} exited {result.returncode} with no stdout (likely needs session state)")
 
+        # Non-JSON stdout fails: this contract skipped it until 2026-12-10 (goal 4fa7ecf8), so the one guard for "stdout under
+        # --output json is JSON" could never fail. Tips and warnings belong on stderr.
         try:
             data = json.loads(stdout)
-        except json.JSONDecodeError:
-            # Non-JSON output means project/session resolution failed
-            # under test isolation (EMPIRICA_INSTANCE_ID set, no live
-            # instance_projects file) — skip gracefully.
-            pytest.skip(f"{command} produced non-JSON output under test isolation: {stdout[:200]}")
+        except json.JSONDecodeError as e:
+            pytest.fail(f"{command} --output json printed non-JSON on stdout ({e}): {stdout[:300]}")
 
         assert isinstance(data, (dict, list)), f"{command} JSON root must be a dict or list, got {type(data).__name__}"
 

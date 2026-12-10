@@ -43,3 +43,19 @@ def test_the_tool_failure_hook_nudges_a_read_of_the_names_only_for_name_errors()
         assert "--help" in mod._name_error_nudge(err)
     for err in ("Permission denied", "No such file or directory: /tmp/x", "timed out after 120 seconds"):
         assert mod._name_error_nudge(err) is None
+
+
+def test_a_jq_failure_on_a_pipe_that_merged_stderr_says_to_drop_it():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/tool-failure.py"
+    spec = importlib.util.spec_from_file_location("tool_failure_hook_jq", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    merged = {"command": "empirica goals-create --objective x --output json 2>&1 | jq -r .goal_id"}
+    alone = {"command": "empirica goals-create --objective x --output json 2>/dev/null | jq -r .goal_id"}
+    err = "jq: parse error: Invalid numeric literal at line 1, column 5"
+    assert "2>&1" in mod._merged_stderr_nudge(merged, err)
+    assert mod._merged_stderr_nudge(alone, err) is None  # stdout alone: a real non-JSON stdout, not this
+    assert mod._merged_stderr_nudge(merged, "Permission denied") is None

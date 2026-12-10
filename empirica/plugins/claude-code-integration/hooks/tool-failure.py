@@ -297,6 +297,23 @@ def _name_error_nudge(error: str) -> str | None:
     )
 
 
+_JQ_FAILED = re.compile(r"jq: (parse )?error", re.IGNORECASE)
+_STDERR_INTO_JQ = re.compile(r"2>&1[^|]*\|[^|]*\bjq\b")
+
+
+def _merged_stderr_nudge(tool_input, error: str) -> str | None:
+    """jq failed on a pipe that merged stderr into its input (goal 4fa7ecf8, 2026-12-10: 5 of ecodex's 8 JSON dead ends and
+    both of core's were this, not a CLI defect; stderr carries tips and warnings by design)."""
+    command = (tool_input or {}).get("command", "") if isinstance(tool_input, dict) else ""
+    if not _JQ_FAILED.search(error or "") or not _STDERR_INTO_JQ.search(command or ""):
+        return None
+    return (
+        "jq read stderr as well as stdout: the command merges them (2>&1) before jq. Empirica prints tips and warnings "
+        "on stderr and only the JSON on stdout under --output json, so drop 2>&1 (or send it to a file) and pipe stdout "
+        "alone into jq."
+    )
+
+
 def main():
     _clear_pane_waiting()
     try:
@@ -312,7 +329,7 @@ def main():
 
     logger.info(f"ToolFailure: {tool_name} | interrupt={is_interrupt} | {_truncate(error, 100)}")
 
-    nudge = None if is_interrupt else _name_error_nudge(error)
+    nudge = None if is_interrupt else (_name_error_nudge(error) or _merged_stderr_nudge(tool_input, error))
     if nudge:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": nudge}}))
 
