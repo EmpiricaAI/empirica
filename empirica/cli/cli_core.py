@@ -416,14 +416,19 @@ def _nearest_flags(parser, parsed, extras: list[str]) -> str:
             break
         current = chosen
     options = [o for a in current._actions for o in a.option_strings if o.startswith("--")]
-    hints = []
+    hints: list[str] = []
+    gone: list[str] = []
     for token in extras:
         flag = token.split("=", 1)[0]
-        if flag.startswith("--"):
+        removed = _removed_flag_hint(getattr(parsed, "command", None), flag) if flag.startswith("--") else None
+        if removed:
+            gone.append(removed)  # a recorded removal names its replacement; a guess would not (1.18.3 sweep)
+        elif flag.startswith("--"):
             near = difflib.get_close_matches(flag, options, n=2, cutoff=0.7)
             if near:
                 hints.append(f"{flag} -> {' or '.join(near)}")
-    return f" (did you mean: {'; '.join(hints)}?)" if hints else ""
+    said = f" ({'; '.join(gone)})" if gone else ""
+    return said + (f" (did you mean: {'; '.join(hints)}?)" if hints else "")
 
 
 def create_argument_parser():
@@ -1008,6 +1013,25 @@ def _nearest_command_hint(parser, word: str) -> str:
     if near:
         return f"{head} Did you mean: {', '.join(near)}?"
     return f"{head} `empirica --help` lists every command."
+
+
+def _removed_flag_hint(command: str | None, flag: str) -> str | None:
+    """'--changes was removed in 1.18.0; use postflight-submit --reasoning' for a flag removed_names.yaml records."""
+    if not command:
+        return None
+    try:
+        from pathlib import Path
+
+        import yaml
+
+        data = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "removed_names.yaml").read_text()) or {}
+    except Exception:
+        return None
+    for row in data.get("removed") or []:
+        if str((row or {}).get("name") or "") == f"{command} {flag}":
+            use = row.get("replaced_by")
+            return f"{flag} was removed in {row.get('removed_in')}" + (f"; use {use}" if use else "")
+    return None
 
 
 def _removed_command_hint(word: str) -> str | None:

@@ -83,3 +83,8 @@ def test_the_hook_nudges_hold_their_near_misses():
 def test_a_nested_verb_gets_its_own_flags_suggested(capsys):
     code, err = _run(["mailbox", "reply", "--parent-id", "p", "--comit-sha", "abc"], capsys)
     assert code == 2 and "--commit-sha" in err
+
+
+def test_a_removed_flag_names_its_replacement(capsys):
+    code, err = _run(["postflight-submit", "--changes", "x"], capsys)
+    assert code == 2 and "--changes was removed in 1.18.0" in err and "postflight-submit --reasoning" in err
