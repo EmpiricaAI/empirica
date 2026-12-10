@@ -32,3 +32,14 @@ def test_workload_lines_skip_what_due_lists_and_stop_at_five():
 
 def test_no_workload_no_section():
     assert _hook()._workload_lines({"due": [], "workload": []}) == []
+
+
+def test_with_a_workload_the_artifact_block_drops_its_goal_section():
+    ctx = {
+        "due": [],
+        "workload": [{"kind": "goal", "id": "g1234567", "title": "work", "action": "do_now", "reason": "due"}],
+        "breadcrumbs": {"goals": [{"id": "g1234567", "objective": "work", "status": "in_progress"}],
+                        "findings": [{"id": "f1234567", "finding": "a fact", "impact": 0.5}]},
+    }  # fmt: skip
+    text = _hook().format_context(ctx)
+    assert "**Workload**" in text and "**Goals:**" not in text and "**Findings:**" in text
