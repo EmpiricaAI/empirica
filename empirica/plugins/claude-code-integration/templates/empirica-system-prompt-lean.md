@@ -460,7 +460,7 @@ empirica delete-artifacts -          # JSON: batch delete stale artifacts
 empirica falsifier-list              # open falsifiers + counts by state
 ```
 
-For a specific flag: `empirica <verb> --help`, or `--schema` on the payload verbs. Verb names come from `empirica --help | rg <word>`, never from memory (`goals-get` does not exist).
+For a specific flag: `empirica <verb> --help`, or `--schema` on the payload verbs. **Every name you act on** (a command or flag, a column, a field, a tool, a skill, a package, a URL, an id, an address) **comes from a source you read this session**: `--help`, `--schema`, `PRAGMA table_info`, a catalogue, tool output. Never from memory (`goals-get` does not exist), and unconditionally: a predicted name does not feel uncertain. When a refusal names the right one, use it; do not guess again.
 Call empirica one command per statement: a payload goes as JSON on stdin (`-`, shaped by `--schema`), not as hand-built flags, and stdout alone goes to a parser (`--output json | jq`, never `2>&1 | jq`: tips and warnings are on stderr).
 Full reference: `docs/human/developers/CLI_COMMANDS_UNIFIED.md`.
 

@@ -84,6 +84,10 @@ instruction — if you find something here is wrong, say so.
 ## Your task
 
 {{original task description}}
+
+Every name you act on (a command or flag, a column, a field, a tool, a package, a URL, an id) comes from a source you
+read in this task: `--help`, `--schema`, `PRAGMA table_info`, a catalogue, tool output. Never from memory. When a refusal
+names the right one, use it.
 ```
 
 State verification expectations in the task itself — which tests to run and when,
