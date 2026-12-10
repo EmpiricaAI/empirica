@@ -1,0 +1,243 @@
+"""Workload items from the local store, for :func:`empirica.core.workload.rank` (goal 6d62b917).
+
+Everything that asks this practice for an action, as the item dicts ``workload.rank`` takes: open goals, pending tasks of
+active goals, open unknowns and unverified assumptions (each blocking the open goal it belongs to), registered falsifiers,
+untriaged notes, decisions older than :data:`GRADE_AFTER_DAYS` with no outcome, cited sources nobody has reviewed, and
+messages from a mailbox poll the caller passes in (this module makes no network call).
+
+A message's ``awaiting_reply_since`` is its ``created_at`` until Cortex exposes when it started waiting for this seat
+(asked in prop_mgscn7t3). Each read stands alone: a store older than a table or column loses that kind, not the list.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from datetime import datetime, timezone
+
+logger = logging.getLogger(__name__)
+
+#: A decision this old with no outcome recorded is due a grade.
+GRADE_AFTER_DAYS = 30
+#: Ungraded decisions offered per refresh, the most retrieved first: core held 773 at once (2026-12-10), which buried the
+#: rest of the list. Grading a few each time works the backlog down; listing all of it does not.
+DECISIONS_PER_REFRESH = 5
+
+_OPEN_GOAL = "status IN ('in_progress', 'planned') AND COALESCE(is_completed, 0) = 0 AND COALESCE(archived, 0) = 0"
+_OPEN_GOAL_G = (
+    "g.status IN ('in_progress', 'planned') AND COALESCE(g.is_completed, 0) = 0 AND COALESCE(g.archived, 0) = 0"
+)
+
+
+def _iso(epoch) -> str | None:
+    try:
+        return datetime.fromtimestamp(float(epoch), tz=timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _rows(conn: sqlite3.Connection, sql: str, args: tuple = ()) -> list[tuple]:
+    try:
+        return conn.execute(sql, args).fetchall()
+    except sqlite3.OperationalError as e:
+        if "no such" not in str(e):
+            logger.warning("workload: a read failed (%s): %s", e, sql[:60])  # locked or damaged, not 'nothing here'
+        return []
+
+
+def _impact(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _goals(conn, project_id: str, fired: set[str]) -> tuple[list[dict], set[str], set[str]]:
+    goals, open_ids, active_ids = [], set(), set()
+    tasks: dict[str, list[tuple]] = {}
+    for gid, status, completed_ts in _rows(
+        conn,
+        f"SELECT s.goal_id, s.status, s.completed_timestamp FROM subtasks s JOIN goals g ON g.id = s.goal_id "
+        f"WHERE g.project_id = ? AND {_OPEN_GOAL_G}",
+        (project_id,),
+    ):
+        tasks.setdefault(gid, []).append((status, completed_ts))
+    for gid, objective, status, created, due in _rows(
+        conn,
+        f"SELECT id, objective, status, created_timestamp, due_at FROM goals WHERE project_id = ? AND {_OPEN_GOAL}",
+        (project_id,),
+    ):
+        mine = tasks.get(gid, [])
+        last = max([created or 0] + [ts or 0 for _, ts in mine])
+        goals.append(
+            {
+                "kind": "goal",
+                "id": gid,
+                "title": objective,
+                "status": status,
+                "created_at": _iso(created),
+                "last_activity_at": _iso(last),
+                "due_at": due,
+                "fired": gid in fired,
+                "delivered": bool(mine) and all(s == "completed" for s, _ in mine),
+            }
+        )
+        open_ids.add(gid)
+        if status == "in_progress":
+            active_ids.add(gid)
+    return goals, open_ids, active_ids
+
+
+def collect(
+    conn: sqlite3.Connection,
+    project_id: str,
+    *,
+    messages: list[dict] | None = None,
+    root: str | None = None,
+    now: datetime | None = None,
+) -> list[dict]:
+    """The practice's workload items, unranked. ``messages``: proposals from ``mailbox poll`` (accepted, awaiting this seat)."""
+    now = now or datetime.now(timezone.utc)
+    fired: set[str] = set()
+    try:
+        from empirica.data.due import due_items
+
+        fired = {str(i["id"]) for i in due_items(conn, project_id, limit=10_000, root=root, today=now.date())}
+    except Exception as e:
+        logger.warning("workload: due items not read: %s", e)
+
+    items, open_goals, active_goals = _goals(conn, project_id, fired)
+
+    for tid, gid, desc, created in _rows(
+        conn,
+        "SELECT s.id, s.goal_id, s.description, s.created_timestamp FROM subtasks s JOIN goals g ON g.id = s.goal_id "
+        "WHERE g.project_id = ? AND g.status = 'in_progress' AND s.status != 'completed'",
+        (project_id,),
+    ):
+        if gid in active_goals:
+            items.append(
+                {
+                    "kind": "task",
+                    "id": tid,
+                    "title": desc,
+                    "created_at": _iso(created),
+                    "last_activity_at": _iso(created),
+                }
+            )
+
+    for uid, text, gid, impact, created, due in _rows(
+        conn,
+        "SELECT id, unknown, goal_id, impact, created_timestamp, due_at FROM project_unknowns "
+        "WHERE project_id = ? AND COALESCE(is_resolved, 0) = 0",
+        (project_id,),
+    ):
+        items.append(
+            {
+                "kind": "unknown",
+                "id": uid,
+                "title": text,
+                "impact": _impact(impact),
+                "created_at": _iso(created),
+                "last_activity_at": _iso(created),
+                "due_at": due,
+                "fired": uid in fired,
+                "blocks": [gid] if gid in open_goals else [],
+            }
+        )
+
+    for aid, text, gid, created, due in _rows(
+        conn,
+        "SELECT id, assumption, goal_id, created_timestamp, due_at FROM assumptions "
+        "WHERE project_id = ? AND COALESCE(status, 'unverified') = 'unverified'",
+        (project_id,),
+    ):
+        items.append(
+            {
+                "kind": "assumption",
+                "id": aid,
+                "title": text,
+                "created_at": _iso(created),
+                "last_activity_at": _iso(created),
+                "due_at": due,
+                "fired": aid in fired,
+                "blocks": [gid] if gid in open_goals else [],
+            }
+        )
+
+    for fid, statement, registered in _rows(
+        conn,
+        "SELECT id, statement, registered_at FROM falsifiers WHERE project_id = ? AND state = 'registered'",
+        (project_id,),
+    ):
+        items.append(
+            {
+                "kind": "falsifier",
+                "id": fid,
+                "title": statement,
+                "created_at": _iso(registered),
+                "last_activity_at": _iso(registered),
+            }
+        )
+
+    for nid, text, created in _rows(
+        conn,
+        "SELECT note_id, text, created_at FROM notes WHERE project_id = ? AND COALESCE(triaged, 0) = 0",
+        (project_id,),
+    ):
+        items.append(
+            {
+                "kind": "note",
+                "id": nid,
+                "title": text,
+                "created_at": _iso(created) if isinstance(created, (int, float)) else created,
+            }
+        )
+
+    cutoff = now.timestamp() - GRADE_AFTER_DAYS * 86400
+    for did, choice, created in _rows(
+        conn,
+        "SELECT id, choice, created_timestamp FROM decisions WHERE project_id = ? AND outcome IS NULL AND created_timestamp < ? "
+        "ORDER BY COALESCE(retrieval_count, 0) DESC, created_timestamp LIMIT ?",
+        (project_id, cutoff, DECISIONS_PER_REFRESH),
+    ):
+        items.append(
+            {
+                "kind": "decision_grade",
+                "id": did,
+                "title": f"grade: {choice}",
+                "created_at": _iso(created),
+                "last_activity_at": now.isoformat(),
+            }
+        )
+
+    for sid, title, citations in _rows(
+        conn,
+        "SELECT s.id, s.title, COUNT(e.from_id) FROM epistemic_sources s "
+        "JOIN artifact_edges e ON e.to_id = s.id AND e.relation = 'sourced_from' "
+        "WHERE COALESCE(s.archived, 0) = 0 AND s.last_reviewed_at IS NULL GROUP BY s.id ORDER BY 3 DESC LIMIT 5",
+    ):
+        items.append(
+            {
+                "kind": "source_review",
+                "id": sid,
+                "title": f"review: {title} (cited {citations}x)",
+                "last_activity_at": now.isoformat(),
+            }
+        )
+
+    for m in messages or []:
+        if m.get("status") in (None, "accepted") and not m.get("is_archived"):
+            mid = m.get("id") or m.get("proposal_id")
+            items.append(
+                {
+                    "kind": "message",
+                    "id": mid,
+                    "title": m.get("title"),
+                    "awaiting_reply_since": m.get("created_at"),
+                    "created_at": m.get("created_at"),
+                }
+            )
+
+    for item in items:
+        item.setdefault("practice", project_id)
+    return items

@@ -2355,6 +2355,16 @@ Example:
         "--max-uncertainty", type=float, default=0.3, help="Maximum uncertainty threshold (0.0-1.0)"
     )
     goals_ready_parser.add_argument("--min-priority", type=int, help="Minimum BEADS priority (1, 2, or 3)")
+    goals_ready_parser.add_argument(
+        "--workload",
+        action="store_true",
+        help="One ranked list of everything that asks this practice for an action (goals, tasks, messages awaiting a reply, "
+        "due items, blocking unknowns and assumptions, open falsifiers, notes, decisions to grade, sources to review), each "
+        "with a suggested action: do_now, ask, close or later. Nothing is closed for you.",
+    )
+    goals_ready_parser.add_argument(
+        "--no-mail", action="store_true", help="With --workload: skip the mailbox poll (no network)"
+    )
     goals_ready_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     goals_ready_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")
 

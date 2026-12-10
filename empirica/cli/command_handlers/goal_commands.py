@@ -2648,6 +2648,67 @@ def _handle_goals_ready_command_helper(
         ready_work.append(ready_item)
 
 
+def _workload_messages(no_mail: bool) -> tuple[list[dict], str | None]:
+    """Accepted proposals awaiting this seat, from a bounded mailbox poll; ([], why) when it could not be read."""
+    if no_mail:
+        return [], "mailbox skipped (--no-mail)"
+    try:
+        r = subprocess.run(
+            ["empirica", "mailbox", "poll", "--status", "accepted", "--limit", "100", "--output", "json"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        data = json.loads(r.stdout or "{}")
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        return [], f"mailbox not checked: {type(e).__name__}"
+    if not data.get("ok", True) or "proposals" not in data:
+        return [], f"mailbox not checked: {data.get('error') or 'no proposals in the answer'}"
+    return list(data.get("proposals") or []), None
+
+
+def _handle_workload(args) -> int:
+    """`goals-ready --workload`: collect, rank, print (goal 6d62b917)."""
+    from empirica.core.workload import rank
+    from empirica.data.session_database import SessionDatabase
+    from empirica.data.workload_items import collect
+
+    output_format = getattr(args, "output", "human")
+    db = SessionDatabase()
+    try:
+        project_id = _resolve_project_id_for_prune(args, db)
+        if not project_id:
+            row = db.conn.execute(
+                "SELECT project_id FROM sessions WHERE project_id IS NOT NULL ORDER BY start_time DESC LIMIT 1"
+            ).fetchone()
+            project_id = row[0] if row else None
+        if not project_id:
+            print(json.dumps({"ok": False, "error": "no project resolved: open a session in the practice first"}))
+            return 1
+        messages, mail_note = _workload_messages(getattr(args, "no_mail", False))
+        root = os.getcwd()
+        ranked = rank(collect(db.conn, project_id, messages=messages, root=root))
+    finally:
+        db.close()
+    counts: dict[str, int] = {}
+    for r in ranked:
+        counts[r["action"]] = counts.get(r["action"], 0) + 1
+    if output_format == "json":
+        print(json.dumps({"ok": True, "project_id": project_id, "counts": counts, "mail": mail_note, "items": ranked}))
+        return 0
+    print(
+        f"Workload for {project_id[:8]}: " + ", ".join(f"{n} {a}" for a, n in sorted(counts.items())) or "nothing open"
+    )
+    if mail_note:
+        print(f"  ({mail_note})")
+    for r in ranked[:15]:
+        print(f"  {r['action']:<7} {r['kind']:<14} {str(r['id'])[:8]}  {(r.get('title') or '')[:70]}")
+        print(f"          {'; '.join(r['reasons'])}")
+    if len(ranked) > 15:
+        print(f"  … {len(ranked) - 15} more: --output json lists all")
+    return 0
+
+
 def handle_goals_ready_command(args):
     """Query BEADS ready work + filter by Empirica epistemic criteria
 
@@ -2655,6 +2716,8 @@ def handle_goals_ready_command(args):
     1. Dependency-ready (BEADS: no open blockers)
     2. Epistemically-ready (Empirica: confidence/uncertainty thresholds)
     """
+    if getattr(args, "workload", False):
+        return _handle_workload(args)
     try:
         from empirica.data.session_database import SessionDatabase
         from empirica.integrations.beads import BeadsAdapter
