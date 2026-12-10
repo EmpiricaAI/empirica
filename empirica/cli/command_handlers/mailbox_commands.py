@@ -269,6 +269,34 @@ def _resolve_canonical_ai_id(cortex_url: str, api_key: str, local_ai_id: str | N
     return None
 
 
+def _default_commit_on_remote(sha: str) -> bool | None:
+    """True when ``sha`` is on a remote-tracking branch of the repository here, False when it is a commit here that is not,
+    None when that cannot be told (no git, not a repository, a commit of another repository)."""
+    import subprocess
+
+    try:
+        known = subprocess.run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, timeout=5)
+        if known.returncode != 0:
+            return None
+        remote = subprocess.run(["git", "branch", "-r", "--contains", sha], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return bool(remote.stdout.strip()) if remote.returncode == 0 else None
+
+
+def _unpushed_refusal(result: str | None, sha: str | None, on_remote: Callable[[str], bool | None]) -> str | None:
+    """A 'shipped' reply naming a commit that is here but on no remote branch: the peer is told it shipped while it cannot
+    fetch it (2026-11: a commit was reported shipped before it reached origin). Not checked for failed or wont_fix."""
+    if not sha or (result or "shipped") != "shipped":
+        return None
+    if on_remote(sha) is False:
+        return (
+            f"mailbox reply: commit {sha} is in this repository but on no remote branch, so the peer cannot fetch what "
+            "--result shipped tells them landed. Nothing was sent. Push it first, then reply.\n"
+        )
+    return None
+
+
 def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validation gates + 2 HTTP calls; linear flow is clearer than extracting helpers
     args,
     *,
@@ -277,6 +305,7 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
     _http_post: Callable[[str, dict, str, float], tuple] = _default_http_post,
     _http_get: Callable[[str, str, float], tuple] = _default_http_get,
     _fetch_parent: Callable[[str, str, str], dict | None] = _default_fetch_parent,
+    _commit_on_remote: Callable[[str], bool | None] = _default_commit_on_remote,
 ) -> int:
     """`empirica mailbox reply` — atomic propose + complete.
 
@@ -291,6 +320,10 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
         return 1
     if not summary:
         sys.stderr.write("mailbox reply: --summary is required\n")
+        return 1
+    unpushed = _unpushed_refusal(getattr(args, "result", None), getattr(args, "commit_sha", None), _commit_on_remote)
+    if unpushed:
+        sys.stderr.write(unpushed)
         return 1
 
     cortex_url, api_key = _resolve_cortex_creds()
