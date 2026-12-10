@@ -137,3 +137,15 @@ def rank(items: list[dict], now: datetime | None = None) -> list[dict]:
         )
 
     return sorted(ranked, key=order)
+
+
+def top_actionable(ranked: list[dict], n: int = 5, max_asks: int = 2) -> list[dict]:
+    """What to show where space is short (session start, compaction): do_now and close items first, then goals in progress,
+    then at most ``max_asks`` 'still wanted?' questions. Old questions filled all five places on core's first run and hid
+    the goals being worked; they belong to a gardening pass, not to resuming work (goal 7882d4a3). Ranking is unchanged."""
+    first = [r for r in ranked if r.get("action") in ("do_now", "close")]
+    active = [
+        r for r in ranked if r.get("action") == "later" and r.get("kind") == "goal" and r.get("status") == "in_progress"
+    ]
+    asks = [r for r in ranked if r.get("action") == "ask"][:max_asks]
+    return (first + active + asks)[:n]

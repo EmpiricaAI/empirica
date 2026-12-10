@@ -845,9 +845,8 @@ def _workload_lines(ctx: dict) -> list[str]:
         return []
     lines = ["**Workload** (top actionable; `empirica goals-ready --workload` lists all, messages included):"]
     for i in items:
-        lines.append(
-            f"  - {i.get('action')}: {i.get('kind')} {str(i.get('id'))[:8]} {i.get('title')} ({i.get('reason')})"
-        )
+        tail = f" ({i.get('reason')})" if i.get("reason") else ""
+        lines.append(f"  - {i.get('action')}: {i.get('kind')} {str(i.get('id'))[:8]} {i.get('title')}{tail}")
     return [*lines, ""]
 
 

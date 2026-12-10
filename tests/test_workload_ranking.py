@@ -42,3 +42,15 @@ def test_input_is_not_mutated_and_bad_values_do_not_raise():
     items = [{"kind": "goal", "id": "x", "due_at": "not a date", "impact": "high", "created_at": None}]
     ranked = workload.rank(items, now=datetime.fromisoformat("2026-12-10T12:00:00+00:00"))
     assert "score" not in items[0] and ranked[0]["action"] == "later"
+
+
+def test_top_actionable_puts_active_goals_before_old_questions():
+    ranked = [
+        {"id": "d", "action": "do_now", "kind": "goal"},
+        {"id": "a1", "action": "ask", "kind": "unknown"},
+        {"id": "a2", "action": "ask", "kind": "unknown"},
+        {"id": "a3", "action": "ask", "kind": "unknown"},
+        {"id": "g", "action": "later", "kind": "goal", "status": "in_progress"},
+        {"id": "p", "action": "later", "kind": "goal", "status": "planned"},
+    ]
+    assert [r["id"] for r in workload.top_actionable(ranked)] == ["d", "g", "a1", "a2"]
