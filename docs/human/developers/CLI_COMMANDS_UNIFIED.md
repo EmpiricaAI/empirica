@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.18.3
-**Generated:** 2026-12-10 08:19:30 UTC
+**Framework version:** 1.18.4
+**Generated:** 2026-12-10 18:07:05 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -571,6 +571,10 @@ Find work that's ready to start — open goals/tasks with their dependencies sat
   Maximum uncertainty threshold (0.0-1.0)
 - `--min-priority` — optional · type=`int`
   Minimum BEADS priority (1, 2, or 3)
+- `--workload` — optional · flag
+  One ranked list of everything that asks this practice for an action (goals, tasks, messages awaiting a reply, due items, blocking unknowns and assumptions, open falsifiers, notes, decisions to grade, sources to review), each with a suggested action: do_now, ask, close or later. Nothing is closed for you.
+- `--no-mail` — optional · flag
+  With --workload: skip the mailbox poll (no network)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag

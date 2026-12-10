@@ -449,20 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.3
+## What's New in 1.18.4
 
-- **Found by Empirica in its own records:** three practices' logged mistakes and dead ends were grouped into classes of error, and the largest became the guards below, each tested on the near misses it must not catch.
-- **Wrong names get the nearest right ones:** an unknown command or flag answers with the closest real ones, a removed flag names its replacement, and after a "no such column"-style error the AI is told to read the real names before guessing again.
-- **Checks run at commit time:** a pre-commit hook runs ruff, the format check and pyright on what is staged, so a command chain can no longer lose a failing check.
-- **A stored Cortex token goes only to the host it was issued for.**
-- **`--output json` answers JSON even when a command fails.**
+- **One ranked workload list:** `goals-ready --workload` ranks everything that asks a practice for an action (goals, tasks, messages awaiting a reply, due items, unknowns and assumptions blocking a goal, open falsifiers, notes, decisions to grade, sources to review), each with a suggested action: do now, ask, close or later. Session start and compaction show its top items.
+- **Session start and compaction carry what the AI acts on:** the work to resume first, then what is known about it, with less static text.
+- **Fixed after compaction:** a closed transaction was shown as still open.
 
-All 14 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 9 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.3** — Found by Empirica in its own records: three practices' logged mistakes and dead ends were grouped into classes of error, and the largest became the guards…
 - **1.18.2** — Web pages as sources
-- **1.18.1** — Held citations, a per-practice setting, off by default
 
 ## What's Coming
 

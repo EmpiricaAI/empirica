@@ -5,6 +5,42 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.4] - 2026-12-10
+
+### Highlights
+
+- **One ranked workload list:** `goals-ready --workload` ranks everything that asks a practice for an action (goals, tasks, messages awaiting a reply, due items, unknowns and assumptions blocking a goal, open falsifiers, notes, decisions to grade, sources to review), each with a suggested action: do now, ask, close or later. Session start and compaction show its top items.
+- **Session start and compaction carry what the AI acts on:** the work to resume first, then what is known about it, with less static text.
+- **Fixed after compaction:** a closed transaction was shown as still open.
+
+### Added
+
+- **`goals-ready --workload`** (`--no-mail` skips the mailbox). Nothing is closed for you: "close" and "ask" are
+  suggestions. Ungraded decisions come five at a time, the most retrieved first. The ranking is one module Cortex uses
+  unchanged, checked against a shared set of cases.
+- **The workload at session start and after compaction:** items due or ready to close first, then goals in progress,
+  then at most two "still wanted?" questions. After compaction the relevance-ranked context about the work and the
+  bootstrap breadcrumbs follow it.
+
+### Changed
+
+- The listener-arming instructions at session start are about half as long; the reaction protocol lives in the mesh
+  skills they ask you to load. Pending mesh mail shows as a count and three titles. Calibration's known-bad
+  exclusions are one line.
+- A finding is "current" until it is resolved; "unresolved" is kept for unknowns and assumptions.
+- The eat-the-broccoli skill gains five patterns: four ecodex mined from its own mistakes ("verification scope recalled,
+  not read", "second constructor", "expected output captured in a degraded environment", "containment tested on
+  content only") and one from core's ("replaced by its weakest sample").
+
+### Fixed
+
+- After compaction, a transaction already closed was shown as still open, with advice to continue in it.
+- The routing advice and pointers the prompt hook adds now reach the model under ecodex too; they were sent in a shape
+  it does not read.
+- `release.py --verify` waits out PyPI's CDN before calling a channel missing, and names republishing only when PyPI
+  itself lacks the version; a check that could not look is reported as unknown.
+- `TRIGGER_MODEL.md` describes the session Monitor's 30-minute deadline, the re-arm and the catch-up poll.
+
 ## [1.18.3] - 2026-12-10
 
 A patch release that came out of Empirica's own records. Three practices' logged mistakes and dead ends were grouped into
