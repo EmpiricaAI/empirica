@@ -1082,6 +1082,10 @@ def main(args=None):
         parser.print_help()
         sys.exit(1)
 
+    from empirica.cli.cli_utils import set_output_format
+
+    set_output_format(getattr(parsed_args, "output", None))
+
     # Built-in 'help' command — show full categorised command list
     if parsed_args.command == "help":
         _handle_help_command(parsed_args)

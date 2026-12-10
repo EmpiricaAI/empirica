@@ -5,6 +5,7 @@ CLI Utilities - Shared helper functions for modular CLI components
 import json
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -111,6 +112,16 @@ def format_uncertainty_output(uncertainty_scores: dict[str, float], verbose: boo
 # A list rather than a bool so the exit code can be explained, not just returned.
 _ERROR_REPORTED: list[str] = []
 
+#: Set by cli_core.main from the parsed --output. Under json, handle_cli_error answers {"ok": false, "error"} on stdout
+#: instead of the human line, so a caller's parse reports the failure rather than choking on it (1.18.3 pre-publish).
+_JSON_OUTPUT = False
+
+
+def set_output_format(output_format: str | None) -> None:
+    """Record whether this invocation asked for --output json."""
+    global _JSON_OUTPUT
+    _JSON_OUTPUT = output_format == "json"
+
 
 def printed(result: dict, args=None) -> int:
     """The exit code for a result the handler has already printed itself.
@@ -142,6 +153,20 @@ class InvalidInputError(ValueError):
     instead of HIGH, which is what `release.py --prepare` blocks on: the CLI refusing `--confidence 78` is not a defect."""
 
 
+def _report_cli_error(error: Exception, command: str, verbose: bool) -> None:
+    """The error line: JSON on stdout under --output json, the human line otherwise; a traceback goes to stderr in JSON mode."""
+    if _JSON_OUTPUT:
+        print(json.dumps({"ok": False, "error": f"{command} error: {error}"}))
+    else:
+        safe_print(f"❌ {command} error: {error}")
+    if verbose:
+        import traceback
+
+        out = sys.stderr if _JSON_OUTPUT else sys.stdout
+        safe_print("🔍 Detailed error information:", file=out)
+        safe_print(traceback.format_exc(), file=out)
+
+
 def handle_cli_error(error: Exception, command: str, verbose: bool = False, session_id: str | None = None) -> None:
     """
     Standardized error handling for CLI commands with auto-capture integration.
@@ -164,13 +189,7 @@ def handle_cli_error(error: Exception, command: str, verbose: bool = False, sess
 
     _ERROR_REPORTED.append(f"{command}: {error}")
 
-    safe_print(f"❌ {command} error: {error}")
-
-    if verbose:
-        import traceback
-
-        safe_print("🔍 Detailed error information:")
-        safe_print(traceback.format_exc())
+    _report_cli_error(error, command, verbose)
 
     # Auto-capture the error for handoff to other AIs
     try:
