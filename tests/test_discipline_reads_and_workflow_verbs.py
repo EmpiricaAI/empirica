@@ -181,3 +181,17 @@ def test_the_same_verbs_without_those_options_stay_free():
     ):
         answer = _judge(command)
         assert answer["trivial"] and answer.get("read"), (command, answer)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "timeout 60 empirica goals-ready --workload 2>&1 | head -24; echo; git log --oneline v1.18.3..HEAD | wc -l",
+        "empirica goals-ready --workload --no-mail --output json | jq '.items | length'",
+    ],
+)
+def test_goals_ready_reads_on_a_compound_line(command):
+    """2026-12-10: the line David saw refused ('empirica is not a change discipline mode can read'). goals-ready only
+    reads; it was on the gate's tier-1 list but not on discipline mode's by-name reads."""
+    answer = _judge(command)
+    assert answer["trivial"] and answer.get("read"), answer

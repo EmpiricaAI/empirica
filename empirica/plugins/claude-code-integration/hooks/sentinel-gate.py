@@ -1278,6 +1278,9 @@ EMPIRICA_READS_BY_NAME = (
     "empirica mailbox show",
     "empirica visibility list",  # counts and recent items by tier; read-only (gated by mistake until 2026-11-26)
     "empirica visibility show",  # one artifact's tier
+    # Ranks open work; --workload also polls the mailbox, read-only. On the tier-1 list for years, missing here, so a compound
+    # line holding it was refused outside a transaction (David 2026-12-10: "it should not be gating that").
+    "empirica goals-ready",
 )
 
 
