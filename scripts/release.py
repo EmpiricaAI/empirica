@@ -1296,6 +1296,47 @@ class ReleaseManager:
                 error(f"CLI docs generator failed ({res.returncode}): {res.stderr.strip()[:300]}")
             return _strip_generated_stamp(probe.read_text()) != _strip_generated_stamp(target.read_text())
 
+    #: PyPI's CDN edges serve a new release minutes after upload (1.18.3: about 5). Absent and old-version answers are retried over
+    #: this window before they count as misses; EMPIRICA_VERIFY_PROPAGATION_SECONDS overrides it (goal 5d76e3d1).
+    PROPAGATION_SECONDS = int(os.environ.get("EMPIRICA_VERIFY_PROPAGATION_SECONDS", "420") or 0)
+    PROPAGATION_STEP = 60
+    _sleep = staticmethod(time.sleep)
+
+    def _await_propagation(self, check, what: str):
+        """``check()`` -> (ok, detail), called until ok, until it cannot tell (ok None), or until the window has passed. Returns
+        (ok, detail, seconds waited). Only a definite miss is retried: a propagating CDN turns it into a pass, a real absence stays."""
+        waited = 0
+        while True:
+            ok, detail = check()
+            if ok or ok is None or waited >= self.PROPAGATION_SECONDS:
+                return ok, detail, waited
+            info(f"{what}: {detail} — waiting {self.PROPAGATION_STEP}s for propagation ({waited}s so far)")
+            self._sleep(self.PROPAGATION_STEP)
+            waited += self.PROPAGATION_STEP
+
+    @staticmethod
+    def _pypi_json_lists(body: str | None, v: str) -> bool | None:
+        """Whether PyPI's JSON API body lists ``v`` (None when there is no body to read). The JSON API answers from PyPI itself,
+        so it listing the version while the simple index does not means the upload landed and only the CDN lags."""
+        if not body:
+            return None
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return None
+        return (data.get("info") or {}).get("version") == v or v in (data.get("releases") or {})
+
+    @staticmethod
+    def _recovery_hint(missing: list[str], pypi_landed: bool | None, v: str) -> str:
+        """What to do about the misses. Republishing races CI, so it is named only when PyPI itself does not list ``v``."""
+        pypi_only = all(n.startswith("PyPI") or n.startswith("Install check") for n in missing)
+        if pypi_only and pypi_landed:
+            return (
+                f"   PyPI's JSON API lists {v}: the upload landed and the CDN still serves the old index. Re-run --verify in a few\n"
+                f"   minutes. Do NOT republish."
+            )
+        return "   Recover with: python scripts/release.py --publish --local-artifacts"
+
     def run_verify(self):
         """``--verify``: did the release actually LAND on every channel?
 
@@ -1310,7 +1351,8 @@ class ReleaseManager:
         instrument that answers the question actually being asked:
 
         - PyPI: the **simple index**, which is what pip resolves against. Both
-          JSON fields (`.info.version` and `.releases`) lag behind it by minutes.
+          JSON fields (`.info.version` and `.releases`) can lag or lead it by minutes (on 1.18.3 the JSON API listed
+          the version while the simple index did not), so the JSON API only tells propagation from absence.
         - Docker: the per-tag endpoint, not the paginated tag list, which is
           ordered by last-update and caches.
         - Homebrew: the formula at the path brew RESOLVES (Formula/empirica.rb)
@@ -1359,8 +1401,22 @@ class ReleaseManager:
                     )
                 )
                 continue
-            ok = fname in body
-            results.append((f"PyPI {pkg}", ok, "simple index" if ok else "absent from the simple index"))
+            if fname in body:
+                results.append((f"PyPI {pkg}", True, "simple index"))
+                continue
+
+            def _simple_check(pkg=pkg, fname=fname):
+                fresh = _get(f"https://pypi.org/simple/{pkg}/")
+                if fresh is None:
+                    return None, "could not reach the simple index"
+                return (True, "simple index") if fname in fresh else (False, "absent from the simple index")
+
+            ok, detail, waited = self._await_propagation(_simple_check, f"PyPI {pkg}")
+            if waited and ok:
+                detail = f"{detail} (after {waited}s of CDN propagation)"
+            elif waited:
+                detail = f"{detail} after {waited}s"
+            results.append((f"PyPI {pkg}", bool(ok), detail))
 
         for tag in (v, f"{v}-alpine"):
             ok = _get(f"https://hub.docker.com/v2/repositories/nubaeon/empirica/tags/{tag}") is not None
@@ -1396,7 +1452,11 @@ class ReleaseManager:
 
         # Install check: verify what a user RECEIVES (`pip install -U empirica` in a clean venv), not what was uploaded. Best-effort: a
         # venv/network failure is a WARN (the per-channel checks stand); a wrong RESOLVED version is a hard miss.
-        closure_ok, closure_detail = self._verify_install_closure(v)
+        closure_ok, closure_detail, closure_waited = self._await_propagation(
+            lambda: self._verify_install_closure(v), "Install check (pip -U)"
+        )
+        if closure_waited and closure_ok:
+            closure_detail = f"{closure_detail} (after {closure_waited}s of CDN propagation)"
         if closure_ok is None:
             info(f"Install closure: {closure_detail}")
         else:
@@ -1407,10 +1467,11 @@ class ReleaseManager:
 
         missing = [n for n, ok, _ in results if not ok]
         if missing:
+            pypi_landed = self._pypi_json_lists(_get(f"https://pypi.org/pypi/empirica/{v}/json"), v)
             error(
                 f"{len(missing)} channel(s) did not land: {', '.join(missing)}\n"
                 f"   CI job status is NOT evidence of publication — a gated skip still concludes success.\n"
-                f"   Recover with: python scripts/release.py --publish --local-artifacts"
+                f"{self._recovery_hint(missing, pypi_landed, v)}"
             )
         success(f"All {len(results)} channels carry {v}")
 
