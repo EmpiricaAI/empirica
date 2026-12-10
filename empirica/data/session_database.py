@@ -2236,6 +2236,27 @@ class SessionDatabase:
         except Exception as e:  # a bootstrap must not fail on its newest section; the warning says it was skipped
             logger.warning(f"due items not read: {e}")
             breadcrumbs["due"] = []
+        # The workload's top actionable items (goal 6d62b917, David 2026-12-10: shown at session start). No mailbox poll here:
+        # session start must not wait on the network; `goals-ready --workload` includes messages. About 11 ms on core.
+        try:
+            from empirica.core.workload import rank
+            from empirica.data.workload_items import collect
+
+            ranked = rank(collect(self.conn, resolved_id, root=str(project_root) if project_root else None))
+            breadcrumbs["workload"] = [
+                {
+                    "kind": r.get("kind"),
+                    "id": r.get("id"),
+                    "title": str(r.get("title") or "")[:90],
+                    "action": r["action"],
+                    "reason": (r.get("reasons") or [""])[0],
+                }
+                for r in ranked
+                if r["action"] != "later"
+            ][:8]
+        except Exception as e:
+            logger.warning(f"workload not read: {e}")
+            breadcrumbs["workload"] = []
 
         if latest_handoff:
             breadcrumbs["latest_handoff"] = latest_handoff

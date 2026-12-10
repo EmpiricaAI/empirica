@@ -162,6 +162,7 @@ def _run_bootstrap(session_id: str, env: dict) -> tuple:
             "findings": (source.get("findings") or [])[:5],
             "unknowns": (source.get("unknowns") or [])[:5],
             "due": source.get("due") or [],
+            "workload": source.get("workload") or [],
             # The whole contract, rendered under a token budget by lib/context_render (goal 2e686e79): the three lists
             # above are kept for the context budget and older callers.
             "breadcrumbs": source,
@@ -836,6 +837,20 @@ def create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> d
     return result
 
 
+def _workload_lines(ctx: dict) -> list[str]:
+    """The workload's top actionable items not already under Due (goal 6d62b917); [] when there are none."""
+    due_ids = {str(i.get("id")) for i in (ctx.get("due") or []) if isinstance(i, dict)}
+    items = [i for i in (ctx.get("workload") or []) if isinstance(i, dict) and str(i.get("id")) not in due_ids][:5]
+    if not items:
+        return []
+    lines = ["**Workload** (top actionable; `empirica goals-ready --workload` lists all, messages included):"]
+    for i in items:
+        lines.append(
+            f"  - {i.get('action')}: {i.get('kind')} {str(i.get('id'))[:8]} {i.get('title')} ({i.get('reason')})"
+        )
+    return [*lines, ""]
+
+
 def format_context(ctx: dict) -> str:
     """Format project context for prompt."""
     if not ctx:
@@ -858,6 +873,11 @@ def format_context(ctx: dict) -> str:
                 if isinstance(i, dict)
             ]
         parts.append("")
+        due_head = list(parts)
+
+    workload = _workload_lines(ctx)
+    if workload:
+        parts += workload
         due_head = list(parts)
 
     if isinstance(ctx.get("breadcrumbs"), dict):
