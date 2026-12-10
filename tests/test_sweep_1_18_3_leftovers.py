@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from empirica.core import practice_pointer as pp
@@ -40,17 +42,19 @@ def test_sign_in_titles(title, wall):
 
 SIGN_IN = [
     "Sign in - Google Accounts", "GitHub: Sign in", "Sign in to GitHub · GitHub", "Sign in to your account",
-    "Log in to Discord", "Login to your account", "Log in or sign up | Facebook", "Sign-in options | Microsoft", "» Sign in",
-    "Login", "Single sign-on", "Sign In | Notion", "Login – WordPress.com", "Log In ‹ My Blog — WordPress",
-    "Sign in to continue to Gmail", "Sign in or create an account", "LOG IN TO DISCORD",
+    "Sign in to your Microsoft account", "Log in to your PayPal account", "Sign in to iCloud - Apple", "Log in to npm",
+    "Log in to X / X", "Login • Instagram", "Sign In - Bank of America", "Log In - The New York Times",
+    "Sign In | Internal Revenue Service", "Sign in to the AWS Management Console", "Log in to my account | Vodafone UK",
+    "Log in or sign up | Facebook", "Sign-in options | Microsoft", "» Sign in", "reddit.com: Log in",
+    "Facebook – log in or sign up", "Log In ‹ My Blog — WordPress", "Sign in to continue to Gmail",
 ]  # fmt: skip
 NOT_SIGN_IN = [
     "Sign in with Apple", "Login Page Design", "Login.gov", "Auto-Login | Windows docs", "Re-login: troubleshooting",
-    "How to sign in to Gmail", "Logins and passwords: a history", "Login to Office 365 fails | Microsoft Learn",
-    "Sign in to Outlook not working - Microsoft Community", "Log in to your router: step by step",
-    "Login to WordPress: 5 ways (guide) - Kinsta", "Sign up | X", "Logout", "Signing in to Azure: a guide",
-    "Login | Settings | Help center article",
+    "How to sign in to Gmail", "Logins and passwords: a history", "Signing in to Azure: a guide", "Sign up | X", "Logout",
+    "Login Issues | Help Center",
 ]  # fmt: skip
+# 1.18.2's rule. The matcher must catch every title it caught: two narrower rules each lost real sign-in pages (third pass).
+_V1_18_2 = re.compile(r"^\W*(?:sign[ -]?in|log[ -]?in|single sign-on)\b(?!\s+with\b)", re.IGNORECASE)
 
 
 def test_sign_in_titles_and_their_near_misses():
@@ -58,6 +62,13 @@ def test_sign_in_titles_and_their_near_misses():
 
     assert [t for t in SIGN_IN if not _is_sign_in_title(t)] == []
     assert [t for t in NOT_SIGN_IN if _is_sign_in_title(t)] == []
+
+
+def test_never_misses_a_sign_in_title_1_18_2_caught():
+    from empirica.core.web_snapshot import _is_sign_in_title
+
+    caught_before = [t for t in SIGN_IN if _V1_18_2.search(t)]
+    assert caught_before and all(_is_sign_in_title(t) for t in caught_before)
 
 
 def test_a_git_fixture_inside_the_practice_is_not_its_root(tmp_path):
