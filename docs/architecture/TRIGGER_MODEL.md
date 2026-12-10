@@ -17,7 +17,7 @@ semantics and the pickup hook.
 | | **Wake-on-event** | **Interval loop** | **Cron loop** |
 |---|---|---|---|
 | Fires when | something actually happened | every N seconds, forever | at wall-clock times |
-| Cost when idle | nothing | one tick per interval | one run per schedule |
+| Cost when idle | a re-arm every 30 minutes in Claude Code | one tick per interval | one run per schedule |
 | Latency | seconds | up to one interval | up to one schedule gap |
 | Installed by default | **yes** — the listener is the standing mechanism | no | **never** |
 | `kind` in the registry | n/a (listener + Monitor, not a loop) | `interval` | `cron` |
@@ -28,10 +28,24 @@ A persistent listener holds a stream to Cortex and writes one line per
 ECO-decided proposal event. A Monitor armed at SessionStart tails that log and
 bridges each line into the running session as a `<task-notification>`.
 
-**Reach for this whenever the harness supports it.** It costs nothing while
-nothing is happening, it fires within seconds when something does, and there is
-no schedule to get wrong. Every mesh trigger should be this unless it genuinely
-cannot be.
+**Reach for this whenever the harness supports it.** It fires within seconds when
+something happens and costs almost nothing while nothing does. Every mesh trigger
+should be this unless it genuinely cannot be.
+
+**What the session side costs in Claude Code.** Since Claude Code 2.1.271 a
+Monitor runs for at most 30 minutes (10 in `-p` runs); a `persistent` option is
+accepted and ignored. When it expires the session gets one notice and must arm it
+again, then run `empirica listener arm <task id>` so `listener off` can stop it.
+The arm tails from the end of the log (`tail -F -n 0`), so an event written while
+no Monitor runs is not delivered. With the OS listener service up, the event is
+still in `~/.empirica/loop_fires.log`; `empirica mailbox poll` after every arm or
+re-arm is the check that does not depend on the stream. Without the service, the
+event is not recorded locally at all, and only the poll finds it.
+
+**What would change this.** If a harness Monitor again runs without a deadline,
+the re-arm and the catch-up poll become unnecessary; if the deadline shortens
+much further, an interval poll at the same period costs about the same and stops
+being redundant.
 
 ### Interval loop — polling, when there is no event to wait for
 
