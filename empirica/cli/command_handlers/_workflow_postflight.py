@@ -2453,6 +2453,15 @@ def _produced_documents_check(session_id: str, args) -> dict | None:
         return None
 
 
+def _accepted_exemptions(exemptions) -> list[dict]:
+    """The source exemptions a POSTFLIGHT can accept: a ref and a non-empty reason, nothing else (goal 8f534de8)."""
+    out = []
+    for e in exemptions if isinstance(exemptions, list) else []:
+        if isinstance(e, dict) and str(e.get("ref") or "").strip() and str(e.get("reason") or "").strip():
+            out.append({"ref": str(e["ref"]).strip(), "reason": str(e["reason"]).strip()})
+    return out
+
+
 def _attach_shell_arrivals(result: dict, session_id: str, output_format: str) -> None:
     """Documents that arrived by shell in this transaction and are not sources: listed after the save (1.18.2 sweep:
     advisory, since the inference can catch another session's files). Never raises."""
@@ -2638,6 +2647,8 @@ def handle_postflight_submit_command(args):
                     # substantive praxic activity" signal). Both come from the
                     # already-loaded tx_info — no git read, no reordering.
                     "work_type": tx_info["work_type"],
+                    # The exemptions this POSTFLIGHT accepted, with their reasons: auditable and countable (8f534de8).
+                    "source_exemptions": _accepted_exemptions(getattr(args, "source_exemptions", None)),
                     "phase_tool_counts": tx_info["phase_tool_counts"],
                     "avg_turns_at_start": tx_info["avg_turns"],
                     "context_shifts": tx_info["context_shifts"]
