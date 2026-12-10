@@ -1350,6 +1350,10 @@ def _embed_warning(embedded: bool, kind: str, project_id: str | None = None) -> 
     return f"{kind} stored but not embedded in the search index (Qdrant answered; embedding failed): `empirica project-embed` repairs it"
 
 
+#: A finding creates a new eidetic fact at logging only at this impact or more; it may always confirm an existing one.
+EIDETIC_AT_LOG_MIN_IMPACT = 0.5
+
+
 def _ingest_finding_eidetic(project_id, finding_id, finding, subject, impact, session_id):
     """Add finding to eidetic layer for confidence tracking. Returns 'created'|'confirmed'|None."""
     if not (project_id and finding_id):
@@ -1363,6 +1367,8 @@ def _ingest_finding_eidetic(project_id, finding_id, finding, subject, impact, se
         content_hash = hashlib.md5(finding.encode()).hexdigest()
         if confirm_eidetic_fact(project_id, content_hash, session_id):
             return "confirmed"
+        if isinstance(impact, (int, float)) and impact < EIDETIC_AT_LOG_MIN_IMPACT:
+            return None  # a new fact waits for project-embed's rehydrate at gardening (David 2026-12-10, decision bcd7fe73)
         if embed_eidetic(
             project_id=project_id,
             fact_id=finding_id,
