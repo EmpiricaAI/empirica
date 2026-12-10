@@ -1,0 +1,35 @@
+{
+  "about": "Shared agreement for empirica/core/workload.py (goal 6d62b917). Core and Cortex both run these cases against their copy of the module; a rule change bumps ranking_version and updates the expectations here in the same commit.",
+  "ranking_version": 1,
+  "cases": [
+    {
+      "name": "one of each rule",
+      "now": "2026-12-10T12:00:00+00:00",
+      "items": [
+        {"kind": "task", "id": "t-blocked", "title": "Blocked task", "impact": 0.5, "blocked_by": ["g-open"], "last_activity_at": "2026-12-09T10:00:00+00:00"},
+        {"kind": "note", "id": "n-old", "title": "An old note", "impact": 0.3, "created_at": "2026-10-31T09:00:00+00:00"},
+        {"kind": "goal", "id": "g-stale", "title": "Planned, long overdue, idle", "impact": 0.5, "due_at": "2026-11-20", "last_activity_at": "2026-11-15T09:00:00+00:00"},
+        {"kind": "falsifier", "id": "f-open", "title": "Open falsifier", "impact": 0.5, "last_activity_at": "2026-12-08T09:00:00+00:00"},
+        {"kind": "goal", "id": "g-due", "title": "Due two days ago", "impact": 0.6, "due_at": "2026-12-08", "last_activity_at": "2026-12-09T09:00:00+00:00"},
+        {"kind": "unknown", "id": "u-blocking", "title": "Blocks an open goal", "impact": 0.5, "blocks": ["g-open"], "last_activity_at": "2026-12-09T09:00:00+00:00"},
+        {"kind": "goal", "id": "g-delivered", "title": "All tasks done, still open", "impact": 0.6, "delivered": true, "last_activity_at": "2026-12-09T09:00:00+00:00"},
+        {"kind": "goal", "id": "g-open", "title": "Ordinary open goal", "impact": 0.5, "last_activity_at": "2026-12-08T09:00:00+00:00"},
+        {"kind": "message", "id": "m-waiting", "title": "A peer waits", "awaiting_reply_since": "2026-12-07T12:00:00+00:00"}
+      ],
+      "expected_order": ["m-waiting", "g-due", "g-delivered", "g-stale", "n-old", "u-blocking", "f-open", "g-open", "t-blocked"],
+      "expected_actions": {"m-waiting": "do_now", "g-due": "do_now", "g-delivered": "close", "g-stale": "ask", "n-old": "ask", "u-blocking": "later", "f-open": "later", "g-open": "later", "t-blocked": "later"}
+    },
+    {
+      "name": "ties break on due date, then age, then id",
+      "now": "2026-12-10T12:00:00+00:00",
+      "items": [
+        {"kind": "goal", "id": "b", "impact": 0.5, "created_at": "2026-12-01T00:00:00+00:00", "last_activity_at": "2026-12-09T00:00:00+00:00"},
+        {"kind": "goal", "id": "a", "impact": 0.5, "created_at": "2026-12-01T00:00:00+00:00", "last_activity_at": "2026-12-09T00:00:00+00:00"},
+        {"kind": "goal", "id": "c", "impact": 0.5, "created_at": "2026-11-30T00:00:00+00:00", "last_activity_at": "2026-12-09T00:00:00+00:00"},
+        {"kind": "goal", "id": "d", "impact": 0.5, "due_at": "after:v9.9.9", "created_at": "2026-12-02T00:00:00+00:00", "last_activity_at": "2026-12-09T00:00:00+00:00"}
+      ],
+      "expected_order": ["c", "a", "b", "d"],
+      "expected_actions": {"a": "later", "b": "later", "c": "later", "d": "later"}
+    }
+  ]
+}
