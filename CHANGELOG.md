@@ -5,6 +5,32 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.6] - 2026-12-11
+
+### Highlights
+
+- **The practitioner manages the graph when subagents work in parallel:** a subagent's transcript becomes a source to triage, not a pile of half-sentences logged as findings, and each practice chooses how strictly that is held.
+
+### Added
+
+- **`subagents: {capture: off | listed | held}`** in `.empirica/project.yaml` (default `listed`). The SubagentStop hook
+  registers each transcript as a local source of type `subagent_transcript` instead of writing findings. `listed`:
+  POSTFLIGHT lists the transaction's untriaged transcripts. `held`: POSTFLIGHT refuses until each is triaged
+  (`source-update --review`) or exempted with a reason. `off`: nothing is registered.
+- The brief for delegated agents asks for typed candidates (finding, unknown, assumption or dead end; confirmed or
+  plausible, with evidence) and leaves logging to the practitioner. `graph-harvest` reads subagent transcripts as
+  conversations.
+
+### Fixed
+
+- A failed Cortex sync at session start or end is reported instead of passing silently.
+- `sources-reconcile` fails with the reason when it could not reach Cortex, instead of reporting success.
+
+### Forecast
+
+- Graded at this release: "sources travel in groups and from outside the practice" shipped; "searched findings name
+  their source where a practice asks for it" missed (17% against the 25% predicted).
+
 ## [1.18.5] - 2026-12-11
 
 ### Highlights

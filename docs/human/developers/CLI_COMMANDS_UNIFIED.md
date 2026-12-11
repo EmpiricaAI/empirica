@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.18.5
-**Generated:** 2026-12-11 06:38:19 UTC
+**Framework version:** 1.18.6
+**Generated:** 2026-12-11 17:22:15 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1046,7 +1046,7 @@ Register external material as a citable source. Use for any evidence outside the
 - `--description` — optional
   Source description
 - `--source-type` — optional · default=`document`
-  Source type (document, meeting, email, calendar, code, web, design, api)
+  Source type (document, meeting, email, calendar, code, web, design, api, subagent_transcript)
 - `--path` — optional
   File path (for local documents)
 - `--media` — optional

@@ -379,7 +379,9 @@ items:
     falsifier: "In this practice, with held citations on, count search-tagged findings logged between the release that adds the setting and the 1.18.5 tag; fewer than 25% have a source link."
     horizon: "1.18.5"
     steered: true
-    status: predicted
+    status: dropped
+    resolved_in: "1.18.5"
+    reason: "Graded at 1.18.5 against its own falsifier: in this practice, with held citations on, 4 of 24 search-tagged findings logged between the 1.18.1 and 1.18.5 tags link a source (17%, below the 25% predicted). Most of the rest passed through an exemption with a reason, because they were measured by a query rather than read from a document: holding citations made people account for sources, but not by linking them. A fair bet that missed."
     made_in: "1.17.23"
 
   - id: sources-follow-ups
@@ -391,7 +393,9 @@ items:
     falsifier: "By the 1.18.5 tag, sending two sources in one command produces two separate links, or showing a source whose file is outside the practice either fails or reads that file without the owner's consent."
     horizon: "1.18.5"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.18.5"
+    reason: "Graded at 1.18.5: source-show with several refs sends one notification whose link opens a list, all or nothing (1.18.5), and a source whose file lives outside the practice opens when this machine added it, while a file in another practice's repository points at that practice's own source (1.18.2)."
     made_in: "1.17.23"
 
   - id: transactions-over-sessions
