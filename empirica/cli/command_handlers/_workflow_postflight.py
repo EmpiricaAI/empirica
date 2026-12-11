@@ -2544,13 +2544,6 @@ def _attach_web_source_candidates(result: dict, session_id: str, output_format: 
             print(f"  {c['url']}  [{', '.join(c['reasons']) or 'no signal'}]{near}", file=sys.stderr)
 
 
-def _transaction_start(conn, session_id: str) -> float:
-    row = conn.execute(
-        "SELECT MAX(timestamp) FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT'", (session_id,)
-    ).fetchone()
-    return float(row[0]) if row and isinstance(row[0], (int, float)) else 0.0
-
-
 def _subagent_transcripts(session_id: str) -> tuple[str, list[tuple[str, str]]]:
     """(capture mode, untriaged transcripts registered in this transaction); ('off', []) when it cannot be read."""
     try:
@@ -2559,10 +2552,9 @@ def _subagent_transcripts(session_id: str) -> tuple[str, list[tuple[str, str]]]:
 
         db = SessionDatabase()
         try:
-            root = _db_practice_root(db)
+            root = _db_practice_root(db.conn)  # the connection: passing the object fell back to 'listed' (1.18.6 sweep)
             mode = subagent_capture(root) if root is not None else "listed"
-            since = _transaction_start(db.conn, session_id)
-            found = untriaged_subagent_transcripts(db.conn, since) if since and mode != "off" else []
+            found = untriaged_subagent_transcripts(db.conn, session_id) if mode != "off" else []
         finally:
             db.close()
         return mode, found

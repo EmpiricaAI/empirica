@@ -21,18 +21,48 @@ def test_the_setting_reads_with_listed_as_default(tmp_path, text, mode):
     assert sp.subagent_capture(tmp_path) == mode
 
 
-def test_untriaged_transcripts_since_the_transaction_started():
+def test_untriaged_transcripts_are_this_sessions_whenever_registered():
+    """Scoped to the session (1.18.6 sweep): another session's never blocks this one; an older untriaged one stays."""
     conn = sqlite3.connect(":memory:")
     conn.execute(
-        "CREATE TABLE epistemic_sources (id TEXT, title TEXT, source_type TEXT, last_reviewed_at REAL, archived INTEGER, discovered_at REAL)"
+        "CREATE TABLE epistemic_sources (id TEXT, title TEXT, source_type TEXT, last_reviewed_at REAL, archived INTEGER,"
+        " discovered_at REAL, session_id TEXT)"
     )
-    conn.executemany("INSERT INTO epistemic_sources VALUES (?,?,?,?,?,?)", [
-        ("s-new-untriaged", "t1", "subagent_transcript", None, 0, 200.0),
-        ("s-new-reviewed", "t2", "subagent_transcript", 250.0, 0, 200.0),
-        ("s-old", "t3", "subagent_transcript", None, 0, 50.0),
-        ("s-doc", "t4", "document", None, 0, 200.0),
-    ])  # fmt: skip
-    assert [i for i, _ in sp.untriaged_subagent_transcripts(conn, 100.0)] == ["s-new-untriaged"]
+    rows = [
+        ("s-mine", "t1", "subagent_transcript", None, 0, 200.0, "S1"),
+        ("s-mine-old", "t3", "subagent_transcript", None, 0, 50.0, "S1"),
+        ("s-mine-reviewed", "t2", "subagent_transcript", 250.0, 0, 200.0, "S1"),
+        ("s-other-session", "t5", "subagent_transcript", None, 0, 200.0, "S2"),
+        ("s-doc", "t4", "document", None, 0, 200.0, "S1"),
+    ]
+    conn.executemany("INSERT INTO epistemic_sources VALUES (?,?,?,?,?,?,?)", rows)
+    assert [i for i, _ in sp.untriaged_subagent_transcripts(conn, "S1")] == ["s-mine-old", "s-mine"]
+
+
+def test_postflight_reads_the_setting_through_the_connection(tmp_path, monkeypatch):
+    """The composition the helper tests missed: passing the database object made held and off fall back to listed."""
+    root = tmp_path / "p"
+    (root / ".empirica" / "sessions").mkdir(parents=True)
+    (root / ".empirica" / "project.yaml").write_text("subagents: {capture: held}")
+    db_path = root / ".empirica" / "sessions" / "sessions.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, title TEXT, source_type TEXT, last_reviewed_at REAL, archived INTEGER,"
+        " discovered_at REAL, session_id TEXT)"
+    )
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s1abcdefgh','t','subagent_transcript',NULL,0,1.0,'S1')")
+    conn.commit()
+
+    class _DB:
+        def __init__(self):
+            self.conn = sqlite3.connect(db_path)
+
+        def close(self):
+            self.conn.close()
+
+    monkeypatch.setattr("empirica.data.session_database.SessionDatabase", _DB)
+    mode, found = wp._subagent_transcripts("S1")
+    assert mode == "held" and [i for i, _ in found] == ["s1abcdefgh"]
 
 
 def test_held_refuses_until_triaged_or_exempted():

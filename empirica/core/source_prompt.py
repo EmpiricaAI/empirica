@@ -420,13 +420,15 @@ def subagent_capture(project_path) -> str:
     return value if value in SUBAGENT_CAPTURE_MODES else "listed"
 
 
-def untriaged_subagent_transcripts(conn, since: float) -> list[tuple[str, str]]:
-    """(id, title) of subagent transcripts registered since ``since`` that nobody has triaged (reviewed) yet."""
+def untriaged_subagent_transcripts(conn, session_id: str) -> list[tuple[str, str]]:
+    """(id, title) of this session's subagent transcripts nobody has triaged (reviewed) yet. Scoped to the session, not a
+    time window: another session's subagent never blocks this one, a transcript registered between transactions is
+    listed, and an untriaged one stays listed until triaged, so opening a new transaction does not escape 'held'."""
     try:
         rows = conn.execute(
             "SELECT id, title FROM epistemic_sources WHERE source_type = 'subagent_transcript' AND last_reviewed_at IS NULL "
-            "AND COALESCE(archived, 0) = 0 AND discovered_at >= ? ORDER BY discovered_at",
-            (since,),
+            "AND COALESCE(archived, 0) = 0 AND session_id = ? ORDER BY discovered_at",
+            (session_id,),
         ).fetchall()
     except Exception:
         return []

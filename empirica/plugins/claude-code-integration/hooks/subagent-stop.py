@@ -545,18 +545,21 @@ def _register_transcript(transcript_path: str, agent_name: str) -> str | None:
     """The transcript registered as a local noetic source of type subagent_transcript; its id, or None (capture off, or
     it could not be registered). Never raises."""
     try:
-        from empirica.core.source_prompt import subagent_capture
+        from empirica.core.source_prompt import _db_practice_root, subagent_capture
+        from empirica.data.session_database import SessionDatabase
 
-        root = Path.cwd()
-        while root != root.parent and not (root / ".empirica" / "project.yaml").exists():
-            root = root.parent
-        if subagent_capture(root) == "off":
+        db = SessionDatabase()  # the store source-add writes to, so the setting read is that practice's (1.18.6 sweep)
+        try:
+            root = _db_practice_root(db.conn)
+        finally:
+            db.close()
+        if root is None or subagent_capture(root) == "off":
             return None
         title = f"Subagent transcript: {agent_name or 'agent'} {datetime.now().strftime('%Y-%m-%d %H:%M')}"
         r = subprocess.run(
             ["empirica", "source-add", "--title", title, "--path", transcript_path, "--source-type",
              "subagent_transcript", "--noetic", "--visibility", "local", "--output", "json"],
-            capture_output=True, text=True, timeout=15, cwd=str(root),
+            capture_output=True, text=True, timeout=8, cwd=str(root),
         )  # fmt: skip
         return (json.loads(r.stdout or "{}") or {}).get("source_id")
     except Exception:
@@ -608,7 +611,7 @@ def main():
     # current after they were fixed). It registers the transcript as a local source for the parent to triage, unless the
     # practice set `subagents: {capture: off}`. The extraction still runs, for the counts in the summary below.
     logged = {"findings": 0, "unknowns": 0, "dead_ends": 0}
-    registered = _register_transcript(transcript_path, agent_name) if transcript_path else None
+    registered = None  # registered after the session is closed and cleaned up, so a slow registration cannot cut those
 
     # Always close the child session in DB, regardless of extracted findings.
     # Subagent rows live in the dedicated subagent_sessions table (migration 034)
@@ -627,6 +630,8 @@ def main():
     # Without this, stale files accumulate; future subagents could resolve
     # to old child_session_ids if claude_session_ids ever recur.
     _cleanup_subagent_active_work(subagent_claude_session_id)
+    if transcript_path:
+        registered = _register_transcript(transcript_path, agent_name)
 
     # Mark session completed
     if subagent_data.get("_file_path"):
@@ -641,9 +646,6 @@ def main():
                 "delegated_to_parent": delegated_ok,
             },
         )
-
-    rejected_count = logged.get("rejected", 0)
-    accepted_count = logged.get("findings", 0) + logged.get("unknowns", 0) + logged.get("dead_ends", 0)
 
     # Check regulation: should more agents be spawned?
     regulation = {}
@@ -682,9 +684,12 @@ def main():
     result = {
         "continue": True,
         "message": f"SubagentStop: Agent '{agent_name}' completed. "
-        f"Extracted {total_extracted} artifacts, accepted {accepted_count}, "
-        f"rejected {rejected_count} via rollup gate. "
-        f"Parent: {parent_session_id[:8] if parent_session_id else 'none'}."
+        + (
+            f"Its transcript is source {registered[:8]}: triage what it reports, then source-update --review. "
+            if registered
+            else "Its transcript was not registered (capture off, or registration failed). "
+        )
+        + f"Parent: {parent_session_id[:8] if parent_session_id else 'none'}."
         f"{budget_msg}{delegation_msg}{regulation_directive}{review_msg}",
         "regulation": regulation,
         "delegated_work": {"subagent_tool_calls": subagent_tool_calls, "added_to_parent_transaction": delegated_ok},
