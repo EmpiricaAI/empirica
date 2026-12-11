@@ -11,7 +11,7 @@ project:
   name: "empirica-development"
   description: "Using Empirica to manage Empirica itself - dogfooding at its finest"
   repository: "https://github.com/EmpiricaAI/empirica"
-  version: "1.18.5"
+  version: "1.18.6"
 
 transaction:
   # Configurable thresholds for transaction enforcement
