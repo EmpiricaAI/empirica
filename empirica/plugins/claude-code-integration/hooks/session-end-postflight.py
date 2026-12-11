@@ -484,8 +484,8 @@ Learning delta will be calculated from PREFLIGHT baseline.
 
     try:
         _run_postflight_cortex_sync(vectors)
-    except Exception:
-        pass  # Cortex unavailable — session ends normally
+    except Exception as e:  # the session ends normally; the failure is said, not swallowed (goal 4103d1b1)
+        print(f"⚠ Cortex sync at session end did not run ({type(e).__name__}: {str(e)[:120]})", file=sys.stderr)
 
     output = {
         "ok": result.get("ok", False),

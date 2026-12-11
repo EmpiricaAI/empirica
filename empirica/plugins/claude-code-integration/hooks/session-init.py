@@ -826,8 +826,9 @@ def create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> d
         # Step 3: Cortex remote sync (optional, graceful degradation)
         try:
             _cortex_remote_sync(result)
-        except Exception:
-            pass  # Cortex unavailable — session continues normally
+        except Exception as e:  # the session continues; the failure is said, not swallowed (goal 4103d1b1)
+            result["cortex_sync"] = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}
+            print(f"empirica: Cortex sync at session start did not run ({type(e).__name__})", file=sys.stderr)
 
     except subprocess.TimeoutExpired:
         result["error"] = "Command timed out"
