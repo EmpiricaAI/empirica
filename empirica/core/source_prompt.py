@@ -423,7 +423,8 @@ def subagent_capture(project_path) -> str:
 def untriaged_subagent_transcripts(conn, session_id: str) -> list[tuple[str, str]]:
     """(id, title) of this session's subagent transcripts nobody has triaged (reviewed) yet. Scoped to the session, not a
     time window: another session's subagent never blocks this one, a transcript registered between transactions is
-    listed, and an untriaged one stays listed until triaged, so opening a new transaction does not escape 'held'."""
+    listed, and an untriaged one stays listed for the rest of the session (sessions roll over at compaction), so opening
+    a new transaction does not escape 'held'."""
     try:
         rows = conn.execute(
             "SELECT id, title FROM epistemic_sources WHERE source_type = 'subagent_transcript' AND last_reviewed_at IS NULL "

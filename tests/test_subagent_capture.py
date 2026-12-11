@@ -79,3 +79,16 @@ def test_the_hook_no_longer_writes_findings():
     ).read_text()
     main = src[src.index("def main():") :]
     assert "rollup_to_parent(" not in main and "_register_transcript(" in main
+
+
+def test_held_refuses_through_postflight_without_crashing(monkeypatch, capsys):
+    """1.18.6 second pass: the refusal path read refusal['uncited'], which the triage refusal lacks; held crashed."""
+    import json
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(wp, "_produced_documents_check", lambda sid, args: None)
+    monkeypatch.setattr(wp, "_held_citations_check", lambda sid, args: None)
+    monkeypatch.setattr(wp, "_subagent_transcripts", lambda sid: ("held", [("abcdef1234", "Subagent transcript: r")]))
+    assert wp._refuse_on_sources("S1", SimpleNamespace(source_exemptions=None), "json") == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and out["untriaged_subagent_transcripts"][0]["id"] == "abcdef1234"

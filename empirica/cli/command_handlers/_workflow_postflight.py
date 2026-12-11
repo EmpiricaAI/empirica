@@ -2575,12 +2575,13 @@ def subagent_triage_refusal(found: list[tuple[str, str]], exemptions) -> dict | 
         return None
     lines = "\n".join(f"  {i[:8]}  {t}" for i, t in open_)
     return {
+        "untriaged": [{"id": i, "title": t} for i, t in open_],
         "message": (
             "This practice holds subagent triage (subagents: {capture: held}): the transcripts of subagents run in this "
             f"transaction are not triaged yet:\n{lines}\nRead each, log what you verified (or nothing), then: "
             "empirica source-update --source-id <id> --review valid. Or list it under source_exemptions with a reason. "
             "Nothing was recorded; submit again."
-        )
+        ),
     }
 
 
@@ -2605,8 +2606,10 @@ def _refuse_on_sources(session_id: str, args, output_format: str) -> int | None:
     }
     if sources_refusal:
         result["unregistered_sources"] = sources_refusal["unregistered"]
-    else:
-        result["uncited_artifacts"] = refusal["uncited"]
+    elif citations_refusal:
+        result["uncited_artifacts"] = citations_refusal["uncited"]
+    else:  # the subagent triage refusal carries the transcripts, not 'uncited' (1.18.6 second pass: a KeyError hid it)
+        result["untriaged_subagent_transcripts"] = refusal.get("untriaged", [])
     if output_format == "json":
         print(json.dumps(result, indent=2))
     else:
