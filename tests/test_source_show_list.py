@@ -48,6 +48,7 @@ def _args(*refs, **kw):
         share_with=kw.get("share_with"),
         practice=None,
         watch=False,
+        cited=kw.get("cited", False),
     )
 
 
@@ -68,10 +69,22 @@ def test_one_bad_item_sends_nothing(world, capsys, refs, error):
 def test_the_pane_takes_one_at_a_time_and_the_cap_holds(world, capsys):
     assert ss.handle_source_show_command(_args("src-shared-1", "art-shared-2", to="pane")) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "one_at_a_time"
-    assert ss.handle_source_show_command(_args(*(["src-shared-1"] * 21))) == 1
+    assert ss.handle_source_show_command(_args(*[f"ref-{i}" for i in range(21)])) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "too_many" and world == []
 
 
 def test_share_with_carries_to(world):
     ss.handle_source_show_command(_args("src-shared-1", "art-shared-2", share_with="empirica.david.empirica-cortex"))
     assert world[0]["to"] == "empirica.david.empirica-cortex"
+
+
+def test_cited_and_a_bad_seat_are_refused_before_anything_is_sent(world, capsys):
+    assert ss.handle_source_show_command(_args("src-shared-1", "art-shared-2", cited=True)) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "cited_one_at_a_time"
+    assert ss.handle_source_show_command(_args("src-shared-1", "art-shared-2", share_with="david")) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "bad_seat" and world == []
+
+
+def test_duplicates_are_one_item(world):
+    ss.handle_source_show_command(_args("src-shared-1", "art-shared-2", "src-shared-1"))
+    assert len(world[0]["items"]) == 2

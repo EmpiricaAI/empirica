@@ -58,3 +58,16 @@ def test_a_fresh_install_is_the_template(tmp_path, monkeypatch):
     monkeypatch.setattr(pl.PersistentListenerService, "_purge_legacy_systemd_unit", lambda self, a: None)
     unit = _service("systemd")._install_systemd("empirica", tmp_path / "l.log")
     assert "Environment=" not in unit.read_text()
+
+
+def test_an_environment_that_is_not_a_dict_falls_back_to_the_template(tmp_path, monkeypatch):
+    monkeypatch.setattr(pl, "_launchd_agents_dir", lambda: tmp_path)
+    monkeypatch.setattr(pl, "_launchctl", _ok)
+    monkeypatch.setattr(pl.PersistentListenerService, "_purge_legacy_launchd_plist", lambda self, a: None)
+    svc = _service("launchd")
+    plist = svc._install_launchd("empirica", tmp_path / "l.log")
+    data = plistlib.loads(plist.read_bytes())
+    data["EnvironmentVariables"] = ["not", "a", "dict"]
+    plist.write_bytes(plistlib.dumps(data))
+    svc._install_launchd("empirica", tmp_path / "l.log")
+    assert isinstance(plistlib.loads(plist.read_bytes())["EnvironmentVariables"], dict)

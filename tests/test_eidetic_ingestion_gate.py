@@ -20,6 +20,7 @@ def calls(monkeypatch):
         return True
 
     monkeypatch.setattr(vs, "embed_eidetic", embed)
+    monkeypatch.setattr(alc, "_stored_impact", lambda fid: seen.get("stored"))
     return seen
 
 
@@ -32,3 +33,10 @@ def test_new_facts_need_impact_half_or_more(calls, impact, created):
 def test_a_low_impact_finding_still_confirms_an_existing_fact(calls):
     calls["confirm"] = True
     assert alc._ingest_finding_eidetic("p", "f1", "a finding", "s", 0.2, "sess") == "confirmed"
+
+
+def test_with_no_impact_given_the_stored_impact_decides(calls):
+    """finding-log without --impact stores the CASCADE impact; the gate reads that (1.18.5 sweep)."""
+    calls["stored"] = 0.3
+    assert alc._ingest_finding_eidetic("p", "f1", "a finding", "s", None, "sess") is None
+    assert alc._ingest_finding_eidetic("p", "f2", "another", "s", "0.3", "sess") is None  # a string impact reads too

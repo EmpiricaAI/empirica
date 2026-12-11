@@ -1354,6 +1354,22 @@ def _embed_warning(embedded: bool, kind: str, project_id: str | None = None) -> 
 EIDETIC_AT_LOG_MIN_IMPACT = 0.5
 
 
+def _stored_impact(finding_id) -> float | None:
+    """The impact the finding was stored with, or None when it cannot be read."""
+    try:
+        from empirica.data.impact_value import _as_number
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            row = db.conn.execute("SELECT impact FROM project_findings WHERE id = ?", (finding_id,)).fetchone()
+        finally:
+            db.close()
+        return _as_number(row[0]) if row else None
+    except Exception:
+        return None
+
+
 def _ingest_finding_eidetic(project_id, finding_id, finding, subject, impact, session_id):
     """Add finding to eidetic layer for confidence tracking. Returns 'created'|'confirmed'|None."""
     if not (project_id and finding_id):
@@ -1367,7 +1383,12 @@ def _ingest_finding_eidetic(project_id, finding_id, finding, subject, impact, se
         content_hash = hashlib.md5(finding.encode()).hexdigest()
         if confirm_eidetic_fact(project_id, content_hash, session_id):
             return "confirmed"
-        if isinstance(impact, (int, float)) and impact < EIDETIC_AT_LOG_MIN_IMPACT:
+        from empirica.data.impact_value import _as_number
+
+        level = _as_number(impact)
+        if level is None:
+            level = _stored_impact(finding_id)  # finding-log without --impact stores the CASCADE impact (1.18.5 sweep)
+        if level is not None and level < EIDETIC_AT_LOG_MIN_IMPACT:
             return None  # a new fact waits for project-embed's rehydrate at gardening (David 2026-12-10, decision bcd7fe73)
         if embed_eidetic(
             project_id=project_id,

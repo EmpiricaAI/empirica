@@ -261,6 +261,9 @@ def _keep_launchd_environment(plist_file: Path, rendered: str) -> str:
         old_env = plistlib.loads(plist_file.read_bytes()).get("EnvironmentVariables") or {}
     except Exception:
         return rendered
+    if not isinstance(old_env, dict):
+        return rendered  # not the shape launchd reads: nothing to keep (1.18.5 sweep)
+    old_env = {k: v for k, v in old_env.items() if isinstance(k, str) and isinstance(v, str)}
     new = plistlib.loads(rendered.encode("utf-8"))
     env = dict(new.get("EnvironmentVariables") or {})
     merged = {**env, **{k: v for k, v in old_env.items() if k != "PATH"}}

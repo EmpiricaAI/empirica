@@ -906,6 +906,18 @@ def _list_to_phone(args, refs: list[str], done) -> int:
     refuses the list: uploading one notifies on its own, so it goes alone with --upload-once."""
     share_with = (getattr(args, "share_with", None) or "").strip()
     to = getattr(args, "to", None) or "auto"
+    refs = list(dict.fromkeys(r.strip() for r in refs if r.strip()))  # the same ref twice is one item (1.18.5 sweep)
+    if len(refs) == 1:
+        args.ref = refs
+        return handle_source_show_command(args)
+    if getattr(args, "cited", False):
+        hint = "--cited follows one artifact to the source it cites: give one ref with it, not several"
+        return done({"ok": False, "error": "cited_one_at_a_time", "hint": hint}, f"❌ {hint}")
+    if share_with:
+        parts = share_with.split(".")
+        if len(parts) != 3 or not all(parts):
+            hint = f"--share-with takes the canonical seat org.tenant.practice, got {share_with!r}"
+            return done({"ok": False, "error": "bad_seat", "hint": hint}, f"❌ {hint}")
     if to in ("pane", "browser"):
         hint = "the pane and the browser show one item at a time; several go to the phone (--to phone) or --share-with"
         return done({"ok": False, "error": "one_at_a_time", "hint": hint}, f"❌ {hint}")
@@ -948,7 +960,14 @@ def _list_to_phone(args, refs: list[str], done) -> int:
         until = _when(body.get("link_expires_at"))
         return done(result, f"📱 {len(items)} items {who} as one list (link valid until {until}). {LINK_WARNING}")
     error = body.get("error") or body.get("detail") or f"HTTP {status}"
-    return done({"ok": False, "error": error, "status": status}, f"❌ Cortex refused the list: {error}")
+    hint = (
+        "a shared source Cortex does not hold yet: register it (empirica sources-reconcile --register-shared), or send "
+        "it alone, which falls back to a private copy"
+        if "not available" in str(error)
+        else None
+    )
+    out = {"ok": False, "error": error, "status": status, **({"hint": hint} if hint else {})}
+    return done(out, f"❌ Cortex refused the list: {error}" + (f"\n   {hint}" if hint else ""))
 
 
 def handle_source_show_command(args) -> int:
