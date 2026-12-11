@@ -52,6 +52,12 @@ def test_on_loopback_the_capability_document_is_served(client_for):
         ("GET", "/v1/users/me/auto-accept", "orchestration.auto_accept"),
         ("GET", "/v1/users/me/notification-channels", "notifications.channels"),
         ("POST", "/v1/admin/projects", "admin.projects"),
+        # cortex d0c3bdeb: these five answered 404 'not a contract route' before, which callers read as 'not found'
+        ("POST", "/v1/show", "show.send"),
+        ("POST", "/v1/show/upload", "show.send"),
+        ("GET", "/v1/orgs/me/map", "orgs.map"),
+        ("PATCH", "/v1/sources/abc123", "sources.shared"),
+        ("GET", "/v1/practices/p1/sources", "sources.shared"),
     ],
 )
 def test_an_unimplemented_contract_route_answers_501_with_its_capability(client_for, method, path, capability):

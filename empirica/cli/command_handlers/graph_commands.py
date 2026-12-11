@@ -2935,8 +2935,10 @@ def _patch_json(url: str, key: str, body: dict, timeout: float = 20.0) -> tuple[
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        from empirica.core.cortex_capability import annotate_unavailable
+
+        try:  # a 501 names its capability under 'error', so callers that print it say what is missing, not "HTTP 501"
+            return e.code, annotate_unavailable(e.code, json.loads(e.read().decode("utf-8") or "{}"))
         except Exception:
             return e.code, {"error": f"HTTP {e.code}"}
     except (urllib.error.URLError, OSError, TimeoutError) as e:

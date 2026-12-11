@@ -35,6 +35,8 @@ capabilities:
   sources.shared: "identity-crossing"
   orgs.agreements: "identity-crossing"
   orchestration.cross_tenant: "identity-crossing"
+  show.send: "identity-crossing"
+  orgs.map: "identity-crossing"
 
 # ── group A: one user, one org. A local server answers these. 22 method+path pairs. ─────────────────────────
 group_a:
@@ -485,6 +487,13 @@ group_b:   # what a one-person server needs to answer these routes: 501 {capabil
   - {id: sources_reconcile, method: POST, path: "/v1/sources/reconcile", capability: sources.shared, local_status: 501}
   - {id: orgs_mesh_sharing_agreements, method: GET, path: "/v1/orgs/me/mesh_sharing_agreements", capability: orgs.agreements, local_status: 200_empty_list}
   - {id: orchestration_cross_tenant, method: POST, path: "/v1/orchestration/propose", capability: orchestration.cross_tenant, local_status: "501 with {capability: orchestration.cross_tenant} for such a target"}
+  # Five paths core calls, made contract rows by cortex d0c3bdeb (prop_7ufdftltvrfsxeflr73ne77d3m): before, a local
+  # server answered 404 'not a contract route' and callers read it as 'not found'.
+  - {id: show_send, method: POST, path: "/v1/show", capability: show.send, local_status: 501}
+  - {id: show_upload, method: POST, path: "/v1/show/upload", capability: show.send, local_status: 501}
+  - {id: org_map, method: GET, path: "/v1/orgs/me/map", capability: orgs.map, local_status: 501}
+  - {id: sources_patch, method: PATCH, path: "/v1/sources/{id}", capability: sources.shared, local_status: 501}
+  - {id: practice_sources, method: GET, path: "/v1/practices/{id}/sources", capability: sources.shared, local_status: 501}
 
 # ── group C: identity itself ───────────────────────────────────────────────────────────────────────────────
 discovery:

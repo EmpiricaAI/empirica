@@ -1167,7 +1167,9 @@ def _fetch_org_map(args, http=None) -> tuple[dict | None, str | None, str | None
         return None, None, f"could not read your account on Cortex ({status})"
     status, body = http("GET", f"{url}/v1/orgs/me/map", bearer)
     if status >= 300 or not isinstance(body, dict):
-        return None, None, f"Cortex answered {status} for your org map"
+        from empirica.core.cortex_capability import unavailable_message
+
+        return None, None, unavailable_message(status, body) or f"Cortex answered {status} for your org map"
     if not body.get("schema_version"):
         return None, None, "your org has no map on Cortex yet; nothing to provision"
     problems = _org_map_problems(body)

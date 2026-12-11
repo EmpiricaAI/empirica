@@ -60,8 +60,10 @@ def _post_json(url: str, bearer: str, payload: dict, timeout: float = 30.0) -> t
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        from empirica.core.cortex_capability import annotate_unavailable
+
+        try:  # a 501 names its capability under 'error', so callers that print it say what is missing, not "HTTP 501"
+            return e.code, annotate_unavailable(e.code, json.loads(e.read().decode("utf-8") or "{}"))
         except Exception:
             return e.code, {"error": f"HTTP {e.code}"}
     except (urllib.error.URLError, OSError, TimeoutError) as e:
@@ -80,8 +82,10 @@ def _post_bytes(url: str, bearer: str, body: bytes, headers: dict, timeout: floa
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        from empirica.core.cortex_capability import annotate_unavailable
+
+        try:  # a 501 names its capability under 'error', so callers that print it say what is missing, not "HTTP 501"
+            return e.code, annotate_unavailable(e.code, json.loads(e.read().decode("utf-8") or "{}"))
         except Exception:
             return e.code, {"error": f"HTTP {e.code}"}
     except (urllib.error.URLError, OSError, TimeoutError) as e:
