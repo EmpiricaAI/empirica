@@ -535,7 +535,9 @@ def _cleanup_subagent_active_work(subagent_claude_session_id: str | None) -> Non
         from pathlib import Path as _P
 
         aw_file = _P.home() / ".empirica" / f"active_work_{subagent_claude_session_id}.json"
-        if aw_file.exists():
+        # Only a record SubagentStart wrote for a subagent: the session_id is the parent's, so the file may be the
+        # parent's own active work, which deleting cost it mid-session (goal 4fd56606).
+        if aw_file.exists() and json.loads(aw_file.read_text()).get("is_subagent"):
             aw_file.unlink()
     except Exception:
         pass

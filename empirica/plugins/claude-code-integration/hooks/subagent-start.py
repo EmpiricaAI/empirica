@@ -244,6 +244,14 @@ def store_subagent_session(
     return str(session_file)
 
 
+def _is_parent_record(path: Path) -> bool:
+    """True when an active_work file exists and was not written for a subagent."""
+    try:
+        return path.exists() and not json.loads(path.read_text()).get("is_subagent")
+    except Exception:
+        return path.exists()  # unreadable: never overwrite what may be the parent's
+
+
 def _write_subagent_active_work(
     subagent_claude_session_id: str,
     child_session_id: str,
@@ -272,6 +280,11 @@ def _write_subagent_active_work(
     try:
         active_work_file = Path.home() / ".empirica" / f"active_work_{subagent_claude_session_id}.json"
         Path.home().joinpath(".empirica").mkdir(parents=True, exist_ok=True)
+        if _is_parent_record(active_work_file):
+            # Claude Code passes the PARENT's session_id to subagent hooks: this file is the parent's own record.
+            # Overwriting it lost the parent's active work mid-session (goal 4fd56606); the subagent resolves to the
+            # parent's practice through it unchanged.
+            return False
         data = {
             "claude_session_id": subagent_claude_session_id,
             "empirica_session_id": child_session_id,
