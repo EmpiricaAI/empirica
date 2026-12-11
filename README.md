@@ -449,16 +449,16 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.6
+## What's New in 1.18.7
 
-- **The practitioner manages the graph when subagents work in parallel:** a subagent's transcript becomes a source to triage, not a pile of half-sentences logged as findings, and each practice chooses how strictly that is held.
+- **Nothing reaches Cortex by default:** an artifact written without a visibility is now local, in the database as well as in the code, and rows that were already shared stay shared.
 
 All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.6** — The practitioner manages the graph when subagents work in parallel: a subagent's transcript becomes a source to triage, not a pile of half-sentences logged…
 - **1.18.5** — A seat keeps its wake settings through updates: reinstalling the listener service no longer drops the environment a seat added to it (on macOS, every ecosy…
-- **1.18.4** — One ranked workload list: `goals-ready --workload` ranks everything that asks a practice for an action (goals, tasks, messages awaiting a reply, due items,…
 
 ## What's Coming
 

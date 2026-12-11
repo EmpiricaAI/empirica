@@ -5,6 +5,27 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.7] - 2026-12-11
+
+### Highlights
+
+- **Nothing reaches Cortex by default:** an artifact written without a visibility is now local, in the database as well as in the code, and rows that were already shared stay shared.
+
+### Fixed
+
+- **Visibility defaults to `local` in the database.** Eight artifact tables defaulted the column to `shared` while the
+  code's default is `local`, so an insert that left it out went to Cortex at the next POSTFLIGHT. Migration 085 changes
+  the default after storing the current value of every existing row, so a row written before the column existed keeps
+  `shared`; the writers that left it out now name `local` themselves.
+- **A local server says "not available here" for five more routes.** Sending to a phone, the upload behind it, the org
+  map, changing a shared source and listing a practice's sources answer 501 with the missing capability instead of
+  "not found", and `source-show`, the visibility update and `provision-practice` say which capability is missing.
+- **One listener per practice.** When a session could not reach the user session bus, the check for the listener service
+  said "not running" and session start set up a second listener beside it. The service is now recognised from the
+  process's own unit.
+- **The cockpit counts only your listeners** on a machine several people use.
+- **A subagent no longer overwrites or deletes the parent session's active-work record.**
+
 ## [1.18.6] - 2026-12-11
 
 ### Highlights
