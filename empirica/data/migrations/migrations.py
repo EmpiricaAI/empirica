@@ -1659,6 +1659,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Move sources-check's 'error' verdict out of the review columns too (1.18.2 sweep): migration 082 listed 'errored', but the probe writes 'error' for a network or HTTP error, so those stamps still read as practitioner reviews. Idempotent.",
         lambda cursor: migration_084_check_verdict_error(cursor),
     ),
+    (
+        "085_visibility_default_local",
+        "Change the visibility column's DEFAULT from 'shared' to 'local' on the artifact tables (cortex, prop_4s5iem4q2ngrhjszyjd5uw64da). Migrations 039 and 049 added the column with DEFAULT 'shared' while the code's default is 'local', so an insert that omits the column (profile import, two source inserts) got 'shared' and reached Cortex at the next POSTFLIGHT: failing open. SQLite cannot ALTER a default; the table's stored CREATE text is edited under writable_schema, the procedure SQLite documents for a default change, which leaves the on-disk rows untouched; quick_check must pass or it rolls back. Existing rows keep their visibility. Idempotent.",
+        lambda cursor: migration_085_visibility_default_local(cursor),
+    ),
 ]
 
 
@@ -1837,7 +1842,8 @@ def migration_039_artifact_visibility(cursor: sqlite3.Cursor):
         "goals",
     ]
     for table in artifact_tables:
-        add_column_if_missing(cursor, table, "visibility", "TEXT", "'shared'")
+        # 'local' since 1.18.7 (migration 085): an insert that omits the column must not reach Cortex.
+        add_column_if_missing(cursor, table, "visibility", "TEXT", "'local'")
         cursor.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_visibility ON {table}(visibility)")
 
     logger.info(f"✅ Migration 039 complete: visibility column added to {len(artifact_tables)} artifact tables")
@@ -2161,7 +2167,7 @@ def migration_049_source_visibility(cursor: sqlite3.Cursor):
 
     Idempotent via add_column_if_missing.
     """
-    add_column_if_missing(cursor, "epistemic_sources", "visibility", "TEXT", "'shared'")
+    add_column_if_missing(cursor, "epistemic_sources", "visibility", "TEXT", "'local'")  # 'local' since migration 085
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_epistemic_sources_visibility ON epistemic_sources(visibility)")
     logger.info("✅ Migration 049 complete: visibility column added to epistemic_sources")
 
@@ -3089,6 +3095,63 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+#: Tables whose visibility column migrations 039 and 049 created with DEFAULT 'shared'.
+VISIBILITY_DEFAULT_TABLES = (
+    "project_findings", "project_unknowns", "project_dead_ends", "mistakes_made", "assumptions", "decisions", "goals",
+    "epistemic_sources",
+)  # fmt: skip
+
+
+def migration_085_visibility_default_local(cursor: sqlite3.Cursor):
+    """visibility DEFAULT 'shared' becomes DEFAULT 'local' in each table's stored CREATE text (cortex,
+    prop_4s5iem4q2ngrhjszyjd5uw64da): an insert that omits the column must not reach Cortex.
+
+    SQLite documents editing sqlite_schema under writable_schema for a change that leaves the on-disk content alone,
+    and a column default is one. But a row written before 039/049 added the column does not store it: it reads the
+    schema's default, so changing the default would turn such a row from 'shared' to 'local' without anyone deciding
+    it: a first draft of this migration did exactly that to 1,897 rows of the empirica practice, restored from the
+    visibility index, which still held the old values. So every row reading 'shared' is rewritten in place first,
+    which stores the value, after a REINDEX (an UPDATE through an index that disagrees with its table fails as
+    malformed); then the default changes. The schema version is bumped so every connection reloads the schema. A
+    quick_check that is not 'ok' rolls the edit back and fails the migration. A build that refuses writable_schema
+    (defensive mode) keeps the old default and logs a warning saying so.
+    """
+    import re as _re
+
+    pattern = _re.compile(r"(\bvisibility\s+TEXT\s+DEFAULT\s+)'shared'", _re.IGNORECASE)
+    edits = []
+    for table in VISIBILITY_DEFAULT_TABLES:
+        row = cursor.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+        if not row or not row[0]:
+            continue
+        new_sql, n = pattern.subn(r"\1'local'", row[0])
+        if n == 1:
+            edits.append((table, new_sql))
+    if not edits:
+        return
+    conn = cursor.connection
+    for table, _ in edits:
+        cursor.execute(f"REINDEX {table}")
+        cursor.execute(f"UPDATE {table} SET visibility = visibility WHERE visibility = 'shared'")  # stores the value
+    version = cursor.execute("PRAGMA schema_version").fetchone()[0]
+    cursor.execute("PRAGMA writable_schema = ON")
+    try:
+        for table, new_sql in edits:
+            cursor.execute("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = ?", (new_sql, table))
+        cursor.execute(f"PRAGMA schema_version = {int(version) + 1}")
+    except sqlite3.DatabaseError as e:
+        conn.rollback()
+        logger.warning(f"Migration 085: the visibility default stays 'shared' here (writable_schema refused: {e})")
+        return
+    finally:
+        cursor.execute("PRAGMA writable_schema = OFF")
+    check = cursor.execute("PRAGMA quick_check").fetchone()[0]
+    if check != "ok":
+        conn.rollback()
+        raise RuntimeError(f"quick_check after the default change read {check!r}; rolled back")
+    logger.info(f"✅ Migration 085: visibility defaults to 'local' on {len(edits)} table(s)")
 
 
 def migration_084_check_verdict_error(cursor: sqlite3.Cursor):

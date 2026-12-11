@@ -217,7 +217,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `created_by_ai` TEXT
 - `created_timestamp` REAL NOT NULL
 - `resolved_timestamp` REAL
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `last_retrieved_at` REAL DEFAULT NULL
 - `retrieval_count` INTEGER DEFAULT 0
@@ -528,7 +528,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `created_by_ai` TEXT
 - `created_timestamp` REAL NOT NULL
 - `evidence_refs` TEXT
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `last_retrieved_at` REAL DEFAULT NULL
 - `retrieval_count` INTEGER DEFAULT 0
@@ -652,7 +652,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `transaction_id` TEXT
 - `entity_type` TEXT DEFAULT 'project'
 - `entity_id` TEXT
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `engagement_id` TEXT
 - `archived` BOOLEAN DEFAULT 0
 - `archived_at` REAL DEFAULT NULL
@@ -894,7 +894,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `transaction_id` TEXT
 - `entity_type` TEXT DEFAULT 'project'
 - `entity_id` TEXT
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `impact` REAL DEFAULT 0.5
 - `is_invalidated` BOOLEAN DEFAULT 0
@@ -957,7 +957,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `transaction_id` TEXT
 - `entity_type` TEXT DEFAULT 'project'
 - `entity_id` TEXT
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `is_invalidated` BOOLEAN DEFAULT 0
 - `invalidated_at` REAL DEFAULT NULL
@@ -991,7 +991,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `entity_type` TEXT DEFAULT 'project'
 - `entity_id` TEXT
 - `source_refs` TEXT
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `last_retrieved_at` REAL DEFAULT NULL
 - `retrieval_count` INTEGER DEFAULT 0
@@ -1045,7 +1045,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `entity_type` TEXT DEFAULT 'project'
 - `entity_id` TEXT
 - `resolution_finding_id` TEXT
-- `visibility` TEXT DEFAULT 'shared'
+- `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `last_retrieved_at` REAL DEFAULT NULL
 - `retrieval_count` INTEGER DEFAULT 0

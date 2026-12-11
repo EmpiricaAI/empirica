@@ -64,9 +64,30 @@ def store(tmp_path, monkeypatch):
         why_failed="races the loader",
         visibility="local",
     )
-    add("mistakes_made", "mistake", mistake="shipped the race", why_wrong="no test", prevention="add one")
-    add("assumptions", "assumption", assumption="the loader is single-threaded", confidence=0.6, status="unverified")
-    add("decisions", "decision", choice="warm on first use", rationale="no race", reversibility="exploratory")
+    add(
+        "mistakes_made",
+        "mistake",
+        mistake="shipped the race",
+        why_wrong="no test",
+        prevention="add one",
+        visibility="shared",
+    )
+    add(
+        "assumptions",
+        "assumption",
+        assumption="the loader is single-threaded",
+        confidence=0.6,
+        status="unverified",
+        visibility="shared",
+    )
+    add(
+        "decisions",
+        "decision",
+        choice="warm on first use",
+        rationale="no race",
+        reversibility="exploratory",
+        visibility="shared",
+    )
     conn.execute(
         "INSERT INTO artifact_edges (from_id, to_id, relation, created_at) VALUES (?, ?, 'evidence', ?), (?, ?, 'related', ?),"
         " (?, ?, 'attached_to', ?)",
