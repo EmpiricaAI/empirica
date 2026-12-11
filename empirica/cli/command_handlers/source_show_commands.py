@@ -907,6 +907,9 @@ def _list_to_phone(args, refs: list[str], done) -> int:
     share_with = (getattr(args, "share_with", None) or "").strip()
     to = getattr(args, "to", None) or "auto"
     refs = list(dict.fromkeys(r.strip() for r in refs if r.strip()))  # the same ref twice is one item (1.18.5 sweep)
+    if not refs:
+        hint = "no ref given"
+        return done({"ok": False, "error": "no_ref", "hint": hint}, f"❌ {hint}")
     if len(refs) == 1:
         args.ref = refs
         return handle_source_show_command(args)
@@ -929,6 +932,8 @@ def _list_to_phone(args, refs: list[str], done) -> int:
         items = [(ref, resolve(db.conn, ref.strip())) for ref in refs]
     finally:
         db.close()
+    seen: set[str] = set()  # a prefix and the full id of one item are one entry (second pass)
+    items = [(ref, item) for ref, item in items if item is None or not (item["id"] in seen or seen.add(item["id"]))]
     missing = [ref for ref, item in items if item is None]
     if missing:
         hint = f"not in this practice (or the prefix matches several): {', '.join(missing)}; nothing was sent"
@@ -963,7 +968,7 @@ def _list_to_phone(args, refs: list[str], done) -> int:
     hint = (
         "a shared source Cortex does not hold yet: register it (empirica sources-reconcile --register-shared), or send "
         "it alone, which falls back to a private copy"
-        if "not available" in str(error)
+        if re.search(r"items\[\d+\]", str(error)) and "not available" in str(error)  # an item, not a seat or practice
         else None
     )
     out = {"ok": False, "error": error, "status": status, **({"hint": hint} if hint else {})}

@@ -88,3 +88,15 @@ def test_cited_and_a_bad_seat_are_refused_before_anything_is_sent(world, capsys)
 def test_duplicates_are_one_item(world):
     ss.handle_source_show_command(_args("src-shared-1", "art-shared-2", "src-shared-1"))
     assert len(world[0]["items"]) == 2
+
+
+def test_second_pass_cases(world, monkeypatch, capsys):
+    ITEMS["src-shared"] = ITEMS["src-shared-1"]  # a prefix resolving to the same item
+    ss.handle_source_show_command(_args("src-shared-1", "src-shared", "art-shared-2"))
+    assert len(world[-1]["items"]) == 2
+    capsys.readouterr()
+    assert ss.handle_source_show_command(_args("", "")) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "no_ref"
+    monkeypatch.setattr(ss, "_post_json", lambda *a, **k: (403, {"error": "empirica.x.unknown: not available to you"}))
+    ss.handle_source_show_command(_args("src-shared-1", "art-shared-2"))
+    assert "hint" not in json.loads(capsys.readouterr().out)  # a seat refusal is not an item Cortex lacks
