@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $packageName = 'empirica'
 $packageVersion = '1.18.5'
 $url = "https://files.pythonhosted.org/packages/source/e/empirica/empirica-$packageVersion.tar.gz"
-$checksum = 'e42f63d811e7c08dc6e3b8aa8b5e45309cab8aa848537327bdf4594604dd23d8'  # TODO: Update sha256 after PyPI publish
+$checksum = '9afdc7028a58fdbfbf87c7de1430ca3d3cac32843473c71925cf06e171c1d50b'  # TODO: Update sha256 after PyPI publish
 $checksumType = 'sha256'
 
 Write-Host "Installing Empirica $packageVersion..." -ForegroundColor Cyan
