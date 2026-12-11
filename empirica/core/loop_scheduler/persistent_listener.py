@@ -662,7 +662,15 @@ def is_listener_running(ai_id: str) -> bool:
     fall back to Monitor".
     """
     try:
-        return PersistentListenerService().is_running(ai_id)
+        running = PersistentListenerService().is_running(ai_id)
+    except Exception:
+        running = False  # undecided here: the process table below answers
+    if running:
+        return True
+    try:  # systemctl --user says not-running without the session bus; the process table does not need it
+        from empirica.core.cockpit.listener_processes import systemd_user_listener_running
+
+        return systemd_user_listener_running(ai_id)
     except Exception:
         return False
 

@@ -102,6 +102,38 @@ def _ai_id_from_listener_cmdline(cmdline: str) -> str | None:
     return None
 
 
+def systemd_user_listener_running(ai_id: str, ps_out: str | None = None) -> bool:
+    """True when a ``loop listen --instance <ai_id>`` runs as a child of this user's ``systemd --user``.
+
+    The process table does not need the session bus: ``systemctl --user is-active`` answers not-running without
+    XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS (a tmux or ssh session started outside the login), and session start then
+    told the AI to arm a second ``loop listen`` beside the running service (mesh-support, prop_g35x2c3ydjgzdlomsxx2dhygv4).
+    Linux only: launchd's check needs no bus, and a PID-1 parent on Linux is an orphan, not a service.
+    """
+    import sys
+
+    if getattr(sys, "platform", "") != "linux":
+        return False
+    if ps_out is None:
+        try:
+            ps_out = subprocess.run(
+                own_ps_argv("pid=,ppid=,args="), capture_output=True, text=True, timeout=10, check=False
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+    table: dict[int, tuple[int, str]] = {}
+    for line in ps_out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            table[int(parts[0])] = (int(parts[1]), parts[2])
+    for ppid, args in table.values():
+        if _LOOP_LISTEN_MARKER in args and _ai_id_from_listener_cmdline(args) == ai_id:
+            parent = table.get(ppid, (0, ""))[1]
+            if "systemd" in parent.split(" ", 1)[0] and "--user" in parent:
+                return True
+    return False
+
+
 def _is_supervised_listener(proc: dict) -> bool:
     """True if a PID-1 ``loop_listen`` proc is a live OS-supervised worker.
 
