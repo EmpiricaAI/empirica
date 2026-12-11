@@ -449,18 +449,17 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.4
+## What's New in 1.18.5
 
-- **One ranked workload list:** `goals-ready --workload` ranks everything that asks a practice for an action (goals, tasks, messages awaiting a reply, due items, unknowns and assumptions blocking a goal, open falsifiers, notes, decisions to grade, sources to review), each with a suggested action: do now, ask, close or later. Session start and compaction show its top items.
-- **Session start and compaction carry what the AI acts on:** the work to resume first, then what is known about it, with less static text.
-- **Fixed after compaction:** a closed transaction was shown as still open.
+- **A seat keeps its wake settings through updates:** reinstalling the listener service no longer drops the environment a seat added to it (on macOS, every ecosystem update stopped the wake service).
+- **Several sources in one message:** `source-show A B C --to phone` (or `--share-with`) sends one notification whose link opens a list, all or nothing.
 
-All 11 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.4** — One ranked workload list: `goals-ready --workload` ranks everything that asks a practice for an action (goals, tasks, messages awaiting a reply, due items,…
 - **1.18.3** — Found by Empirica in its own records: three practices' logged mistakes and dead ends were grouped into classes of error, and the largest became the guards…
-- **1.18.2** — Web pages as sources
 
 ## What's Coming
 

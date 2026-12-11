@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.18.4
-**Generated:** 2026-12-10 18:39:07 UTC
+**Framework version:** 1.18.5
+**Generated:** 2026-12-11 06:38:19 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1107,8 +1107,8 @@ Show one source or artifact where you are: in the cockpit's artifacts pane, in y
 
 **Arguments:**
 
-- `ref` — **required**
-  Source or artifact id (or a unique prefix, 8+ chars)
+- `ref` — **required** · type=`list`
+  Source or artifact id (or a unique prefix, 8+ chars). Several (up to 20) go to the phone or --share-with as one message with a list, all or nothing
 - `--id` — optional
   The same id, as a flag
 - `--query` — optional

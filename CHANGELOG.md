@@ -5,6 +5,30 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.5] - 2026-12-11
+
+### Highlights
+
+- **A seat keeps its wake settings through updates:** reinstalling the listener service no longer drops the environment a seat added to it (on macOS, every ecosystem update stopped the wake service).
+- **Several sources in one message:** `source-show A B C --to phone` (or `--share-with`) sends one notification whose link opens a list, all or nothing.
+
+### Added
+
+- **`source-show` with several refs** sends them as one list message to the phone or another seat, up to 20. If any item
+  cannot go (unknown, local, or refused by Cortex), nothing is sent and the reply names it. The pane and the browser
+  stay one item at a time; a local item goes alone with `--upload-once`.
+
+### Changed
+
+- A finding becomes a new searchable fact when it is logged only at impact 0.5 or more; lower-impact findings still
+  confirm an existing fact and are indexed at the next `project-embed`.
+
+### Fixed
+
+- Reinstalling the listener service keeps the environment a seat added: on macOS the plist's variables (with its own
+  PATH entries first), on Linux the unit's `Environment=` and `EnvironmentFile=` lines.
+- `source-add --visibility shared` says when Cortex did not register the source, instead of reporting it shared.
+
 ## [1.18.4] - 2026-12-10
 
 ### Highlights
