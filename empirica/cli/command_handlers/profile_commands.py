@@ -1233,8 +1233,8 @@ def _store_extracted_artifacts(all_results):
                         """
                         INSERT OR IGNORE INTO project_findings
                         (id, project_id, session_id, finding, created_timestamp,
-                         finding_data, impact)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                         finding_data, impact, visibility)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'local')
                     """,
                         (
                             str(uuid_mod.uuid4()),
@@ -1264,8 +1264,8 @@ def _store_extracted_artifacts(all_results):
                         """
                         INSERT OR IGNORE INTO project_unknowns
                         (id, project_id, session_id, unknown, is_resolved,
-                         created_timestamp, unknown_data, impact)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         created_timestamp, unknown_data, impact, visibility)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'local')
                     """,
                         (
                             str(uuid_mod.uuid4()),
@@ -1295,8 +1295,8 @@ def _store_extracted_artifacts(all_results):
                         """
                         INSERT OR IGNORE INTO project_dead_ends
                         (id, project_id, session_id, approach, why_failed,
-                         created_timestamp, dead_end_data)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                         created_timestamp, dead_end_data, visibility)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'local')
                     """,
                         (
                             str(uuid_mod.uuid4()),
@@ -1319,8 +1319,8 @@ def _store_extracted_artifacts(all_results):
                         """
                         INSERT OR IGNORE INTO mistakes_made
                         (id, project_id, session_id, mistake, why_wrong,
-                         prevention, created_timestamp, mistake_data)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         prevention, created_timestamp, mistake_data, visibility)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'local')
                     """,
                         (
                             str(uuid_mod.uuid4()),

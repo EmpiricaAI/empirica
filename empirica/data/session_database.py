@@ -2908,7 +2908,7 @@ class SessionDatabase:
                 supports_vectors, related_findings,
                 discovered_by_ai, discovered_at,
                 source_metadata
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            , visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')
         """,
             (
                 source_id,

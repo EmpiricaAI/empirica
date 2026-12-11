@@ -1661,7 +1661,7 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
     ),
     (
         "085_visibility_default_local",
-        "Change the visibility column's DEFAULT from 'shared' to 'local' on the artifact tables (cortex, prop_4s5iem4q2ngrhjszyjd5uw64da). Migrations 039 and 049 added the column with DEFAULT 'shared' while the code's default is 'local', so an insert that omits the column (profile import, two source inserts) got 'shared' and reached Cortex at the next POSTFLIGHT: failing open. SQLite cannot ALTER a default; the table's stored CREATE text is edited under writable_schema, the procedure SQLite documents for a default change, which leaves the on-disk rows untouched; quick_check must pass or it rolls back. Existing rows keep their visibility. Idempotent.",
+        "Change the visibility column's DEFAULT from 'shared' to 'local' on the artifact tables (cortex, prop_4s5iem4q2ngrhjszyjd5uw64da). Migrations 039 and 049 added the column with DEFAULT 'shared' while the code's default is 'local', so an insert that omits the column (profile import, two source inserts) got 'shared' and reached Cortex at the next POSTFLIGHT: failing open. SQLite cannot ALTER a default; the table's stored CREATE text is edited under writable_schema, the procedure SQLite documents for a default change. A row written before the column existed reads the default, so every row reading 'shared' is first rewritten in place to store it (after a REINDEX), and existing rows keep their visibility. quick_check must pass or it rolls back. A build that refuses writable_schema keeps the old default and logs a warning; the writers that omitted the column now name 'local' themselves. Idempotent.",
         lambda cursor: migration_085_visibility_default_local(cursor),
     ),
 ]
@@ -1819,7 +1819,7 @@ def migration_039_artifact_visibility(cursor: sqlite3.Cursor):
 
     Visibility tiers:
       - 'public':  publicly shareable (generic technical content, public-RFC citations)
-      - 'shared':  team-private, co-versioned (default — safest invariant)
+      - 'shared':  team-private, co-versioned (the default until migration 085 made it 'local')
       - 'local':   machine-local, never shared (raw secrets, session state)
 
     Tables affected (post-027 set; session_* mirrors were dropped in migration 027):
@@ -1828,7 +1828,7 @@ def migration_039_artifact_visibility(cursor: sqlite3.Cursor):
 
     Phase 0 is metadata-only — no encryption. Validation of the enum happens at
     the CLI/repository layer in Python (the helper does not support CHECK
-    constraints in ALTER TABLE ADD COLUMN). Default 'shared' on all existing rows.
+    constraints in ALTER TABLE ADD COLUMN). Existing rows read 'shared'; new stores default to 'local' (migration 085).
 
     See docs/architecture/PROPOSAL_VISIBILITY_TIERS.md (not in this repo).
     """
@@ -2158,7 +2158,7 @@ def migration_049_source_visibility(cursor: sqlite3.Cursor):
 
     Tiers (per data/visibility.py):
       - 'public':  publicly shareable
-      - 'shared':  team-private, co-versioned (default — safe invariant)
+      - 'shared':  team-private, co-versioned (the default until migration 085 made it 'local')
       - 'local':   machine-local, never shared
 
     Substrate prereq for the cross-mesh epistemic source map (goal

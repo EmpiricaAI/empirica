@@ -35,7 +35,7 @@ EPISTEMIC_SOURCES: tuple[str, ...] = ("intuition", "search", "mixed", "harvested
 def normalize_epistemic_source(value: str | None) -> str | None:
     """Return a valid source tag, or ``None`` for unknown/missing values.
 
-    Unlike visibility (which falls back to ``shared``), ``None`` is the
+    Unlike visibility (which falls back to ``local``), ``None`` is the
     legitimate default here — it means "not tagged". Coercing unknown
     values to a tag would silently misclassify intuition as search or
     vice versa, polluting the calibration signal.

@@ -1,45 +1,67 @@
-"""systemctl --user answers not-running without the session bus; the process table decides then, so session start does
-not tell the AI to arm a second loop listen beside the running service (prop_g35x2c3ydjgzdlomsxx2dhygv4)."""
+"""systemctl --user answers not-running without the session bus; the service's own cgroup decides then, so session
+start does not tell the AI to arm a second loop listen beside the running service (prop_g35x2c3ydjgzdlomsxx2dhygv4).
+An orphan adopted by systemd --user is not the service (1.18.7 sweep)."""
 
 from __future__ import annotations
+
+import subprocess
 
 import pytest
 
 from empirica.core.cockpit import listener_processes as lp
 
-PS = """\
-  1952     1 /usr/lib/systemd/systemd --user --deserialize=34
-  2204  1952 /venv/bin/python /home/u/.local/bin/empirica loop listen --instance empirica
-  2300  2299 /venv/bin/python /home/u/.local/bin/empirica loop listen --instance empirica-cortex
-  2299  2000 bash -c while true; do empirica loop listen --instance empirica-cortex; done
-"""
+PROCS = [
+    {"pid": 2204, "ppid": 1952, "kind": "loop_listen", "cmdline": "python empirica loop listen --instance empirica"},
+    {"pid": 2300, "ppid": 1952, "kind": "loop_listen", "cmdline": "python empirica loop listen --instance orphaned"},
+]
+CGROUPS = {
+    2204: "0::/user.slice/user-1001.slice/user@1001.service/app.slice/empirica-listener-empirica.service\n",
+    2300: "0::/user.slice/user-1001.slice/user@1001.service/app.slice/empirica-tmux.service\n",
+}
 
 
 @pytest.fixture(autouse=True)
 def _linux(monkeypatch):
     monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr(lp, "walk_listener_processes", lambda: PROCS)
 
 
-def test_a_listener_under_systemd_user_counts_as_running():
-    assert lp.systemd_user_listener_running("empirica", PS) is True
+def _running(ai_id):
+    return lp.systemd_user_listener_running(ai_id, cgroup_of=lambda pid: CGROUPS.get(pid, ""))
 
 
-def test_a_session_started_listener_does_not():
-    assert lp.systemd_user_listener_running("empirica-cortex", PS) is False
+def test_a_listener_in_its_service_unit_counts_as_running():
+    assert _running("empirica") is True
+
+
+def test_an_orphan_adopted_by_systemd_user_does_not():
+    assert _running("orphaned") is False
 
 
 def test_another_practice_name_does_not_match_by_prefix():
-    assert lp.systemd_user_listener_running("empiric", PS) is False
+    assert _running("empiric") is False
 
 
 def test_not_on_linux_it_never_decides(monkeypatch):
     monkeypatch.setattr("sys.platform", "darwin")
-    assert lp.systemd_user_listener_running("empirica", PS) is False
+    assert _running("empirica") is False
 
 
 def test_is_listener_running_falls_back_when_systemctl_says_no(monkeypatch):
     from empirica.core.loop_scheduler import persistent_listener as pl
 
     monkeypatch.setattr(pl.PersistentListenerService, "is_running", lambda self, ai: False)
-    monkeypatch.setattr(lp, "systemd_user_listener_running", lambda ai, ps_out=None: ai == "empirica")
+    monkeypatch.setattr(lp, "systemd_user_listener_running", lambda ai, cgroup_of=None: ai == "empirica")
     assert pl.is_listener_running("empirica") is True and pl.is_listener_running("other") is False
+
+
+def test_ps_that_refuses_u_falls_back_to_e(monkeypatch):
+    """busybox ps (the alpine image) rejects -u and prints nothing: that read as 'no listeners' with no error."""
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 1 if "-u" in argv else 0, "" if "-u" in argv else "1 0 init\n", "")
+
+    monkeypatch.setattr(lp.subprocess, "run", run)
+    assert lp.own_ps_output("pid=,ppid=,args=") == "1 0 init\n" and calls[-1][:2] == ["ps", "-eo"]

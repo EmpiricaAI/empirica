@@ -182,15 +182,12 @@ def _find_listener_procs(ai_id: str, ps_out: str | None = None) -> ListenerProcs
     """
     if ps_out is None:
         try:
-            from empirica.core.cockpit.listener_processes import own_ps_argv
+            from empirica.core.cockpit.listener_processes import own_ps_output
 
-            ps_out = subprocess.run(
-                own_ps_argv("pid,ppid,args"),  # this user's listeners, not another person's on a shared box
-                capture_output=True,
-                text=True,
-                timeout=5,
-            ).stdout
+            ps_out = own_ps_output("pid,ppid,args", timeout=5)  # this user's, not another person's on a shared box
         except Exception:
+            return ListenerProcs(None, None, None)
+        if not ps_out.strip():  # ps always lists at least this process: empty means it could not be read, not "none"
             return ListenerProcs(None, None, None)
     table = _parse_ps_table(ps_out)
     listener_pid = None

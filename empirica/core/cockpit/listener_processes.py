@@ -30,6 +30,7 @@ import re
 import signal
 import subprocess
 import time
+from pathlib import Path
 
 # Substrings that identify a listener-shaped cmdline. Checked against the
 # full args string from `ps`; the loop-listen pattern also matches the
@@ -53,16 +54,7 @@ def walk_listener_processes() -> list[dict]:
     ``kind`` is ``loop_listen`` | ``log_tail``. Never raises — an
     unavailable ``ps`` returns an empty list.
     """
-    try:
-        out = subprocess.run(
-            own_ps_argv("pid=,ppid=,args="),
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
+    out = own_ps_output("pid=,ppid=,args=")
 
     procs: list[dict] = []
     own_pid = os.getpid()
@@ -102,34 +94,46 @@ def _ai_id_from_listener_cmdline(cmdline: str) -> str | None:
     return None
 
 
-def systemd_user_listener_running(ai_id: str, ps_out: str | None = None) -> bool:
-    """True when a ``loop listen --instance <ai_id>`` runs as a child of this user's ``systemd --user``.
+def own_ps_output(fields: str, timeout: float = 10) -> str:
+    """This user's processes from ``ps``; the ``-e`` form when ``-u`` is refused (busybox ps in the alpine image rejects
+    it and prints nothing, which read as 'no listeners' with no error: 1.18.7 sweep)."""
+    argv = own_ps_argv(fields)
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        if getattr(done, "returncode", 0) == 0 or argv[1] != "-u":
+            return done.stdout
+        return subprocess.run(
+            ["ps", "-eo", fields], capture_output=True, text=True, timeout=timeout, check=False
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def systemd_user_listener_running(ai_id: str, cgroup_of=None) -> bool:
+    """True when a ``loop listen --instance <ai_id>`` runs inside the ``empirica-listener-<ai_id>.service`` unit.
 
     The process table does not need the session bus: ``systemctl --user is-active`` answers not-running without
     XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS (a tmux or ssh session started outside the login), and session start then
     told the AI to arm a second ``loop listen`` beside the running service (mesh-support, prop_g35x2c3ydjgzdlomsxx2dhygv4).
-    Linux only: launchd's check needs no bus, and a PID-1 parent on Linux is an orphan, not a service.
+    The unit is read from /proc/<pid>/cgroup, not from the parent: ``systemd --user`` also adopts orphaned processes, so
+    an orphaned session listener has the same parent as the service's (1.18.7 sweep). Linux only.
     """
     import sys
 
     if getattr(sys, "platform", "") != "linux":
         return False
-    if ps_out is None:
+
+    def _cgroup(pid: int) -> str:
         try:
-            ps_out = subprocess.run(
-                own_ps_argv("pid=,ppid=,args="), capture_output=True, text=True, timeout=10, check=False
-            ).stdout
-        except (OSError, subprocess.SubprocessError):
-            return False
-    table: dict[int, tuple[int, str]] = {}
-    for line in ps_out.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
-            table[int(parts[0])] = (int(parts[1]), parts[2])
-    for ppid, args in table.values():
-        if _LOOP_LISTEN_MARKER in args and _ai_id_from_listener_cmdline(args) == ai_id:
-            parent = table.get(ppid, (0, ""))[1]
-            if "systemd" in parent.split(" ", 1)[0] and "--user" in parent:
+            return Path(f"/proc/{pid}/cgroup").read_text()
+        except OSError:
+            return ""
+
+    read = cgroup_of or _cgroup
+    unit = f"/empirica-listener-{ai_id}.service"
+    for proc in walk_listener_processes():
+        if proc["kind"] == "loop_listen" and _ai_id_from_listener_cmdline(proc["cmdline"]) == ai_id:
+            if unit in read(proc["pid"]):
                 return True
     return False
 
