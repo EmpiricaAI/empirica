@@ -342,8 +342,10 @@ def handle_sources_reconcile_command(args) -> int:
                 _push_registered_bodies(db.conn, cortex_url, api_key, already, _catalogue_held(cortex_url, api_key))
             )
 
+        unreached = _reconcile_unreached(discovery_status, confirm_status)
         payload = {
-            "ok": True,
+            "ok": not unreached,
+            **({"error": unreached} if unreached else {}),
             "dry_run": not apply,
             "mode": "converge" if converge else "alias",
             "project_id": project_id,
@@ -361,7 +363,7 @@ def handle_sources_reconcile_command(args) -> int:
             "bodies_pushed": bodies_pushed,
         }
         _emit(output, payload, _render_human(payload))
-        return 0
+        return 1 if unreached else 0
     finally:
         db.close()
 
@@ -775,6 +777,16 @@ def _discover_candidates(
         return {}, unavailable_from_error(e) or f"unavailable_http_{e.code}"
     except (urllib.error.URLError, OSError, json.JSONDecodeError) as e:
         return {}, f"unavailable: {e}"
+
+
+def _reconcile_unreached(discovery_status, confirm_status) -> str | None:
+    """Why the reconcile could not ask Cortex, or None. A skip (no config, nothing to match) is not a failure; an
+    unavailable or HTTP-error status is, and used to print ok and exit 0 (local-server audit, goal 4103d1b1)."""
+    for status in (discovery_status, confirm_status):
+        text = str(status or "")
+        if text and text != "ok" and not text.startswith("skipped"):
+            return text
+    return None
 
 
 def _propose_matches(
