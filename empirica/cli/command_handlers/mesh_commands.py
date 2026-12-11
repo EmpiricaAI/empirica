@@ -187,7 +187,7 @@ def _find_listener_procs(ai_id: str, ps_out: str | None = None) -> ListenerProcs
             ps_out = own_ps_output("pid,ppid,args", timeout=5)  # this user's, not another person's on a shared box
         except Exception:
             return ListenerProcs(None, None, None)
-        if not ps_out.strip():  # ps always lists at least this process: empty means it could not be read, not "none"
+        if not ps_out.strip():  # ps unreadable; health still reports it as "listener process not found"
             return ListenerProcs(None, None, None)
     table = _parse_ps_table(ps_out)
     listener_pid = None

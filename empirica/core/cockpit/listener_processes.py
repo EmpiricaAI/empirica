@@ -130,7 +130,9 @@ def systemd_user_listener_running(ai_id: str, cgroup_of=None) -> bool:
             return ""
 
     read = cgroup_of or _cgroup
-    unit = f"/empirica-listener-{ai_id}.service"
+    from empirica.core.loop_scheduler.persistent_listener import _unit_name
+
+    unit = f"/{_unit_name(ai_id)}.service"  # the installer's name: '.' and spaces become '-' (1.18.7 second pass)
     for proc in walk_listener_processes():
         if proc["kind"] == "loop_listen" and _ai_id_from_listener_cmdline(proc["cmdline"]) == ai_id:
             if unit in read(proc["pid"]):

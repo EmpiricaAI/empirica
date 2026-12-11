@@ -65,3 +65,11 @@ def test_ps_that_refuses_u_falls_back_to_e(monkeypatch):
 
     monkeypatch.setattr(lp.subprocess, "run", run)
     assert lp.own_ps_output("pid=,ppid=,args=") == "1 0 init\n" and calls[-1][:2] == ["ps", "-eo"]
+
+
+def test_an_ai_id_with_a_dot_matches_the_installers_unit_name(monkeypatch):
+    """The installer turns '.' into '-' in the unit name (persistent_listener._safe); the match must use that name."""
+    procs = [{"pid": 7, "ppid": 1952, "kind": "loop_listen", "cmdline": "empirica loop listen --instance my.site"}]
+    monkeypatch.setattr(lp, "walk_listener_processes", lambda: procs)
+    cgroup = "0::/user.slice/user@1001.service/app.slice/empirica-listener-my-site.service\n"
+    assert lp.systemd_user_listener_running("my.site", cgroup_of=lambda pid: cgroup) is True
