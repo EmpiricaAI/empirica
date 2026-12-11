@@ -399,6 +399,40 @@ def citations_held(project_path) -> bool:
     return str(value or "").strip().lower() == "held"
 
 
+SUBAGENT_CAPTURE_MODES = ("off", "listed", "held")
+
+
+def subagent_capture(project_path) -> str:
+    """`subagents: {capture: off | listed | held}` in .empirica/project.yaml; listed by default (goal 3e1112c0, David
+    2026-12-11): subagent threads run in parallel, so the practitioner who started them manages the graph. off records
+    nothing; listed registers each transcript as a source and POSTFLIGHT lists the untriaged ones; held makes POSTFLIGHT
+    refuse until each is triaged (source-update --review) or exempted with a reason."""
+    try:
+        import yaml
+
+        data = yaml.safe_load((Path(project_path) / ".empirica" / "project.yaml").read_text(encoding="utf-8")) or {}
+        value = ((data.get("subagents") or {}) if isinstance(data, dict) else {}).get("capture")
+    except Exception:
+        return "listed"
+    if value is False:
+        return "off"  # YAML reads a bare `off` (or `no`) as false: `capture: off` must mean off, not the default
+    value = str(value or "").strip().lower()
+    return value if value in SUBAGENT_CAPTURE_MODES else "listed"
+
+
+def untriaged_subagent_transcripts(conn, since: float) -> list[tuple[str, str]]:
+    """(id, title) of subagent transcripts registered since ``since`` that nobody has triaged (reviewed) yet."""
+    try:
+        rows = conn.execute(
+            "SELECT id, title FROM epistemic_sources WHERE source_type = 'subagent_transcript' AND last_reviewed_at IS NULL "
+            "AND COALESCE(archived, 0) = 0 AND discovered_at >= ? ORDER BY discovered_at",
+            (since,),
+        ).fetchall()
+    except Exception:
+        return []
+    return [(str(r[0]), str(r[1] or "")) for r in rows]
+
+
 def uncited_search_artifacts(conn, session_id: str, since: float) -> list[tuple[str, str, str]]:
     """(type, id, text) for artifacts logged in this session since ``since``, tagged as coming from a search (search or
     mixed), that link no source (no sourced_from edge). A table without the columns is skipped."""

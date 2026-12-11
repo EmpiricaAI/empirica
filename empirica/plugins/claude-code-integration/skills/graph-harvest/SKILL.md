@@ -1,7 +1,7 @@
 ---
 name: graph-harvest
 description: "Use when the user says '/graph-harvest', 'harvest this into the graph', 'back-fill artifacts from these docs', 'what does this conversation know that the graph does not', 'mine our old notes', or wants decisions, assumptions, unknowns and findings that already exist in material (documents, past conversations, code, designs) turned into typed, linked artifacts. The material kinds (documents, code, commits, reviews, mesh threads, conversations, designs, meetings, correspondence, data work, incident records, contracts) and which matter most for each project type come from the harvest map. A reasoning pass, not an extractor: the practitioner reads the material and decides each artifact; tools only list the material and write what was decided. Harvested artifacts are tagged 'harvested' and never counted in calibration."
-version: 0.2.0
+version: 0.3.0
 ---
 
 # /graph-harvest — put what existing material knows into the graph
@@ -89,6 +89,11 @@ memory of it; read it.
 | `none` | the practice's own material (its docs, code, history, mesh threads) |
 | `practice_opt_in` | a setting the subject practice turns on itself; for conversations, `cockpit: read_transcripts: true` in the `.empirica/project.yaml` of the practice whose conversations would be read. Off by default; if it is off, say so and ask the person to enable it there, or to paste the part that matters |
 | `per_item_yes` | someone else's material (meetings, correspondence, contracts): read each item only with the person's yes for it, and keep what is harvested local |
+
+Subagent and runner transcripts are conversations too: the SubagentStop hook registers each as a source of type
+`subagent_transcript` (setting `subagents: {capture: ...}` in `.empirica/project.yaml`), and the ones from before that
+setting sit under the conversation's `subagents/` folder. Harvest them like any conversation, under the same
+`read_transcripts` opt-in; you, not the subagent, decide each artifact.
 
 Long material: one subagent per document, module or conversation, each returning proposed nodes and edges; a
 subagent's list is a draft for you to check, not a decision.

@@ -6,6 +6,6 @@
 
 Documents, past conversations, code and designs hold decisions, assumptions and open questions that the graph never saw. Harvesting reads that material and records it as typed, linked artifacts, so forecasting, blindspot scans and retrieval can use it.
 
-Skill `graph-harvest` · version 0.2.0 · load with `/graph-harvest` in Claude Code.
+Skill `graph-harvest` · version 0.3.0 · load with `/graph-harvest` in Claude Code.
 
 Full skill: [SKILL.md](SKILL.md)

@@ -2469,6 +2469,21 @@ def _accepted_exemptions(exemptions) -> list[dict]:
     return out
 
 
+def _attach_subagent_transcripts(result: dict, session_id: str, output_format: str) -> None:
+    """With capture listed (the default), the untriaged subagent transcripts of this transaction, after the save."""
+    mode, found = _subagent_transcripts(session_id)
+    if mode != "listed" or not found:
+        return
+    result["subagent_transcripts"] = [{"id": i, "title": t} for i, t in found]
+    if output_format != "json":
+        print(
+            f"Subagent transcripts to triage ({len(found)}): log what you verified, then source-update --review",
+            file=sys.stderr,
+        )
+        for i, t in found:
+            print(f"  {i[:8]}  {t}", file=sys.stderr)
+
+
 def _attach_shell_arrivals(result: dict, session_id: str, output_format: str) -> None:
     """Documents that arrived by shell in this transaction and are not sources: listed after the save (1.18.2 sweep:
     advisory, since the inference can catch another session's files). Never raises."""
@@ -2529,12 +2544,64 @@ def _attach_web_source_candidates(result: dict, session_id: str, output_format: 
             print(f"  {c['url']}  [{', '.join(c['reasons']) or 'no signal'}]{near}", file=sys.stderr)
 
 
+def _transaction_start(conn, session_id: str) -> float:
+    row = conn.execute(
+        "SELECT MAX(timestamp) FROM reflexes WHERE session_id = ? AND phase = 'PREFLIGHT'", (session_id,)
+    ).fetchone()
+    return float(row[0]) if row and isinstance(row[0], (int, float)) else 0.0
+
+
+def _subagent_transcripts(session_id: str) -> tuple[str, list[tuple[str, str]]]:
+    """(capture mode, untriaged transcripts registered in this transaction); ('off', []) when it cannot be read."""
+    try:
+        from empirica.core.source_prompt import _db_practice_root, subagent_capture, untriaged_subagent_transcripts
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            root = _db_practice_root(db)
+            mode = subagent_capture(root) if root is not None else "listed"
+            since = _transaction_start(db.conn, session_id)
+            found = untriaged_subagent_transcripts(db.conn, since) if since and mode != "off" else []
+        finally:
+            db.close()
+        return mode, found
+    except Exception:
+        return "off", []
+
+
+def subagent_triage_refusal(found: list[tuple[str, str]], exemptions) -> dict | None:
+    """With `subagents: {capture: held}`, POSTFLIGHT refuses while a subagent transcript of this transaction is neither
+    triaged nor exempted (goal 3e1112c0)."""
+    exempt = [
+        str(e.get("ref"))
+        for e in (exemptions if isinstance(exemptions, list) else [])
+        if isinstance(e, dict) and len(str(e.get("ref") or "")) >= 8 and str(e.get("reason") or "").strip()
+    ]
+    open_ = [(i, t) for i, t in found if not any(i.startswith(x) for x in exempt)]
+    if not open_:
+        return None
+    lines = "\n".join(f"  {i[:8]}  {t}" for i, t in open_)
+    return {
+        "message": (
+            "This practice holds subagent triage (subagents: {capture: held}): the transcripts of subagents run in this "
+            f"transaction are not triaged yet:\n{lines}\nRead each, log what you verified (or nothing), then: "
+            "empirica source-update --source-id <id> --review valid. Or list it under source_exemptions with a reason. "
+            "Nothing was recorded; submit again."
+        )
+    }
+
+
 def _refuse_on_sources(session_id: str, args, output_format: str) -> int | None:
     """Exit code 1 after printing the refusal when produced documents are unregistered, or (held citations on) when
     search-tagged artifacts name no source; None when POSTFLIGHT may proceed."""
     sources_refusal = _produced_documents_check(session_id, args)
     citations_refusal = None if sources_refusal else _held_citations_check(session_id, args)
     refusal = sources_refusal or citations_refusal
+    if not refusal:
+        mode, found = _subagent_transcripts(session_id)
+        if mode == "held":
+            refusal = subagent_triage_refusal(found, getattr(args, "source_exemptions", None))
     if not refusal:
         return None
     result = {
@@ -2839,6 +2906,7 @@ def handle_postflight_submit_command(args):
 
         if result.get("ok") is not False:
             _attach_shell_arrivals(result, session_id, output_format)
+            _attach_subagent_transcripts(result, session_id, output_format)
             _attach_web_source_candidates(result, session_id, output_format)
 
         if output_format == "json":

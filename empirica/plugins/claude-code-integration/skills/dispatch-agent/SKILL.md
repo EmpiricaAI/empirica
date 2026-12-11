@@ -88,6 +88,10 @@ instruction — if you find something here is wrong, say so.
 Every name you act on (a command or flag, a column, a field, a tool, a package, a URL, an id) comes from a source you
 read in this task: `--help`, `--schema`, `PRAGMA table_info`, a catalogue, tool output. Never from memory. When a refusal
 names the right one, use it.
+
+Report what you found as typed candidates, each one line: its type (finding, unknown, assumption or dead end), CONFIRMED
+(you traced or reproduced it) or PLAUSIBLE, and the evidence (file:line, a command and what it returned). Do not log them
+yourself: the practitioner who sent you verifies them and writes the graph.
 ```
 
 State verification expectations in the task itself — which tests to run and when,
