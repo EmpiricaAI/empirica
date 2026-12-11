@@ -274,3 +274,20 @@ def test_linux_unchanged_ppid1_is_orphan(monkeypatch):
     with _patched_ps():
         orphans = walk_orphan_listener_processes()
     assert any(o["kind"] == "loop_listen" for o in orphans)
+
+
+def test_ps_lists_only_this_users_processes(monkeypatch):
+    """mesh-support (prop_g35x2c3ydjgzdlomsxx2dhygv4): ps -e counted another person's listeners on a shared box."""
+    import os
+
+    from empirica.core.cockpit import listener_processes as lp
+
+    seen = {}
+
+    def run(argv, **kw):
+        seen["argv"] = argv
+        return type("R", (), {"stdout": ""})()
+
+    monkeypatch.setattr("empirica.core.cockpit.listener_processes.subprocess.run", run)
+    lp.walk_listener_processes()
+    assert seen["argv"][:3] == ["ps", "-u", str(os.getuid())] and "-e" not in seen["argv"]

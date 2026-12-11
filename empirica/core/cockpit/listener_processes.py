@@ -39,6 +39,13 @@ _LOOP_LISTEN_MARKER = "empirica loop listen"
 _LOG_TAIL_MARKER = "loop_fires.log"
 
 
+def own_ps_argv(fields: str) -> list[str]:
+    """``ps`` over this user's processes only. ``-e`` listed every user's, so on a shared box another person's listeners
+    counted as yours (mesh-support, prop_g35x2c3ydjgzdlomsxx2dhygv4: x3 for a practice with 2 of David's own)."""
+    getuid = getattr(os, "getuid", None)
+    return ["ps", "-u", str(getuid()), "-o", fields] if getuid else ["ps", "-eo", fields]
+
+
 def walk_listener_processes() -> list[dict]:
     """Inventory all listener-shaped processes for the current user.
 
@@ -48,7 +55,7 @@ def walk_listener_processes() -> list[dict]:
     """
     try:
         out = subprocess.run(
-            ["ps", "-eo", "pid=,ppid=,args="],
+            own_ps_argv("pid=,ppid=,args="),
             capture_output=True,
             text=True,
             timeout=10,

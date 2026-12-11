@@ -182,8 +182,10 @@ def _find_listener_procs(ai_id: str, ps_out: str | None = None) -> ListenerProcs
     """
     if ps_out is None:
         try:
+            from empirica.core.cockpit.listener_processes import own_ps_argv
+
             ps_out = subprocess.run(
-                ["ps", "-eo", "pid,ppid,args"],
+                own_ps_argv("pid,ppid,args"),  # this user's listeners, not another person's on a shared box
                 capture_output=True,
                 text=True,
                 timeout=5,
