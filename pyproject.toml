@@ -203,6 +203,10 @@ python_files = ["test_*.py"]
 python_functions = ["test_*"]
 python_classes = ["Test*"]
 asyncio_mode = "auto"
+# /tmp is RAM-backed (tmpfs) on the dev box: pytest's default kept every test's tmp_path for the last 3 runs, about
+# 0.6 GB per full suite, and it counted against memory (2026-12-11 OOM). Keep only the failures' directories.
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
 addopts = [
     "--strict-markers",
     "--strict-config",
