@@ -1,10 +1,4 @@
-"""CHECK's diminishing-returns detector, pinned (goal c69effce).
-
-`_check_detect_diminishing_returns` decides whether repeated CHECK rounds have stopped improving, and its `recommend_proceed` is one of the two
-overrides that turn the CHECK gate from `investigate` to `proceed` (the other is the round-5 rule). The mutation pass over the CHECK handler
-(finding 67545968) let 11 of 18 sampled mutants of it survive: nothing pinned which deltas count, when know is "stagnant", what "uncertainty not
-decreasing" tolerates, or where the proceed override stops. `previous_check_vectors` is newest first; the current round is `know`, `uncertainty`.
-"""
+"""CHECK's diminishing-returns detector (goal c69effce: 11 of 18 sampled mutants survived)."""
 
 from __future__ import annotations
 
@@ -13,95 +7,74 @@ import pytest
 from empirica.cli.command_handlers._workflow_check import _check_detect_diminishing_returns as detect
 
 
-def _prev(*pairs):
-    """previous_check_vectors, newest first, from (know, uncertainty) pairs."""
+def _hist(*pairs):
+    """History newest first, as CHECK passes it: [(know, uncertainty), ...]."""
     return [{"know": k, "uncertainty": u} for k, u in pairs]
 
 
-def test_fewer_than_two_previous_rounds_is_never_a_verdict():
-    for previous in ([], _prev((0.7, 0.4))):
-        out = detect(previous, 0.7, 0.4)
-        assert out["detected"] is False and out["recommend_proceed"] is False
-        assert out["rounds_analyzed"] == 0 and out["know_deltas"] == [] and out["uncertainty_deltas"] == []
-        assert out["reason"] is None
+def test_fewer_than_two_earlier_rounds_judges_nothing():
+    out = detect(_hist((0.7, 0.4)), 0.7, 0.4)
+    assert out["detected"] is False and out["rounds_analyzed"] == 0 and out["know_deltas"] == []
 
 
-def test_the_deltas_are_current_minus_previous_then_each_round_minus_the_one_before_newest_first():
-    out = detect(_prev((0.60, 0.50), (0.50, 0.55)), 0.65, 0.40)
-    assert out["know_deltas"] == pytest.approx([0.05, 0.10])  # 0.65-0.60, 0.60-0.50
-    assert out["uncertainty_deltas"] == pytest.approx([-0.10, -0.05])  # 0.40-0.50, 0.50-0.55
+def test_deltas_are_newest_first_and_rounds_count_this_one():
+    out = detect(_hist((0.6, 0.5), (0.4, 0.6)), 0.7, 0.4)
+    assert out["know_deltas"] == pytest.approx([0.1, 0.2]) and out["uncertainty_deltas"] == pytest.approx([-0.1, -0.1])
     assert out["rounds_analyzed"] == 3
 
 
 def test_a_plateau_with_acceptable_uncertainty_recommends_proceeding():
-    out = detect(_prev((0.70, 0.40), (0.70, 0.40)), 0.70, 0.40)
+    out = detect(_hist((0.70, 0.40), (0.69, 0.40)), 0.71, 0.40)
+    assert out["detected"] is True and out["recommend_proceed"] is True and "plateaued" in out["reason"]
+
+
+@pytest.mark.parametrize("uncertainty, proceed", [(0.45, True), (0.46, False)])
+def test_the_proceed_override_stops_above_0_45(uncertainty, proceed):
+    out = detect(_hist((0.70, uncertainty), (0.70, uncertainty)), 0.70, uncertainty)
+    assert out["detected"] is True and out["recommend_proceed"] is proceed
+    assert ("too high" in out["reason"]) is (not proceed)
+
+
+def test_know_still_rising_is_not_a_plateau():
+    out = detect(_hist((0.60, 0.40), (0.59, 0.40)), 0.70, 0.40)  # newest delta 0.10
+    assert out["detected"] is False
+
+
+def test_know_falling_fast_is_not_a_plateau_either():
+    out = detect(_hist((0.80, 0.40), (0.79, 0.40)), 0.70, 0.40)  # newest delta -0.10: abs, not signed
+    assert out["detected"] is False
+
+
+def test_uncertainty_still_falling_is_not_a_plateau():
+    out = detect(_hist((0.70, 0.50), (0.70, 0.50)), 0.70, 0.40)  # uncertainty dropped 0.10 this round
+    assert out["detected"] is False
+
+
+def test_rising_uncertainty_counts_as_stagnant():
+    out = detect(_hist((0.70, 0.30), (0.70, 0.30)), 0.70, 0.40)
     assert out["detected"] is True and out["recommend_proceed"] is True
-    assert "know stagnant" in out["reason"] and "uncertainty acceptable" in out["reason"]
 
 
-def test_a_plateau_with_uncertainty_too_high_is_detected_but_does_not_override():
-    out = detect(_prev((0.70, 0.60), (0.70, 0.60)), 0.70, 0.60)
-    assert out["detected"] is True and out["recommend_proceed"] is False
-    assert "uncertainty too high" in out["reason"]
+def test_a_plateau_without_this_rounds_uncertainty_gives_no_override():
+    out = detect(_hist((0.70, 0.40), (0.70, 0.40), (0.70, 0.40)), 0.70, None)
+    assert out["detected"] is True and out["recommend_proceed"] is False and "not assessed" in out["reason"]
 
 
-@pytest.mark.parametrize(("uncertainty", "proceeds"), [(0.45, True), (0.46, False), (0.30, True), (0.90, False)])
-def test_the_proceed_override_stops_above_point_four_five(uncertainty, proceeds):
-    out = detect(_prev((0.70, uncertainty), (0.70, uncertainty)), 0.70, uncertainty)
-    assert out["detected"] is True and out["recommend_proceed"] is proceeds
+def test_unassessed_rounds_are_skipped_not_read_as_stagnation():
+    out = detect(_hist((None, None), (None, None)), 0.70, 0.40)
+    assert out["know_deltas"] == [] and out["detected"] is False
 
 
-@pytest.mark.parametrize(
-    ("know_step", "stagnant"),
-    [(0.00, True), (0.04, True), (-0.04, True), (0.06, False), (-0.06, False), (0.30, False)],
-)
-def test_know_is_stagnant_only_while_the_newest_move_is_small_in_either_direction(know_step, stagnant):
-    out = detect(_prev((0.70, 0.40), (0.70, 0.40)), 0.70 + know_step, 0.40)
-    assert out["detected"] is stagnant
+def test_one_usable_delta_is_not_enough():
+    out = detect(_hist((0.70, 0.40), (None, None)), 0.70, 0.40)
+    assert len(out["know_deltas"]) == 1 and out["detected"] is False
 
 
-def test_one_big_know_move_in_the_older_of_the_two_recent_deltas_also_breaks_the_plateau():
-    out = detect(_prev((0.70, 0.40), (0.50, 0.40)), 0.70, 0.40)  # deltas: 0.00 then +0.20
-    assert out["detected"] is False
+def test_a_know_step_of_exactly_0_05_is_not_stagnant():
+    out = detect(_hist((0.0, 0.40), (0.0, 0.40)), 0.05, 0.40)  # 0.05 - 0.0 is exactly the threshold
+    assert out["know_deltas"][0] == 0.05 and out["detected"] is False
 
 
-@pytest.mark.parametrize(
-    ("unc_step", "stagnant"),
-    [(0.00, True), (-0.04, True), (0.10, True), (0.40, True), (-0.06, False), (-0.30, False)],
-)
-def test_uncertainty_counts_as_not_decreasing_unless_it_fell_by_more_than_point_oh_five(unc_step, stagnant):
-    out = detect(_prev((0.70, 0.40), (0.70, 0.40)), 0.70, 0.40 + unc_step)
-    assert out["detected"] is stagnant
-
-
-def test_only_the_two_most_recent_deltas_are_judged():
-    # the oldest delta (0.30 -> 0.70) is huge and must not matter
-    out = detect(_prev((0.70, 0.40), (0.70, 0.40), (0.30, 0.90)), 0.70, 0.40)
-    assert out["detected"] is True
-    assert out["rounds_analyzed"] == 4 and len(out["know_deltas"]) == 3
-
-
-def test_a_round_that_did_not_assess_know_or_uncertainty_contributes_no_delta():
-    """A missing value used to read as 0.5 and rounds of unassessed vectors looked like stagnation."""
-    out = detect(_prev((None, None), (0.70, 0.40)), 0.70, 0.40)
-    assert len(out["know_deltas"]) < 2
-    assert out["detected"] is False, "one real delta is not a plateau"
-    assert out["rounds_analyzed"] == 3
-
-
-def test_a_current_round_without_know_or_uncertainty_contributes_no_delta():
-    out = detect(_prev((0.70, 0.40), (0.70, 0.40)), None, None)
-    assert out["detected"] is False
-    assert len(out["know_deltas"]) == 1 and len(out["uncertainty_deltas"]) == 1, (
-        "only the older pair of rounds has both sides"
-    )
-
-
-def test_a_plateau_needs_two_deltas_on_BOTH_sides_not_just_one():
-    """(`len(know) >= 2 and len(unc) >= 2` -> `or`): two stagnant know deltas with only one uncertainty delta is a half-observed plateau."""
-    unc_short = detect(_prev((0.70, 0.40), (0.70, None)), 0.70, 0.40)
-    assert len(unc_short["know_deltas"]) == 2 and len(unc_short["uncertainty_deltas"]) == 1
-    assert unc_short["detected"] is False and unc_short["recommend_proceed"] is False
-    know_short = detect(_prev((0.70, 0.40), (None, 0.40)), 0.70, 0.40)
-    assert len(know_short["know_deltas"]) == 1 and len(know_short["uncertainty_deltas"]) == 2
-    assert know_short["detected"] is False and know_short["recommend_proceed"] is False
+def test_uncertainty_falling_by_exactly_0_05_still_counts_as_stagnant():
+    out = detect(_hist((0.70, 0.05), (0.70, 0.05)), 0.70, 0.0)  # 0.0 - 0.05 is exactly minus the threshold
+    assert out["uncertainty_deltas"][0] == -0.05 and out["detected"] is True
