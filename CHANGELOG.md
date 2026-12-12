@@ -5,6 +5,37 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.8] - 2026-12-12
+
+### Highlights
+
+- **A check that did not run no longer reads as a pass.** Security scans, the dependency audit and a dozen quieter places that used to turn a failure into a clean-looking answer now say they could not tell.
+
+### Added
+
+- **Read the practice's mail in the cockpit.** `I` (a key and a menu item) opens the messages sent to this practice, newest
+  first, new ones marked. A note you have opened leaves the mail count; requests still count until they are answered.
+  Your reads are kept apart from the AI's, so the count may grow once after the upgrade with notes the AI had read and you
+  had not. A running cockpit gets the key after `empirica cockpit launch`.
+
+### Fixed
+
+- **Security scans and the dependency audit never pass when they did not run.** A crashed semgrep or trufflehog scan, or a
+  pip-audit that is missing, timed out or printed nothing, read as "pass". `compliance-report` now marks such a scan
+  unavailable, and `security-audit` says the audit did not run and exits 2.
+- **Failures that looked like answers now say so:** a failed edge count no longer reads as "0 declared edges" or blocks
+  CHECK; `blindspot-scan` gives no verdict when its scan failed; a skipped compliance check is no longer graded as a pass;
+  an unreadable `notify.yaml` is reported by `doctor` instead of silently sending every alert to stdout; `sources-check`
+  names the parts it could not read; `sync-status`, `sync-push --dry-run` and `sync-pull` say when the note refs could not
+  be listed instead of counting zero; a subagent transcript list that could not be read is said, not treated as capture off.
+- **One check for commands named in prompts and skills.** The two checks had drifted apart; the remaining one now also
+  catches a command at the very end of an inline code span.
+
+### Changed
+
+- Upgrade guides older than 1.18 moved to `docs/archive/guides`.
+- The test suite keeps temporary folders only for failed tests.
+
 ## [1.18.7] - 2026-12-11
 
 ### Highlights

@@ -449,16 +449,16 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.7
+## What's New in 1.18.8
 
-- **Nothing reaches Cortex by default:** an artifact written without a visibility is now local, in the database as well as in the code, and rows that were already shared stay shared.
+- **A check that did not run no longer reads as a pass.** Security scans, the dependency audit and a dozen quieter places that used to turn a failure into a clean-looking answer now say they could not tell.
 
-All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 6 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.7** — Nothing reaches Cortex by default: an artifact written without a visibility is now local, in the database as well as in the code, and rows that were alread…
 - **1.18.6** — The practitioner manages the graph when subagents work in parallel: a subagent's transcript becomes a source to triage, not a pile of half-sentences logged…
-- **1.18.5** — A seat keeps its wake settings through updates: reinstalling the listener service no longer drops the environment a seat added to it (on macOS, every ecosy…
 
 ## What's Coming
 
