@@ -244,13 +244,16 @@ def _note_namespace(refname: str) -> str:
     return parts[0]
 
 
-def _count_local_notes() -> dict[str, int]:
+def _count_local_notes(errors: list[str] | None = None) -> dict[str, int] | None:
     """Replicable note refs per namespace, from what EXISTS rather than from a list.
 
     It walked a fixed list with a trailing-slash pattern: single refs (``breadcrumbs``, ``empirica-precompact``) never
     matched, and namespaces the list did not name (``session``, ``tasks``, ``decisions``, ``assumptions``, ``sources``;
     it named ``sessions`` and ``handoffs``, which no writer uses) were invisible. The known namespaces stay in the answer
     at 0 so "none" can be told from "not looked at"; archive refs are not replicated and not counted.
+
+    None when git could not list the refs: the all-zero answer it gave was exactly "none", which said "Total notes: 0"
+    and "would push 0" (silent-handler pass, goal 61da889f). The cause goes to ``errors`` when given.
     """
     counts = dict.fromkeys(EMPIRICA_NOTES_REFS, 0)
     try:
@@ -261,10 +264,14 @@ def _count_local_notes() -> dict[str, int]:
             text=True,
             timeout=15,
         )
-    except Exception:
-        return counts
+    except Exception as e:
+        if errors is not None:
+            errors.append(f"git for-each-ref failed: {type(e).__name__}: {e}")
+        return None
     if result.returncode != 0:
-        return counts
+        if errors is not None:
+            errors.append(f"git for-each-ref exited {result.returncode}: {(result.stderr or '').strip()[:160]}")
+        return None
     for line in result.stdout.splitlines():
         ref = line.strip()
         if ref and _is_replicable_note_ref(ref):
@@ -898,7 +905,12 @@ def handle_sync_push_command(args):
             return 1
 
         # Count local notes
-        local_counts = _count_local_notes()
+        count_errors: list[str] = []
+        local_counts = _count_local_notes(count_errors)
+        if local_counts is None:
+            result = {"ok": False, "error": f"the note refs could not be listed: {'; '.join(count_errors)}"}
+            print(json.dumps(result, indent=2) if output_format == "json" else f"❌ {result['error']}")
+            return 1
         total_refs = sum(1 for c in local_counts.values() if c > 0)
 
         if dry_run:
@@ -1020,7 +1032,8 @@ def handle_sync_pull_command(args):
             return 1
 
         # Count local notes before pull
-        local_before = _count_local_notes()
+        count_errors: list[str] = []
+        local_before = _count_local_notes(count_errors)
 
         # Execute fetch
         fetch_results = {}
@@ -1055,11 +1068,11 @@ def handle_sync_pull_command(args):
             fetch_results["empirica-precompact"] = False
 
         # Count local notes after pull
-        local_after = _count_local_notes()
+        local_after = _count_local_notes(count_errors)
 
-        # Calculate changes
+        # Calculate changes (none can be told when either count could not be read: it is said, not shown as no change)
         changes = {}
-        for ref in sorted(set(local_before) | set(local_after)):
+        for ref in sorted(set(local_before or {}) | set(local_after or {})) if local_before and local_after else []:
             before = local_before.get(ref, 0)
             after = local_after.get(ref, 0)
             if after != before:
@@ -1072,7 +1085,7 @@ def handle_sync_pull_command(args):
             "remote": remote,
             "fetch_results": fetch_results,
             "changes": changes if changes else None,
-            "errors": errors if errors else None,
+            "errors": (errors + count_errors) or None,
             "message": f"Pulled epistemic notes from {remote}",
         }
 
@@ -1346,9 +1359,10 @@ def handle_sync_status_command(args):
         auto_push_on = sync_config.get("auto_push_on") or []
 
         # Count local notes
-        local_counts = _count_local_notes()
-        total_notes = sum(local_counts.values())
-        refs_with_data = sum(1 for c in local_counts.values() if c > 0)
+        count_errors: list[str] = []
+        local_counts = _count_local_notes(count_errors)
+        total_notes = None if local_counts is None else sum(local_counts.values())
+        refs_with_data = None if local_counts is None else sum(1 for c in local_counts.values() if c > 0)
 
         result = {
             "ok": True,
@@ -1356,7 +1370,8 @@ def handle_sync_status_command(args):
             "remote_configured": remote_configured,
             "local_refs": refs_with_data,
             "total_notes": total_notes,
-            "note_counts": {k: v for k, v in local_counts.items() if v > 0},
+            "note_counts": None if local_counts is None else {k: v for k, v in local_counts.items() if v > 0},
+            **({"note_counts_error": "; ".join(count_errors)} if count_errors else {}),
             "sync_available": remote_configured,
             # CODE is reported separately and never folded into `sync_available` —
             # `sync-push` moves notes only, so a configured code remote says nothing
@@ -1383,8 +1398,11 @@ def handle_sync_status_command(args):
                 print(f"   Code remote:  {code_remote} ({fires})")
             else:
                 print("   Code remote:  NOT SET — empirica pushes no code")
-            print(f"   Local refs with data: {refs_with_data}")
-            print(f"   Total notes: {total_notes}")
+            if local_counts is None:
+                print(f"   Local notes: could not be listed ({result.get('note_counts_error')})")
+            else:
+                print(f"   Local refs with data: {refs_with_data}")
+                print(f"   Total notes: {total_notes}")
 
             # The replication verdict, in words, ABOVE the per-ref counts. It is the
             # thing the reader came for; four seats read a healthy-looking status while

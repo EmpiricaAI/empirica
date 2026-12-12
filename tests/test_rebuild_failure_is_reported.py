@@ -72,7 +72,7 @@ def pull_env(monkeypatch):
     monkeypatch.setattr(sc, "_load_sync_config", lambda: {"enabled": True})
     monkeypatch.setattr(sc, "_resolve_or_refuse", lambda *a, **k: "origin")
     monkeypatch.setattr(sc, "_check_remote", lambda r: True)
-    monkeypatch.setattr(sc, "_count_local_notes", lambda: {})
+    monkeypatch.setattr(sc, "_count_local_notes", lambda errors=None: {})
     monkeypatch.setattr(sc.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=""))
 
 

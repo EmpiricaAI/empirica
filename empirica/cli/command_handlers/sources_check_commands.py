@@ -14,6 +14,7 @@ network.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import ssl
 import sys
@@ -22,6 +23,8 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # Status → category. Redirects resolve to live (the link works, maybe moved);
 # 401/403 are auth-walled, not rot; 404/410 are the real dead signal; other
@@ -191,6 +194,17 @@ def _default_repoint(source_id: str, new_path: str) -> dict:
     return result
 
 
+#: What this run could not read, by part, with the cause. The *_safe helpers degrade to empty so the check still
+#: reports, but empty reads as "nothing due / none held" under ok:true: each failure is recorded here and returned as
+#: `unreadable` (silent-handler pass, goal 61da889f).
+_UNREAD: dict[str, str] = {}
+
+
+def _unread(part: str, e: BaseException) -> None:
+    _UNREAD[part] = f"{type(e).__name__}: {e}"
+    logger.warning("sources-check: %s could not be read: %s", part, e)
+
+
 def _derive_corpus_standing(sources: list[dict]) -> dict:
     """Roll up derived standing across the corpus — the gardening view.
 
@@ -217,7 +231,8 @@ def _derive_corpus_standing(sources: list[dict]) -> dict:
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-    except Exception:
+    except Exception as e:
+        _unread("standing", e)
         return rollup  # no DB (CI / bare checkout) — report nothing, claim nothing
 
     try:
@@ -249,7 +264,8 @@ def _derive_corpus_standing(sources: list[dict]) -> dict:
             rollup["review_overdue"] += 1 if st["review_overdue"] else 0
             rollup["implicated_failures"] += st["accuracy_basis"]["implicated_failures"]
         return rollup
-    except Exception:
+    except Exception as e:
+        _unread("standing", e)
         return rollup
     finally:
         db.close()
@@ -464,11 +480,13 @@ def _review_due_safe(limit: int = 5) -> list[dict]:
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-    except Exception:
+    except Exception as e:
+        _unread("review_due", e)
         return []
     try:
         return review_due(db.conn, limit)
-    except Exception:
+    except Exception as e:
+        _unread("review_due", e)
         return []
     finally:
         db.close()
@@ -484,14 +502,16 @@ def _web_garden_safe(project_root: Path | None) -> dict:
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-    except Exception:
+    except Exception as e:
+        _unread("web", e)
         return {}
     try:
         return {
             "recurring_unregistered": recurring_unregistered(db.conn, project_root),
             "candidates": candidate_outcomes(db.conn, project_root),
         }
-    except Exception:
+    except Exception as e:
+        _unread("web", e)
         return {}
     finally:
         db.close()
@@ -522,7 +542,8 @@ def _importance_safe(project_root: Path | None) -> dict:
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-    except Exception:
+    except Exception as e:
+        _unread("importance", e)
         return {}
     try:
         from empirica.core.source_importance import archive_candidates
@@ -531,7 +552,8 @@ def _importance_safe(project_root: Path | None) -> dict:
         bands = {b: sum(g["bands"][b] for g in groups) for b in ("active", "dormant", "unused")}
         return {"groups": len(groups), "relevance": bands, "unconfirmed": sum(g["unconfirmed"] for g in groups),
                 "ask": groups_to_ask(groups), "archive_candidates": archive_candidates(db.conn, project_root)}  # fmt: skip
-    except Exception:
+    except Exception as e:
+        _unread("importance", e)
         return {}
     finally:
         db.close()
@@ -544,11 +566,13 @@ def _backfill_safe() -> int:
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-    except Exception:
+    except Exception as e:
+        _unread("goal_links", e)
         return 0
     try:
         return backfill_goal_links(db.conn)
-    except Exception:
+    except Exception as e:
+        _unread("goal_links", e)
         return 0
     finally:
         db.close()
@@ -563,11 +587,13 @@ def _held_for_others_safe(project_root: Path | None) -> list[dict]:
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-    except Exception:
+    except Exception as e:
+        _unread("held_for_others", e)
         return []
     try:
         return held_for_others(db.conn, project_root)
-    except Exception:
+    except Exception as e:
+        _unread("held_for_others", e)
         return []
     finally:
         db.close()
@@ -703,6 +729,9 @@ def _format_human(result: dict) -> str:
             if any(r.get("suggested_urls") for r in not_a_locator):
                 lines.append("    (check a suggestion, then run its source-update command from --output json)")
 
+    unreadable = result.get("unreadable") or {}
+    if unreadable:
+        lines.append(f"  Not read this run, so not judged: {', '.join(f'{k} ({v})' for k, v in unreadable.items())}")
     return "\n".join(lines)
 
 
@@ -932,6 +961,7 @@ def handle_sources_check_command(
             verdicts[m.get("id")] = "ok"
 
     stamped = _stamp_checks(verdicts)
+    _UNREAD.clear()  # this run's record starts here: the parts below are the ones that can fail unread
     standing = _derive_corpus_standing(sources)
 
     result = {
@@ -958,6 +988,8 @@ def handle_sources_check_command(
         "skipped_fresh": fresh_skipped,
         "staleness_days": staleness_days,
     }
+    if _UNREAD:
+        result["unreadable"] = dict(_UNREAD)
 
     if output_format == "json":
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
