@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 
 $packageName = 'empirica'
-$packageVersion = '1.18.7'
+$packageVersion = '1.18.8'
 $url = "https://files.pythonhosted.org/packages/source/e/empirica/empirica-$packageVersion.tar.gz"
 $checksum = '330c15dd250f00d9f0d38db2f95731bcb4c221f88c9a57798b5c1057a9ab7ab4'  # TODO: Update sha256 after PyPI publish
 $checksumType = 'sha256'
