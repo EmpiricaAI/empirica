@@ -45,7 +45,7 @@ _REPO = Path(__file__).resolve().parent.parent
 #            survived: the corpus never looked at YAML).
 _IN_REPO_GLOBS = [
     "empirica/plugins/claude-code-integration/skills/**/*.md",
-    "empirica/plugins/claude-code-integration/templates/*.md",
+    "empirica/plugins/claude-code-integration/templates/**/*.md",
     "project_skills/*.yaml",
 ]
 _PRIVATE_GLOB = "empirica-*.md"  # under ~/.claude/
@@ -62,7 +62,8 @@ _CODE_SPAN = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
 # poll` — the exact dangling-reference shapes the check exists to catch. We
 # broaden to any token boundary and instead suppress the handful of prose nouns
 # that can follow `empirica` inside a code span via _PROSE_NOUNS below.
-_MENTION = re.compile(r"\bempirica\s+([a-z][a-z0-9][a-z0-9-]*)(?=\s|$)", re.MULTILINE)
+# Spaces or tabs only between `empirica` and the verb: a newline would run from a bare `empirica` span into the next one.
+_MENTION = re.compile(r"\bempirica[ \t]+([a-z][a-z0-9][a-z0-9-]*)(?=\s|$)", re.MULTILINE)
 # Nouns (not verbs) that legitimately follow the word "empirica" in a code span
 # — product/domain nouns, never CLI verbs. Without this guard the broadened
 # regex would flag them as drift. Grows on demand: a genuine prose false-
@@ -85,6 +86,15 @@ _PROSE_NOUNS = frozenset(
         "home",
         "server",
         "system",
+    }
+)
+
+# Words after `empirica` in a code span that are not core verbs and not prose nouns either: other products named by the
+# command they would have. Every entry is a deliberate exception, not a silencer for real drift (moved here from
+# tests/test_cli_prompt_conformance.py when the two guards converged, goal 69195125).
+_NON_VERBS = frozenset(
+    {
+        "fleet",  # services-auditor names `empirica fleet` as a separate product (multi-host fleet view)
     }
 )
 
@@ -141,8 +151,10 @@ def mentions_in(text: str, *, code_spans_only: bool = True) -> set[str]:
     scan the raw text — YAML string values ARE the invocation lines, there is no
     code-span wrapper to key off.
     """
-    scanned = "\n".join(_CODE_SPAN.findall(text)) if code_spans_only else text
-    return set(_MENTION.findall(scanned)) - _PROSE_NOUNS
+    # The span's backticks are stripped: kept, a verb that ends an inline span (`empirica fleet`) failed the lookahead and
+    # was never seen (found converging the two guards, goal 69195125).
+    scanned = "\n".join(span.strip("`") for span in _CODE_SPAN.findall(text)) if code_spans_only else text
+    return set(_MENTION.findall(scanned)) - _PROSE_NOUNS - _NON_VERBS
 
 
 def scan(files: list[Path], verbs: set[str]) -> tuple[dict[str, list[str]], set[str]]:
@@ -164,7 +176,6 @@ def scan(files: list[Path], verbs: set[str]) -> tuple[dict[str, list[str]], set[
                 if rel not in drift[verb]:
                     drift[verb].append(rel)
     return drift, mentioned
-
 
 
 # --- Flag validation -------------------------------------------------------
