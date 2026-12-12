@@ -30,6 +30,9 @@ class NotifyConfig:
     backends: dict[str, dict[str, Any]] = field(default_factory=dict)
     routing: list[RoutingRule] = field(default_factory=list)
     defaults: dict[str, Any] = field(default_factory=dict)
+    #: Why notify.yaml was not used, when it exists but could not be read: the built-in defaults (stdout) stood in, and
+    #: without this nothing said so while ntfy or phone alerts stopped (silent-handler pass, goal 61da889f).
+    load_error: str | None = None
 
     def backend_config(self, name: str) -> dict[str, Any]:
         return self.backends.get(name, {})
@@ -68,8 +71,16 @@ def load_config(path: Path | None = None) -> NotifyConfig:
 
         with open(p, encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
-    except Exception:
-        return _builtin_defaults()
+        if not isinstance(raw, dict):
+            raise ValueError(f"top level is {type(raw).__name__}, not a mapping")
+    except Exception as e:
+        import logging
+
+        error = f"{p} could not be read ({type(e).__name__}: {e}); using the built-in default (stdout)"
+        logging.getLogger(__name__).warning(error)
+        cfg = _builtin_defaults()
+        cfg.load_error = error
+        return cfg
 
     base = _builtin_defaults()
     cfg = NotifyConfig(

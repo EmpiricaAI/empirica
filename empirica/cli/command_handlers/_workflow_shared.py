@@ -540,7 +540,9 @@ def _retro_counts_with_gaps(cursor, session_id, transaction_id) -> tuple[dict, l
     return counts, unmeasured, retro
 
 
-def _retro_count_sources(cursor, session_id: str, transaction_id: str | None) -> int:
+def _retro_count_sources(
+    cursor, session_id: str, transaction_id: str | None, unmeasured: list[str] | None = None
+) -> int:
     """Count artifacts in this transaction that declare at least one source_ref.
 
     Sources are tracked via source_refs column (JSON list of source IDs from
@@ -569,13 +571,15 @@ def _retro_count_sources(cursor, session_id: str, transaction_id: str | None) ->
                 params = (session_id, transaction_id)
             cursor.execute(sql, params)
             total += cursor.fetchone()[0]
-        except Exception:
-            # Column missing on some tables; ignore silently.
-            pass
+        except Exception as e:
+            # A failed count adds 0, which reads as "cited nothing": say so (silent-handler pass, goal 61da889f).
+            logger.warning("source count unmeasured for %s: %s", table, e)
+            if unmeasured is not None:
+                unmeasured.append(table)
     return total
 
 
-def _retro_count_edges(cursor, session_id: str, transaction_id: str | None) -> int:
+def _retro_count_edges(cursor, session_id: str, transaction_id: str | None, unmeasured: list[str] | None = None) -> int:
     """Count artifacts in this transaction that have ≥1 edge in the canonical
     ``artifact_edges`` table (migration 041) — i.e. participate as EITHER endpoint
     (``from_id`` OR ``to_id``) of at least one edge.
@@ -618,9 +622,12 @@ def _retro_count_edges(cursor, session_id: str, transaction_id: str | None) -> i
                 params = (session_id, transaction_id)
             cursor.execute(sql, params)
             total += cursor.fetchone()[0]
-        except Exception:
-            # Table/column absent (old DB) or pre-041 (no artifact_edges); skip.
-            pass
+        except Exception as e:
+            # Table/column absent (old DB) or pre-041 (no artifact_edges). A failed count adds 0, which reads as
+            # "woven nothing" and could flip CHECK at enforce: it is recorded as unmeasured instead (goal 61da889f).
+            logger.warning("edge count unmeasured for %s: %s", table, e)
+            if unmeasured is not None:
+                unmeasured.append(table)
     return total
 
 
@@ -814,7 +821,10 @@ def _weave_enforcement_block(session_id: str, transaction_id: str | None) -> dic
         total_artifacts = sum(counts.values()) if isinstance(counts, dict) else int(counts)
         if total_artifacts < 1:
             return None
-        edges = _retro_count_edges(cursor, session_id, transaction_id)
+        unmeasured: list[str] = []
+        edges = _retro_count_edges(cursor, session_id, transaction_id, unmeasured)
+        if unmeasured:
+            return None  # an edge count that could not be read never blocks CHECK (the docstring's promise)
         return _weave_gate_block(total_artifacts, edges)
     except Exception:
         return None

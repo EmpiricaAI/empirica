@@ -156,7 +156,9 @@ def compute_check_brier(
         if predicted is None:
             continue
         # Exclude deferred (not run) and cached (stale prediction surface)
-        if cr.get("deferred"):
+        # A skipped check (tool absent, or it raised and chose not to block) carries passed=True but never answered:
+        # grading a prediction against it scored a pass that never happened (silent-handler pass, goal 61da889f).
+        if cr.get("deferred") or cr.get("skipped"):
             continue
         actual = 1.0 if cr.get("passed") else 0.0
         contribution = (predicted - actual) ** 2

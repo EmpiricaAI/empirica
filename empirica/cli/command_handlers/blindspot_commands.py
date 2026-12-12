@@ -9,9 +9,12 @@ transactions. Human + JSON. Defaults to the current session.
 from __future__ import annotations
 
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 
-def _read_intent_gaps(db, session_id: str, active_only: bool = True) -> list[dict]:
+def _read_intent_gaps(db, session_id: str, active_only: bool = True) -> list[dict] | None:
     """Read the session's goal tree and detect intent-gap candidates. Degrades to
     [] on any read error — a scan must never raise. ``active_only`` excludes dormant
     ``planned`` goals (backlog, not a blindspot in active work)."""
@@ -20,18 +23,21 @@ def _read_intent_gaps(db, session_id: str, active_only: bool = True) -> list[dic
 
         tree = db.goals.get_goal_tree(session_id)
         return detect_intent_gaps(tree, active_only=active_only)
-    except Exception:
-        return []
+    except Exception as e:
+        # None, not []: an empty list printed "no intent gaps" for a scan that never ran (goal 61da889f).
+        logger.warning("intent-gap scan could not run: %s", e)
+        return None
 
 
-def _read_broken_premises(db) -> list[dict]:
+def _read_broken_premises(db) -> list[dict] | None:
     """Open artifacts resting on a premise that has since failed (goal 9e676510). Practice-wide; [] on any error."""
     try:
         from empirica.core.blindspots.broken_premise import detect_broken_premises
 
         return detect_broken_premises(db.conn)
-    except Exception:
-        return []
+    except Exception as e:
+        logger.warning("broken-premise scan could not run: %s", e)
+        return None
 
 
 def handle_blindspot_scan_command(args) -> None:
@@ -54,20 +60,30 @@ def handle_blindspot_scan_command(args) -> None:
         db.close()
 
     if getattr(args, "output", "human") == "json":
-        print(
-            json.dumps(
-                {"session_id": session_id, "intent_gaps": gaps, "count": len(gaps), "broken_premises": premises},
-                indent=2,
-            )
-        )
+        payload = {
+            "session_id": session_id,
+            "intent_gaps": gaps,
+            "count": None if gaps is None else len(gaps),
+            "broken_premises": premises,
+        }
+        if gaps is None or premises is None:
+            payload["unreadable"] = [k for k, v in (("intent_gaps", gaps), ("broken_premises", premises)) if v is None]
+        print(json.dumps(payload, indent=2))
         return
 
-    _print_broken_premises(premises)
+    if premises is None:
+        print("\n🧱 Broken premises: the scan could not run (see the warning above)")
+    else:
+        _print_broken_premises(premises)
 
     scope = "active goals" if active_only else "all goals (incl. planned backlog)"
     # intent gaps below; broken premises were printed first
     print(f"\n🔦 Blindspot Scan — intent gaps ({scope}, dry-run)")
     print("━" * 60)
+    if gaps is None:
+        print("  the intent-gap scan could not run (see the warning above): no verdict")
+        print("━" * 60)
+        return
     if not gaps:
         print("  no intent gaps — every open task carries a finding, unknown, or attempt")
         print("━" * 60)

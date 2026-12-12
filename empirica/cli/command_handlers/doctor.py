@@ -242,6 +242,14 @@ def check_notify_dispatcher() -> Check:
     except Exception as e:
         return Check(name, WARN, "", f"notify audit module unavailable: {type(e).__name__}: {e}")
 
+    try:
+        from empirica.core.notify.config import load_config
+
+        load_error = load_config().load_error
+    except Exception as e:
+        load_error = f"notify config could not be loaded: {type(e).__name__}: {e}"
+    if load_error:  # every emission goes to stdout, which never fails, so the checks below would all read clean
+        return Check(name, WARN, load_error, "fix ~/.empirica/notify.yaml (YAML syntax), then empirica notify test")
     if not AUDIT_PATH.exists():
         return Check(name, SKIP, f"no dispatcher audit at {AUDIT_PATH} — nothing emitted yet, nothing to judge")
     try:

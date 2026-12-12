@@ -2472,6 +2472,14 @@ def _accepted_exemptions(exemptions) -> list[dict]:
 def _attach_subagent_transcripts(result: dict, session_id: str, output_format: str) -> None:
     """With capture listed (the default), the untriaged subagent transcripts of this transaction, after the save."""
     mode, found = _subagent_transcripts(session_id)
+    if mode == "unreadable":
+        result["subagent_transcripts"] = "unreadable"
+        if output_format != "json":
+            print(
+                "Subagent transcripts could not be read, so none were listed or held (see the warning above).",
+                file=sys.stderr,
+            )
+        return
     if mode != "listed" or not found:
         return
     result["subagent_transcripts"] = [{"id": i, "title": t} for i, t in found]
@@ -2545,7 +2553,11 @@ def _attach_web_source_candidates(result: dict, session_id: str, output_format: 
 
 
 def _subagent_transcripts(session_id: str) -> tuple[str, list[tuple[str, str]]]:
-    """(capture mode, untriaged transcripts registered in this transaction); ('off', []) when it cannot be read."""
+    """(capture mode, untriaged transcripts of this session); ('unreadable', []) when they cannot be read.
+
+    'off' was returned on any error, which is also what a practice that turned capture off looks like, so with held
+    configured a broken read dropped the refusal without a word (silent-handler pass, goal 61da889f). 'unreadable' never
+    refuses (POSTFLIGHT must not hang on its own error) but is said in the output."""
     try:
         from empirica.core.source_prompt import _db_practice_root, subagent_capture, untriaged_subagent_transcripts
         from empirica.data.session_database import SessionDatabase
@@ -2558,8 +2570,9 @@ def _subagent_transcripts(session_id: str) -> tuple[str, list[tuple[str, str]]]:
         finally:
             db.close()
         return mode, found
-    except Exception:
-        return "off", []
+    except Exception as e:
+        logger.warning("subagent transcripts unreadable: %s", e)
+        return "unreadable", []
 
 
 def subagent_triage_refusal(found: list[tuple[str, str]], exemptions) -> dict | None:
