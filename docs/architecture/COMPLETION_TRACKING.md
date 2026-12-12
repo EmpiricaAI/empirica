@@ -12,7 +12,7 @@ places:
 > **Naming.** The CLI says `task` (`goals-add-task`, `--task-id`). Storage and
 > Python keep `subtask` (table `subtasks`, class `SubTask`) by a deliberate
 > CLI-versus-storage boundary; see
-> [UPGRADE_TO_1.10.md](../guides/UPGRADE_TO_1.10.md#breaking-change--subtask--task-rename).
+> [UPGRADE_TO_1.10.md](../archive/guides/UPGRADE_TO_1.10.md#breaking-change--subtask--task-rename).
 > This page uses `task` for the verbs and `subtask` only where it names code.
 
 ---

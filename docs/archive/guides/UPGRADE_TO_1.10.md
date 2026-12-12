@@ -173,6 +173,6 @@ or yanks 0.136.3.
 
 ## Cross-references
 
-- [CHANGELOG.md](../../CHANGELOG.md) — full release notes
+- [CHANGELOG.md](../../../CHANGELOG.md) — full release notes
 - `/empirica-constitution` Section XIII (ships with the Cortex bundle) — Practice Model concept that the entity CLI backs
 - The 1.9 upgrade guide is archived (history); see the CHANGELOG for 1.9.x.

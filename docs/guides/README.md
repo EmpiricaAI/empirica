@@ -22,10 +22,10 @@ Start with the guide for the release you are moving to; each covers the jump fro
 | Guide | Covers |
 |-------|--------|
 | [UPGRADE_TO_1.18.md](UPGRADE_TO_1.18.md) | 1.17.x → 1.18: deprecated aliases, commands, flags and two skills removed, each with its replacement |
-| [UPGRADE_TO_1.14.md](UPGRADE_TO_1.14.md) | 1.13.x → 1.14: one behaviour change that refuses work in the safe direction |
-| [UPGRADE_TO_1.13.md](UPGRADE_TO_1.13.md) | 1.12.x → 1.13: two breaking changes, both in the safe direction |
-| [UPGRADE_TO_1.11.md](UPGRADE_TO_1.11.md) | 1.10.x → 1.11: no breaking changes |
-| [UPGRADE_TO_1.10.md](UPGRADE_TO_1.10.md) | 1.9.x → 1.10: the CLI rename that dropped `subtask` |
+| [UPGRADE_TO_1.14.md](../archive/guides/UPGRADE_TO_1.14.md) (archived) | 1.13.x → 1.14: one behaviour change that refuses work in the safe direction |
+| [UPGRADE_TO_1.13.md](../archive/guides/UPGRADE_TO_1.13.md) (archived) | 1.12.x → 1.13: two breaking changes, both in the safe direction |
+| [UPGRADE_TO_1.11.md](../archive/guides/UPGRADE_TO_1.11.md) (archived) | 1.10.x → 1.11: no breaking changes |
+| [UPGRADE_TO_1.10.md](../archive/guides/UPGRADE_TO_1.10.md) (archived) | 1.9.x → 1.10: the CLI rename that dropped `subtask` |
 
 ---
 

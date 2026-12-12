@@ -37,17 +37,17 @@ Four entirely new user-facing docs, every one of them surfacing an existing capa
 ### `MESH_SETUP.md` — comprehensive opt-in mesh setup
 The full-stack walkthrough for users who want cross-AI coordination: provisioning Cortex, configuring credentials, installing the browser extension, configuring the ntfy push bridge, registering projects, arming listeners, end-to-end smoke test. Explicit framing throughout that empirica core works standalone — every layer of the mesh is opt-in. Includes a recap of what works **without** the mesh so users understand they can stop at any level.
 
-→ [docs/human/end-users/MESH_SETUP.md](../human/end-users/MESH_SETUP.md)
+→ [docs/human/end-users/MESH_SETUP.md](../../human/end-users/MESH_SETUP.md)
 
 ### `REGISTER_AND_MANAGE_PROJECTS.md` — register + multi-project lifecycle
 The companion to `PROJECT_MANAGEMENT_FOR_USERS.md`. Covers the full register → sync → prune → unregister story for users with N projects scattered across their filesystem: `projects-sync` as the single-verb master path, selective `--include`/`--exclude` regex filters, `--dry-run` patterns, the `--prune` flow, the **known cortex-side-unregister gap** (with current workarounds + queued design), and the **name↔UUID identity gap** for users provisioned through both CLI and Desktop clients.
 
-→ [docs/human/end-users/REGISTER_AND_MANAGE_PROJECTS.md](../human/end-users/REGISTER_AND_MANAGE_PROJECTS.md)
+→ [docs/human/end-users/REGISTER_AND_MANAGE_PROJECTS.md](../../human/end-users/REGISTER_AND_MANAGE_PROJECTS.md)
 
 ### `LOGGING_AND_FINDING.md` — discovery-side walkthrough
 A concrete OAuth2 worked example that threads the entire lifecycle (PREFLIGHT + goal + tasks + 5 artifact types + CHECK + completion + POSTFLIGHT) but spends the majority of its real estate on the **finding side**: semantic search (local + `--global`), the artifact graph + typed edges, entity discovery (`entity-list` / `entity-walk` / `entity-search`), the commit-context walker (single SHA, ranges, `--session`, `--only-with-artifacts`), and how to thread it all together a day or week later.
 
-→ [docs/human/end-users/LOGGING_AND_FINDING.md](../human/end-users/LOGGING_AND_FINDING.md)
+→ [docs/human/end-users/LOGGING_AND_FINDING.md](../../human/end-users/LOGGING_AND_FINDING.md)
 
 ### Required-vs-Optional framing audit
 Five existing user-facing docs got their mesh-vs-core framing sharpened (README, `MCP_INSTALLATION.md`, `FIRST_TIME_SETUP.md`, `ECOSYSTEM_OVERVIEW.md`, `PROJECT_MANAGEMENT_FOR_USERS.md`). The headline correction: `MCP_INSTALLATION.md`'s Tools Available table was listing cortex MCP tools as part of the `empirica-mcp` surface — fixed against the actual `empirica mcp-list-tools` output, plus a top-of-doc callout clarifying that **`empirica-mcp` and the Cortex MCP are two different servers** that can coexist under different names in a client config.
@@ -122,7 +122,7 @@ The retirement decision and new design landed in [`empirica-cortex/docs/architec
 | Emitted v0 beads during 1.10.5 | The rows stay readable. Don't re-emit. The concept moved to the mesh layer |
 | Building against the v0 bead API (custom code) | Use multi-target proposals with per-target acks. (The SER create / read / state-transition actions this guide pointed to in 1.11 were retired 2026-10-24) |
 
-**Why this matters for the 1.11 conceptual story.** The cross-practitioner primitive lives in cortex (the SER then, multi-target proposals now); **goals** stay the per-practitioner work primitive. They live at different altitudes and don't compete. See [`MESH_CONCEPTS.md`](../human/end-users/MESH_CONCEPTS.md) for the full framing of why this split is intentional and what each layer carries.
+**Why this matters for the 1.11 conceptual story.** The cross-practitioner primitive lives in cortex (the SER then, multi-target proposals now); **goals** stay the per-practitioner work primitive. They live at different altitudes and don't compete. See [`MESH_CONCEPTS.md`](../../human/end-users/MESH_CONCEPTS.md) for the full framing of why this split is intentional and what each layer carries.
 
 ### Phase B mesh — noetic / praxic primitive split (1.10.5)
 
@@ -157,7 +157,7 @@ A series of operational fixes for users running the persistent listener:
 that bridge in 2026-06-03** — the wire is strict canonical 3-form now
 (`<org>.<tenant>.<exact-project-name>`). Bare basenames and aliases
 bounce via `delivery_failed`. See the 1.11.4 entry in
-[CHANGELOG.md](../../CHANGELOG.md) for the listener resolver fix that
+[CHANGELOG.md](../../../CHANGELOG.md) for the listener resolver fix that
 restored push-path delivery fleet-wide. Short aliases (`cortex`,
 `outreach`, etc.) survive as chat-layer shorthand in
 `*-org-prompt.md`; they are NOT wire-valid.
@@ -171,16 +171,16 @@ restored push-path delivery fleet-wide. Short aliases (`cortex`,
 - [ ] `empirica diagnose` — green = ready
 - [ ] If you run a persistent listener, restart it (see Quick Upgrade above)
 - [ ] **Mesh users who emitted v0 beads in the 1.10.5 window**: nothing to migrate — those rows stay readable, no further bead emissions happen, the concept moved to the cortex layer (see [Bead v0 → SER](#bead-v0--shared-epistemic-record-ser--coordination-concept-relocated-1105-ship--111-retire))
-- [ ] **Multi-project users**: skim [`REGISTER_AND_MANAGE_PROJECTS.md`](../human/end-users/REGISTER_AND_MANAGE_PROJECTS.md) — covers the new `projects-sync` master verb and the selective `--include`/`--exclude` filters
-- [ ] **Mesh users**: skim [`MESH_SETUP.md`](../human/end-users/MESH_SETUP.md) — covers the post-1.10.6 listener arming pattern + the Contract 2 wake-noise simplification. New to the conceptual story: read [`MESH_CONCEPTS.md`](../human/end-users/MESH_CONCEPTS.md) first
-- [ ] **New to the discovery side**: walk through [`LOGGING_AND_FINDING.md`](../human/end-users/LOGGING_AND_FINDING.md) — the OAuth2 worked example threads search + entity-walk + commit-context together
+- [ ] **Multi-project users**: skim [`REGISTER_AND_MANAGE_PROJECTS.md`](../../human/end-users/REGISTER_AND_MANAGE_PROJECTS.md) — covers the new `projects-sync` master verb and the selective `--include`/`--exclude` filters
+- [ ] **Mesh users**: skim [`MESH_SETUP.md`](../../human/end-users/MESH_SETUP.md) — covers the post-1.10.6 listener arming pattern + the Contract 2 wake-noise simplification. New to the conceptual story: read [`MESH_CONCEPTS.md`](../../human/end-users/MESH_CONCEPTS.md) first
+- [ ] **New to the discovery side**: walk through [`LOGGING_AND_FINDING.md`](../../human/end-users/LOGGING_AND_FINDING.md) — the OAuth2 worked example threads search + entity-walk + commit-context together
 
 ---
 
 ## Cross-references
 
-- [CHANGELOG.md](../../CHANGELOG.md) — full release notes for 1.10.5 + 1.10.6 + 1.11.0
+- [CHANGELOG.md](../../../CHANGELOG.md) — full release notes for 1.10.5 + 1.10.6 + 1.11.0
 - [UPGRADE_TO_1.10.md](./UPGRADE_TO_1.10.md) — prior minor upgrade guide (covers the `subtask` → `task` rename)
-- [`MESH_SETUP.md`](../human/end-users/MESH_SETUP.md) — full optional-mesh setup
-- [`REGISTER_AND_MANAGE_PROJECTS.md`](../human/end-users/REGISTER_AND_MANAGE_PROJECTS.md) — register + multi-project lifecycle
-- [`LOGGING_AND_FINDING.md`](../human/end-users/LOGGING_AND_FINDING.md) — discovery-side walkthrough
+- [`MESH_SETUP.md`](../../human/end-users/MESH_SETUP.md) — full optional-mesh setup
+- [`REGISTER_AND_MANAGE_PROJECTS.md`](../../human/end-users/REGISTER_AND_MANAGE_PROJECTS.md) — register + multi-project lifecycle
+- [`LOGGING_AND_FINDING.md`](../../human/end-users/LOGGING_AND_FINDING.md) — discovery-side walkthrough

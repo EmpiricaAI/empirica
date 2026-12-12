@@ -88,7 +88,7 @@ Nothing else changes.
 Existing registered loops are untouched — this only affects what gets installed
 automatically on a practice that has none.
 
-See [`docs/architecture/TRIGGER_MODEL.md`](../architecture/TRIGGER_MODEL.md) for
+See [`docs/architecture/TRIGGER_MODEL.md`](../../architecture/TRIGGER_MODEL.md) for
 the full model: what each trigger mechanism costs, when to reach for which, and
 how the opt-in rule is enforced.
 
@@ -126,7 +126,7 @@ too-short, or ambiguous one.
 are removed, each affected file carries a generated-from-source **Verified API
 surface**, and a test fails CI if a phantom is documented again.
 
-Full detail in [`CHANGELOG.md`](../../CHANGELOG.md).
+Full detail in [`CHANGELOG.md`](../../../CHANGELOG.md).
 
 ---
 
@@ -145,7 +145,7 @@ Full detail in [`CHANGELOG.md`](../../CHANGELOG.md).
 
 ## Cross-references
 
-- [`CHANGELOG.md`](../../CHANGELOG.md) — full 1.13.0 entry, including contributors
-- [`docs/architecture/TRIGGER_MODEL.md`](../architecture/TRIGGER_MODEL.md) — wake-on-event vs interval vs cron
-- [`docs/architecture/ARTIFACT_HYGIENE.md`](../architecture/ARTIFACT_HYGIENE.md) — the resolve/archive/delete discipline
+- [`CHANGELOG.md`](../../../CHANGELOG.md) — full 1.13.0 entry, including contributors
+- [`docs/architecture/TRIGGER_MODEL.md`](../../architecture/TRIGGER_MODEL.md) — wake-on-event vs interval vs cron
+- [`docs/architecture/ARTIFACT_HYGIENE.md`](../../architecture/ARTIFACT_HYGIENE.md) — the resolve/archive/delete discipline
 - [`UPGRADE_TO_1.11.md`](UPGRADE_TO_1.11.md) · [`UPGRADE_TO_1.10.md`](UPGRADE_TO_1.10.md)

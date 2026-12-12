@@ -235,4 +235,4 @@ You: "Fix the auth bug"
 - [CLI Reference](https://github.com/EmpiricaAI/empirica/blob/main/docs/human/developers/CLI_COMMANDS_UNIFIED.md)
 - [Architecture](https://github.com/EmpiricaAI/empirica/tree/main/docs/architecture/)
 - [Training & Guides](https://getempirica.com)
-- [Upgrade Guide](https://github.com/EmpiricaAI/empirica/blob/main/docs/guides/UPGRADE_TO_1.14.md)
+- [Upgrade Guide](https://github.com/EmpiricaAI/empirica/blob/main/docs/guides/UPGRADE_TO_1.18.md)

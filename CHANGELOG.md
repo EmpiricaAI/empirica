@@ -7903,7 +7903,7 @@ running `empirica serve` exposed beyond localhost.
 
 ## [1.10.0] — 2026-05-26
 
-See [`docs/guides/UPGRADE_TO_1.10.md`](docs/guides/UPGRADE_TO_1.10.md)
+See [`docs/guides/UPGRADE_TO_1.10.md`](docs/archive/guides/UPGRADE_TO_1.10.md)
 for a migration guide (CLI rename find/replace snippet, REST API
 field rename, MCP tool rename).
 
