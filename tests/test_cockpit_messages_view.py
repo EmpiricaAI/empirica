@@ -86,7 +86,11 @@ def test_i_in_a_practice_opens_the_popup(monkeypatch, tmp_path):
 def test_nothing_is_marked_read_when_the_viewer_did_not_show_it(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(bar.launcher_state, "COCKPIT_DIR", tmp_path / "cockpit")
-    monkeypatch.setattr("empirica.core.cockpit.bar_pager.run", lambda path, title: 1)
+
+    def crashed(path, title):
+        raise RuntimeError("curses gone")
+
+    monkeypatch.setattr("empirica.core.cockpit.bar_pager.run", crashed)
     assert bar.messages_view("empirica", str(tmp_path), run=_run) == 1
     assert mailbox_seen.seen_ids("empirica", reader="human") == set()
 

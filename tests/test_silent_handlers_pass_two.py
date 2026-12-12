@@ -76,3 +76,13 @@ def test_a_table_without_source_refs_is_skipped_quietly(caplog):
     with caplog.at_level("WARNING"):
         ws._retro_count_sources(conn.cursor(), "S", None, unmeasured)
     assert unmeasured == [] and "unmeasured" not in caplog.text
+
+
+def test_the_weave_verdict_is_not_drawn_from_an_unmeasured_edge_count():
+    conn = sqlite3.connect(":memory:")  # no artifact_edges: every edge count fails
+    conn.execute("CREATE TABLE project_findings (id TEXT, session_id TEXT, transaction_id TEXT)")
+    retro: dict = {}
+    ws._add_edge_density(retro, conn.cursor(), "S", None, 3)
+    assert retro["edges_with_artifacts"] is None and "edge_density_note" not in retro
+    ws._maybe_add_weave_gate(conn.cursor(), "S", None, retro, 3)
+    assert "weave_gate" not in retro

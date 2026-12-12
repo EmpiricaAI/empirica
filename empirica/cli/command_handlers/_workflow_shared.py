@@ -849,9 +849,14 @@ def _maybe_add_weave_gate(cursor, session_id, transaction_id, retro: dict, total
     if total_artifacts < 1:
         return
     try:
+        if retro.get("edges_unmeasured"):
+            return  # the edge count failed: no verdict from a zero it did not measure (1.18.8 second pass)
         edges = retro.get("edges_with_artifacts")
         if edges is None:
-            edges = _retro_count_edges(cursor, session_id, transaction_id)
+            unmeasured: list[str] = []
+            edges = _retro_count_edges(cursor, session_id, transaction_id, unmeasured)
+            if unmeasured:
+                return
         gate = _weave_gate_block(total_artifacts, edges)
         if gate:
             retro["weave_gate"] = gate

@@ -820,12 +820,14 @@ def messages_view(ai_id: str, path: str, run=subprocess.run) -> int:
     except OSError as e:
         print(f"messages: could not write the view ({e}); nothing was marked read")
         return 1
-    status = bar_pager.run(page, f"Messages for {ai_id}")
-    if (
-        status == 0
-    ):  # marked read only once the viewer showed them (1.18.8 sweep: marked before, even if it never opened)
-        for p in waiting or []:
-            mark_seen(ai_id, str(p.get("id") or ""), reader="human")
+    try:
+        status = bar_pager.run(page, f"Messages for {ai_id}")
+    except Exception as e:  # a viewer that crashed showed nothing: nothing is marked read, and it says why
+        print(f"messages: the viewer failed ({type(e).__name__}: {e}); nothing was marked read")
+        return 1
+    # Marked read after the viewer closes, not before it opens (1.18.8 sweep). The viewer returns 0 on every close.
+    for p in waiting or []:
+        mark_seen(ai_id, str(p.get("id") or ""), reader="human")
     return status
 
 
