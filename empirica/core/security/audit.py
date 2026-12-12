@@ -107,7 +107,14 @@ def run_security_audit(
         # silently waivable — actively exploited) OR is not in the governed
         # waiver source. Waived non-KEV empirica CVEs pass; user-scoped CVEs are
         # informational (not gated). Shares the waiver list with release.py.
-        "passed": not any(f["scope"] == "empirica" and (f.get("kev") or not f.get("waived")) for f in findings),
+        # None when pip-audit did not produce a report (not installed, timed out, no or unreadable output): with no
+        # dependencies read there are no findings, and "passed" read as a clean audit forever (silent-handler pass,
+        # goal 61da889f).
+        "passed": (
+            not any(f["scope"] == "empirica" and (f.get("kev") or not f.get("waived")) for f in findings)
+            if audit_meta.get("status") == "ok"
+            else None
+        ),
         "scanned": audit_meta,
         "kev_metadata": kev_meta,
         "scope_metadata": {

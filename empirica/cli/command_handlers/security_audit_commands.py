@@ -25,10 +25,15 @@ def handle_security_audit_command(args) -> None:
 
     if output_format == "json":
         print(json.dumps(report, indent=2))
-        sys.exit(0 if report["passed"] else 1)
+        sys.exit(_exit_code(report))
 
     _print_text_report(report)
-    sys.exit(0 if report["passed"] else 1)
+    sys.exit(_exit_code(report))
+
+
+def _exit_code(report: dict[str, Any]) -> int:
+    """0 passed, 1 failed, 2 the audit did not run (pip-audit missing, timed out or unreadable): never 0 for that."""
+    return 0 if report.get("passed") is True else 2 if report.get("passed") is None else 1
 
 
 def _print_text_report(report: dict[str, Any]) -> None:
@@ -43,7 +48,8 @@ def _print_text_report(report: dict[str, Any]) -> None:
     kev_meta = report.get("kev_metadata", {})
     scope_meta = report.get("scope_metadata", {})
 
-    status = "[PASS]" if report.get("passed") else "[FAIL]"
+    passed = report.get("passed")
+    status = "[PASS]" if passed is True else "[UNAVAILABLE: the audit did not run]" if passed is None else "[FAIL]"
     print("=" * 60)
     print(f"EMPIRICA SECURITY AUDIT  {status}")
     print("=" * 60)

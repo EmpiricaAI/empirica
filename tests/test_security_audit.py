@@ -213,7 +213,8 @@ def test_pip_audit_not_installed(monkeypatch):
     report = _audit(kev)
     assert report["scanned"]["status"] == "not_installed"
     assert report["findings"] == []
-    assert report["passed"] is True
+    # An audit that did not run is not a pass (silent-handler pass, goal 61da889f): passed is None, exit 2.
+    assert report["passed"] is None
 
 
 def test_kev_unavailable_marks_findings_without_kev(fake_pip_audit):

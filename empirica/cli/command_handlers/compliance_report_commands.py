@@ -1204,6 +1204,7 @@ def _parse_trufflehog_result(raw: dict[str, Any]) -> dict[str, Any]:
     verified = 0
     unverified = 0
     detector_breakdown: dict[str, int] = {}
+    parsed = 0
     try:
         import json as _json
 
@@ -1217,6 +1218,7 @@ def _parse_trufflehog_result(raw: dict[str, Any]) -> dict[str, Any]:
                 continue
             if not isinstance(finding, dict):
                 continue
+            parsed += 1
             detector = finding.get("DetectorName") or finding.get("detector") or "?"
             if finding.get("Verified") or finding.get("verified"):
                 verified += 1
@@ -1225,6 +1227,10 @@ def _parse_trufflehog_result(raw: dict[str, Any]) -> dict[str, Any]:
                 unverified += 1
     except Exception:
         pass
+    if raw.get("returncode") not in (0, None) and parsed == 0:
+        # A scan that exited non-zero and reported nothing did not run: "pass" here read as clean forever (silent-handler
+        # pass, goal 61da889f). Unavailable is counted apart, never as passed.
+        return {**_tool_failed(raw), "check": "secret_scan", "findings": None, "status": "unavailable"}
 
     total = verified + unverified
     # `passed` stays `verified == 0` deliberately. "Verified" means trufflehog called
@@ -1265,18 +1271,32 @@ def _parse_trufflehog_result(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _tool_failed(raw: dict[str, Any]) -> dict[str, Any]:
+    """The raw result with ``passed`` None and an error naming the exit code and the tool's first stderr line."""
+    first = next((ln.strip() for ln in str(raw.get("stderr") or "").splitlines() if ln.strip()), "")
+    error = f"the tool exited {raw.get('returncode')} with no readable report" + (f": {first[:160]}" if first else "")
+    return {**raw, "passed": None, "error": error}
+
+
 def _parse_semgrep_result(raw: dict[str, Any]) -> dict[str, Any]:
     """Parse semgrep OWASP scan output."""
     if raw.get("error"):
         return {**raw, "check": "security_scan", "findings": None, "status": "unavailable"}
 
     # semgrep --json outputs to stdout
+    import json as _json
+
+    try:
+        data = _json.loads(raw.get("stdout") or "")
+    except ValueError:
+        data = None
+    # semgrep exits 2 or more on an error (a crash, a registry it cannot fetch). With no parseable report, or no results
+    # list, the scan did not run: before, empty output read as 0 critical and "pass" (silent-handler pass, goal 61da889f).
+    if not isinstance(data, dict) or "results" not in data or raw.get("returncode") not in (0, 1, None):
+        return {**_tool_failed(raw), "check": "security_scan", "findings": None, "status": "unavailable"}
     findings = 0
     critical = 0
     try:
-        import json as _json
-
-        data = _json.loads(raw.get("stdout") or "{}")
         results = data.get("results", [])
         findings = len(results)
         # Count critical findings (exclude known accepted patterns like MD5 for content IDs)
