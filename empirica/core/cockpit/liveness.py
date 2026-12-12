@@ -237,7 +237,9 @@ def _process_alive(pid: int, expected_create_time: float | None = None) -> bool:
     try:
         os.kill(pid, 0)
         return True
-    except (ProcessLookupError, PermissionError, OSError):
+    except PermissionError:
+        return True  # it exists, owned by another user: alive, as practitioner_presence and instance_clash read it
+    except (ProcessLookupError, OSError):
         return False
 
 

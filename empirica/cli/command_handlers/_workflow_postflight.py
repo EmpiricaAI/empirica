@@ -1799,17 +1799,22 @@ def _cortex_graph_edges(sdb, seen_ids):
     """
     edges: list[dict] = []
     targets: set[str] = set()
+    ids = list(seen_ids)
     try:
-        _ph = ",".join("?" * len(seen_ids))
-        _erows = sdb.conn.execute(
-            f"SELECT from_id, to_id, relation FROM artifact_edges WHERE from_id IN ({_ph})",
-            tuple(seen_ids),
-        ).fetchall()
-        for _e in _erows:
-            edges.append({"from": _e["from_id"], "to": _e["to_id"], "relation": _e["relation"]})
-            targets.add(_e["to_id"])
-    except Exception:
-        pass
+        for i in range(
+            0, len(ids), 500
+        ):  # under SQLite's bound-variable limit: one IN list over it raised and lost every edge
+            chunk = ids[i : i + 500]
+            _erows = sdb.conn.execute(
+                f"SELECT from_id, to_id, relation FROM artifact_edges WHERE from_id IN ({','.join('?' * len(chunk))})",
+                tuple(chunk),
+            ).fetchall()
+            for _e in _erows:
+                edges.append({"from": _e["from_id"], "to": _e["to_id"], "relation": _e["relation"]})
+                targets.add(_e["to_id"])
+    except Exception as e:
+        if "no such table" not in str(e):  # a pre-041 store has no artifact_edges: normal, not a failure
+            logger.warning("graph edges not sent to Cortex: %s", e)
     return edges, targets
 
 

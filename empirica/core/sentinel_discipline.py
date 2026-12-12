@@ -104,7 +104,11 @@ def _sentinel_block(path: Path) -> dict:
         import yaml
 
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception as e:
+        # The practice's own sentinel settings fall back to the defaults: say so (goal 61da889f).
+        import logging
+
+        logging.getLogger(__name__).warning("sentinel settings in %s could not be read, defaults apply: %s", path, e)
         return {}
     block = data.get("sentinel") if isinstance(data, dict) else None
     return block if isinstance(block, dict) else {}

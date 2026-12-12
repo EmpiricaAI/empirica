@@ -681,7 +681,9 @@ def _read_project_gate_scalars() -> dict:
         data = yaml.safe_load(pj.read_text(encoding="utf-8")) or {}
         block = data.get("artifact_graph")
         return block if isinstance(block, dict) else {}
-    except Exception:
+    except Exception as e:
+        # A practice that configured enforcement would silently not be enforced: say so (goal 61da889f).
+        logger.warning("artifact_graph settings in project.yaml could not be read, defaults apply: %s", e)
         return {}
 
 

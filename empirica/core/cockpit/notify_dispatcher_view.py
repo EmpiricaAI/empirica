@@ -78,8 +78,12 @@ def build_notify_dispatcher_block(
             "fell_back_count_24h": fell_back_count(window_hours=24.0),
             "emit_count_24h": emit_count(window_hours=24.0),
         }
-    except Exception:
-        return dict(_EMPTY_BLOCK)
+    except Exception as e:
+        # The empty block shows no failure banner: say why it is empty (silent-handler pass, goal 61da889f).
+        import logging
+
+        logging.getLogger(__name__).warning("notify status could not be read: %s", e)
+        return {**_EMPTY_BLOCK, "error": f"{type(e).__name__}: {e}"}
 
 
 def annotate_loops_with_last_notify(

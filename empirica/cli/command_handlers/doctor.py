@@ -2263,7 +2263,13 @@ def _listener_degraded_reason(ai_id: str, max_age_sec: float = 3600) -> str | No
         if data.get("status") != "degraded":
             return None
         age = (datetime.now(timezone.utc) - datetime.fromisoformat(data["ts"])).total_seconds()
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError:
+        return None  # no marker: nothing recorded
+    except (ValueError, KeyError, TypeError) as e:
+        # A marker that cannot be read is not "healthy": warn, so the service check below is not read as the whole story.
+        import logging
+
+        logging.getLogger(__name__).warning("listener health marker %s could not be read: %s", path, e)
         return None
     reason = str(data.get("reason") or "")
     # Only the listener's refusals to subscribe: a stale liveness probe or an unreachable Cortex is written while it is

@@ -1002,6 +1002,7 @@ def _run_profile_sync() -> dict:
                 "imported": data.get("imported", 0),
             }
         except json.JSONDecodeError:
-            return {"message": "Sync complete", "fetched": 0, "imported": 0}
+            # The sync ran but its report could not be read: unknown counts, not zeros (goal 61da889f).
+            return {"message": "Sync ran; its report could not be read", "fetched": None, "imported": None}
     else:
         raise RuntimeError(f"Profile sync failed: {result.stderr[:200]}")
