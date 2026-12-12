@@ -814,11 +814,19 @@ def messages_view(ai_id: str, path: str, run=subprocess.run) -> int:
     text = messages_text(ai_id, waiting, seen_ids(ai_id, reader="human"))
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", ai_id) or "_"
     page = launcher_state.COCKPIT_DIR / f"messages_{safe}.txt"
-    page.parent.mkdir(parents=True, exist_ok=True)
-    page.write_text(text)
-    for p in waiting or []:
-        mark_seen(ai_id, str(p.get("id") or ""), reader="human")
-    return bar_pager.run(page, f"Messages for {ai_id}")
+    try:
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(text)
+    except OSError as e:
+        print(f"messages: could not write the view ({e}); nothing was marked read")
+        return 1
+    status = bar_pager.run(page, f"Messages for {ai_id}")
+    if (
+        status == 0
+    ):  # marked read only once the viewer showed them (1.18.8 sweep: marked before, even if it never opened)
+        for p in waiting or []:
+            mark_seen(ai_id, str(p.get("id") or ""), reader="human")
+    return status
 
 
 def mail_chip(listener_state: tuple[str, str, bool], count: int | None) -> tuple[str, str]:
@@ -972,7 +980,13 @@ def _wake(pane: str | None, client: str | None) -> None:
 
 
 def _popup(
-    client: str | None, command: str, *, directory: str | None = None, width: str = POPUP_WIDTH, height: str = "80%"
+    client: str | None,
+    command: str,
+    *,
+    directory: str | None = None,
+    width: str = POPUP_WIDTH,
+    height: str = "80%",
+    what: str = "the help",
 ) -> None:
     """A popup running the viewer, which draws its own Close button. Nothing else is shown in a popup."""
     size = _tmux("display-message", "-p", *(["-c", client] if client else []), "#{client_width}").stdout.strip()
@@ -987,7 +1001,8 @@ def _popup(
     # display-popup -E waits until the popup closes and returns the viewer's own status (or the 10 s timeout): only tmux's
     # own refusal, which comes at once, means the window was too small (1.17.7 sweep).
     if "too large" in result.stderr or "too small" in result.stderr:
-        _say(client, "This window is too small for the help: make it larger, or open docs/guides/COCKPIT.md")
+        where = ", or open docs/guides/COCKPIT.md" if what == "the help" else ""
+        _say(client, f"This window is too small for {what}: make it larger{where}")
 
 
 def _window(session: str, name: str, command: str) -> None:
@@ -1107,6 +1122,7 @@ def _messages(pane: str | None, client: str | None) -> None:
         client,
         f"{_self_command()} messages-view --ai-id {shlex.quote(ai_id)} --path {shlex.quote(path)}",
         directory=path,
+        what="the messages",
     )
 
 

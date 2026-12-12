@@ -66,3 +66,13 @@ def test_unreadable_subagent_transcripts_are_said_not_read_as_off(monkeypatch):
     result: dict = {}
     wp._attach_subagent_transcripts(result, "S", "json")
     assert result["subagent_transcripts"] == "unreadable"
+
+
+def test_a_table_without_source_refs_is_skipped_quietly(caplog):
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE project_findings (id TEXT, session_id TEXT, transaction_id TEXT, source_refs TEXT)")
+    conn.execute("CREATE TABLE project_unknowns (id TEXT, session_id TEXT, transaction_id TEXT)")
+    unmeasured: list[str] = []
+    with caplog.at_level("WARNING"):
+        ws._retro_count_sources(conn.cursor(), "S", None, unmeasured)
+    assert unmeasured == [] and "unmeasured" not in caplog.text

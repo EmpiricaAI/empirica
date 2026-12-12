@@ -982,6 +982,8 @@ def _handle_sync_pull_command_helper(changes, errors, output_format, rebuild, re
             if changes:
                 for ref, change in changes.items():
                     print(f"   {ref}: {change['before']} → {change['after']} ({change['delta']:+d})")
+            elif result.get("note_counts_error"):
+                print(f"   Changes unknown: the note refs could not be listed ({result['note_counts_error']})")
             else:
                 print("   No changes (already up to date)")
             if rebuild and "rebuild" in result:
@@ -1086,6 +1088,7 @@ def handle_sync_pull_command(args):
             "fetch_results": fetch_results,
             "changes": changes if changes else None,
             "errors": (errors + count_errors) or None,
+            **({"note_counts_error": "; ".join(count_errors)} if count_errors else {}),
             "message": f"Pulled epistemic notes from {remote}",
         }
 
@@ -1100,7 +1103,7 @@ def handle_sync_pull_command(args):
                 success = False
                 result["ok"] = False
                 errors.append(f"rebuild failed: {rebuild_result['error']}")
-                result["errors"] = errors
+                result["errors"] = errors + count_errors
 
         _handle_sync_pull_command_helper(changes, errors, output_format, rebuild, remote, result, success)
 

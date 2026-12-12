@@ -25,8 +25,9 @@ READERS = ("ai", "human")
 
 def _path(ai_id: str, home: Path | None = None, reader: str = "ai") -> Path:
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", ai_id) or "_"
-    suffix = "" if reader == "ai" else f".{reader}"
-    return (home or Path.home()) / ".empirica" / "mailbox_seen" / f"{safe}{suffix}.json"
+    base = (home or Path.home()) / ".empirica" / "mailbox_seen"
+    # The person's reads live in their own folder: a suffix let the AI file of 'foo.human' be the human file of 'foo'.
+    return (base if reader == "ai" else base / reader) / f"{safe}.json"
 
 
 def _read(path: Path) -> dict[str, float]:

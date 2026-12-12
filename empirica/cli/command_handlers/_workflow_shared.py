@@ -560,6 +560,9 @@ def _retro_count_sources(
     total = 0
     for table in by_table:
         try:
+            columns = {r[1] for r in cursor.execute(f"PRAGMA table_info({table})").fetchall()}
+            if "source_refs" not in columns:
+                continue  # only project_findings carries source_refs (migration 036): absent is normal, not a failure
             sql = (
                 f"SELECT COUNT(*) FROM {table} "
                 f"WHERE session_id = ? "
@@ -961,6 +964,26 @@ def _retro_adjudicate_claims(db, session_id, transaction_id, adjudications, retr
         logger.debug(f"claim adjudication skipped: {e}")
 
 
+def _add_edge_density(retro: dict, cursor, session_id: str, transaction_id: str | None, total_artifacts: int) -> None:
+    """The edge-density nudge: how many artifacts are woven, and a note when none are. A count that failed is recorded as
+    unmeasured, never as "0 declared edges" (1.18.8 sweep). Best-effort; never raises."""
+    try:
+        edge_unmeasured: list[str] = []
+        edges_count = _retro_count_edges(cursor, session_id, transaction_id, edge_unmeasured)
+        retro["edges_with_artifacts"] = None if edge_unmeasured else edges_count
+        if edge_unmeasured:
+            retro["edges_unmeasured"] = edge_unmeasured
+        elif edges_count == 0:
+            retro["edge_density_note"] = (
+                f"{total_artifacts} artifacts logged with 0 declared edges. "
+                "Anchor them in the graph: --related-to <id> on any *-log command, "
+                "or --edge ID:RELATION for typed links. Unlinked artifacts are "
+                "invisible to the commit-context walker."
+            )
+    except Exception as e:
+        logger.warning("edge density not computed: %s", e)
+
+
 def _build_retrospective(
     session_id: str,
     transaction_id: str | None,
@@ -1012,18 +1035,7 @@ def _build_retrospective(
         # Edge density nudge — surfaces when artifacts exist but no edges declared.
         total_artifacts = sum(artifact_counts.values())
         if total_artifacts >= 2:
-            try:
-                edges_count = _retro_count_edges(cursor, session_id, transaction_id)
-                retro["edges_with_artifacts"] = edges_count
-                if edges_count == 0:
-                    retro["edge_density_note"] = (
-                        f"{total_artifacts} artifacts logged with 0 declared edges. "
-                        "Anchor them in the graph: --related-to <id> on any *-log command, "
-                        "or --edge ID:RELATION for typed links. Unlinked artifacts are "
-                        "invisible to the commit-context walker."
-                    )
-            except Exception:
-                pass
+            _add_edge_density(retro, cursor, session_id, transaction_id, total_artifacts)
 
         # Sources discipline nudge — surfaces when artifacts exist but no source_refs declared.
         if total_artifacts >= 2:

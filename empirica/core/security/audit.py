@@ -59,7 +59,7 @@ def run_security_audit(
     Returns:
         {
           "check": "security_audit",
-          "passed": bool,                       # True iff zero empirica-scoped KEV matches
+          "passed": bool | None,                # True iff zero empirica-scoped KEV matches; None when pip-audit did not run
           "scanned": {"tool": "pip-audit", ...},
           "kev_metadata": {...},
           "findings": [

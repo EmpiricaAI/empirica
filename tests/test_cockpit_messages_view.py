@@ -81,3 +81,16 @@ def test_i_in_a_practice_opens_the_popup(monkeypatch, tmp_path):
     monkeypatch.setattr(bar, "_popup", lambda client, command, **kw: calls.append(command))
     bar._messages("%1", None)
     assert calls and "messages-view --ai-id empirica" in calls[0]
+
+
+def test_nothing_is_marked_read_when_the_viewer_did_not_show_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(bar.launcher_state, "COCKPIT_DIR", tmp_path / "cockpit")
+    monkeypatch.setattr("empirica.core.cockpit.bar_pager.run", lambda path, title: 1)
+    assert bar.messages_view("empirica", str(tmp_path), run=_run) == 1
+    assert mailbox_seen.seen_ids("empirica", reader="human") == set()
+
+
+def test_an_ai_id_ending_in_human_does_not_share_the_persons_file(tmp_path):
+    mailbox_seen.mark_seen("foo.human", "prop_ai", home=tmp_path)
+    assert mailbox_seen.seen_ids("foo", home=tmp_path, reader="human") == set()

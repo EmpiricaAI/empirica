@@ -62,6 +62,8 @@ report.rotate_priority   ── now (in KEV) | month (CVE only) | monitor | safe
 
 The audit returns `passed=False` (exit 1) ONLY if an **empirica-scoped finding matches KEV**. User-scoped KEV matches are surfaced as informational — empirica can't unilaterally rotate a package the user installed for their own reasons.
 
+When pip-audit did not run (not installed, timed out, or printed nothing readable) there is nothing to judge: `passed` is `None`, the text report says the audit did not run, and the exit code is 2. It is never reported as a pass.
+
 **CLI:**
 
 ```bash

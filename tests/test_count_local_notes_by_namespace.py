@@ -81,7 +81,7 @@ def test_archive_refs_are_not_counted_as_a_namespace(repo):
     _note(repo, "empirica/findings/a")
     _note(repo, "empirica-archive/findings/old")
     counts = sc._count_local_notes()
-    assert not any("archive" in k for k in counts), counts
+    assert counts is not None and not any("archive" in k for k in counts), counts
 
 
 def test_a_namespace_with_no_refs_reads_zero_not_missing(repo):
