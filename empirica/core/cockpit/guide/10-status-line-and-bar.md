@@ -29,6 +29,7 @@ keyboard: `Ctrl+b e` then the letter (page 0), or `Ctrl+b e` then Space for the 
 | **R** restart | restarts the practitioner in this box if it has stopped | red: it has stopped | no |
 | **A** refresh | restarts every stopped practitioner in the cockpit | red: one or more have stopped | no |
 | **M** mail | wakes this practitioner to read its mail and reconnects its message delivery; it never interrupts one that is working | red: messages are not arriving; orange: mail is waiting, or more than one listener runs for it, so messages arrive twice | no |
+| **I** messages | opens the mail sent to this practitioner, newest first, new ones marked; what you open no longer counts in M's number (a request still counts until it is answered) | none: M's number says mail is waiting | no |
 | **C** claude | updates Claude Code (`claude update`), or what this machine's update check names for it | orange: a newer version exists | yes |
 | **S** sessions | in the menu only: restarts the running practitioners so they pick up an update | shown in the menu when an update is waiting for them | yes, it interrupts them, so use it at a quiet moment |
 | **L** login | signs this computer in to the Empirica server again, in a window of its own | orange or red when this machine's update check says the sign-in needs renewing | no |
@@ -37,7 +38,7 @@ keyboard: `Ctrl+b e` then the letter (page 0), or `Ctrl+b e` then Space for the 
 **Updating Empirica itself** is in the menu too, near the end: *update Empirica on this machine*.
 It has no letter and no button, so it is not started by accident, and it asks first.
 
-The help and the inbox open in a box with a **Close** button at the top. Updates and login open
+The help and the messages open in a box with a **Close** button at the top. Updates and login open
 in a window of their own, as a new tab, so you can read what they say; it closes by itself
 when it is done.
 

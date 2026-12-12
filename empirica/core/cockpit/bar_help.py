@@ -39,7 +39,8 @@ LEGEND = """\
     R  restart this pane    same practice, same identity, conversation resumed, then woken
     A  refresh all          restart every pane whose program stopped; running ones are left alone
     M  mail                 wake this practice so it reads its own mail and re-arms its listener;
-                            the count is mail sent to it that it has not answered yet
+                            the count is mail not answered, and notes you have not opened
+    I  messages             read the mail sent to this practice; what you open no longer counts
     C  claude               update the AI client (asks first)
     L  login                renew the Cortex login, in a window of its own
     ?  this help

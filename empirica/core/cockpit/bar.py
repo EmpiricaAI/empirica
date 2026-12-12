@@ -35,6 +35,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -56,8 +57,11 @@ CHIPS: tuple[tuple[str, str], ...] = (
 #: U is here because updating the whole ecosystem from a click is too easy to start and too hard to follow (David, 2026-11-06);
 #: S, restarting every running session, joined it on 2026-11-14 (David's rulings, prop_vc67kjtw4vfj3b5uavfqyjsycu).
 MENU_ONLY = "US"
-#: Keys an earlier version bound that no longer exist: I (inbox) is now part of M, which wakes the practice to read its mail.
-RETIRED_KEYS = "I"
+#: Keys an earlier version bound that no longer exist. I came back on 2026-12-12 as the messages view the person reads (goal
+#: fb1b5b1f); M still wakes the practice to read its own mail.
+RETIRED_KEYS = ""
+#: Keys with no chip: I opens the messages view.
+KEY_ONLY = "I"
 #: Chips whose colour comes from options the background refresh sets. R and A are live tmux formats.
 STATE_CHIPS = "MUCSL"
 #: Chips that change the machine or end sessions: they ask first.
@@ -343,6 +347,7 @@ def menu_args(position: str) -> list[str]:
         ("R  restart this pane#{?pane_dead, · it has stopped,}", "r", "R"),
         (f"A  restart every stopped pane#{{?{_DEAD}, · #{{n:{_DEAD}}} stopped,}}", "a", "A"),
         ("M  mail: wake it to read its mail and re-arm its listener" + wait % ("M", "M"), "m", "M"),
+        ("I  messages: read what was sent to this practice", "i", "I"),
         None,
         ("C  update the AI client" + wait % ("C", "C"), "c", "C"),
         # Menu only, no chip and no key: it ends every running session (David, 2026-11-14).
@@ -350,7 +355,6 @@ def menu_args(position: str) -> list[str]:
         ("L  log in to Cortex" + wait % ("L", "L"), "l", "L"),
         None,
         ("?  help and guide", "?", "help"),
-        None,
         # Menu only, with no shortcut key: it updates the whole ecosystem and asks first.
         ("   update Empirica on this machine…" + wait % ("U", "U"), "", "U"),
     ]
@@ -426,6 +430,8 @@ def install_bindings(mouse: bool = True) -> dict[str, Any]:
             f"prefix e is already bound ({bound}), so the commands have no keys here; the menu still opens on a click"
         )
     for key, _label in CHIPS:
+        _tmux("bind-key", "-T", KEY_TABLE, key, *shlex.split(_action_command("chip", key)))
+    for key in KEY_ONLY:
         _tmux("bind-key", "-T", KEY_TABLE, key, *shlex.split(_action_command("chip", key)))
     for key in MENU_ONLY + RETIRED_KEYS:
         _tmux("unbind-key", "-q", "-T", KEY_TABLE, key)  # an earlier version bound it
@@ -715,11 +721,8 @@ def _names(ai_id: str, wire: object, canonical: str | None = None) -> bool:
     return wire.endswith("." + ai_id)
 
 
-def mail_count(ai_id: str, path: str, run=subprocess.run) -> int | None:
-    """Mail addressed to this practice that still needs its reply; None when the mailbox could not be read.
-
-    A collab_brief (an FYI or a question) leaves the count once the practice has read it with `mailbox show`, since Cortex
-    keeps no read marker (core/mailbox_seen.py, goal f5148923); other kinds stay until answered or archived.
+def waiting_mail(ai_id: str, path: str, run=subprocess.run) -> list[dict] | None:
+    """Mail addressed to this practice that is still waiting; None when the mailbox could not be read.
 
     Accepted and not archived, still pending for this practice when it was sent to several (its ack not given), and not
     answered by a message from this practice in reply to it (parent_id). Everything accepted and never archived only ever grew
@@ -730,28 +733,92 @@ def mail_count(ai_id: str, path: str, run=subprocess.run) -> int | None:
     if inbox is None:
         return None
     if not inbox:
-        return 0
+        return []
     # Only replies made since the oldest waiting message can answer one, which keeps the outbox read short.
     oldest = min((str(p.get("created_at") or "") for p in inbox), default="")
     outbox = _poll(ai_id, path, run, "--outbox", *(["--since", oldest] if oldest else []))
     if outbox is None:
         return None  # replies unreadable: unknown, never "nothing answered"
     answered = {p.get("parent_id") for p in outbox if p.get("parent_id")}
-    from empirica.core.mailbox_seen import seen_ids
-
-    # A read collab_brief leaves the count (David: FYIs leave once read); a question sent as one leaves too (goal f5148923).
-    read = seen_ids(ai_id)
-    count = 0
+    waiting = []
     for p in inbox:
         if p.get("is_archived") or p.get("id") in answered:
-            continue
-        if p.get("type") == "collab_brief" and p.get("id") in read:
             continue
         pending = p.get("pending_targets") or []
         if pending and not any(_names(ai_id, w, meta.get("queried_as")) for w in pending):
             continue  # sent to several, and this practice has acked its part
-        count += 1
-    return count
+        waiting.append(p)
+    return waiting
+
+
+def mail_count(ai_id: str, path: str, run=subprocess.run) -> int | None:
+    """Mail waiting for this practice that the person has not seen or the practice has not answered; None when unreadable.
+
+    A collab_brief (an FYI or a question) leaves the count once the PERSON has opened it in the messages view (I): an FYI the
+    AI read with `mailbox show` but nobody showed the person stayed out of sight (David, 2026-12-12, goal fb1b5b1f). Other
+    kinds stay until answered or archived.
+    """
+    waiting = waiting_mail(ai_id, path, run)
+    if waiting is None:
+        return None
+    from empirica.core.mailbox_seen import seen_ids
+
+    read = seen_ids(ai_id, reader="human")
+    return sum(1 for p in waiting if not (p.get("type") == "collab_brief" and p.get("id") in read))
+
+
+def _age(created_at: object, now: float | None = None) -> str:
+    """'5m', '3h', '2d' since an ISO time; '' when unreadable."""
+    from datetime import datetime
+
+    try:
+        then = datetime.fromisoformat(str(created_at).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return ""
+    secs = max(0, (now if now is not None else time.time()) - then)
+    return (
+        f"{int(secs // 60)}m" if secs < 3600 else f"{int(secs // 3600)}h" if secs < 86400 else f"{int(secs // 86400)}d"
+    )
+
+
+def messages_text(ai_id: str, waiting: list[dict] | None, read: set[str], width: int = 96) -> str:
+    """What the messages view shows: newest first, unseen ones marked NEW, each with sender, kind, age, title and summary."""
+    import textwrap
+
+    if waiting is None:
+        return f"{ai_id}: the mailbox could not be read (signed out, or Cortex unreachable). Try L to log in, or M."
+    if not waiting:
+        return f"{ai_id}: nothing waiting."
+    new = sum(1 for p in waiting if p.get("id") not in read)
+    lines = [f"{ai_id}: {len(waiting)} waiting, {new} new. M wakes the practice to act on them.", ""]
+    for p in sorted(waiting, key=lambda p: str(p.get("created_at") or ""), reverse=True):
+        sender = str(p.get("source_claude") or "?").rsplit(".", 1)[-1]
+        mark = "NEW " if p.get("id") not in read else "    "
+        head = f"{mark}{p.get('type') or '?'} from {sender}, {_age(p.get('created_at'))} ago   {p.get('id') or ''}"
+        lines.append(head[:width])  # the popup is POPUP_WIDTH wide; a longer line would wrap
+        lines += textwrap.wrap(str(p.get("title") or ""), width, initial_indent="    ", subsequent_indent="    ")
+        summary = " ".join(str(p.get("summary") or "").split())
+        if len(summary) > 900:
+            summary = summary[:900].rsplit(" ", 1)[0] + " …"
+        lines += textwrap.wrap(summary, width, initial_indent="      ", subsequent_indent="      ")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def messages_view(ai_id: str, path: str, run=subprocess.run) -> int:
+    """What the I popup runs: this practice's waiting mail in the viewer. What it shows counts as read by the person."""
+    from empirica.core.cockpit import bar_pager
+    from empirica.core.mailbox_seen import mark_seen, seen_ids
+
+    waiting = waiting_mail(ai_id, path, run)
+    text = messages_text(ai_id, waiting, seen_ids(ai_id, reader="human"))
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", ai_id) or "_"
+    page = launcher_state.COCKPIT_DIR / f"messages_{safe}.txt"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(text)
+    for p in waiting or []:
+        mark_seen(ai_id, str(p.get("id") or ""), reader="human")
+    return bar_pager.run(page, f"Messages for {ai_id}")
 
 
 def mail_chip(listener_state: tuple[str, str, bool], count: int | None) -> tuple[str, str]:
@@ -1029,6 +1096,20 @@ def _machine_action(
         _restart(session, None, client, running_too=True)
 
 
+def _messages(pane: str | None, client: str | None) -> None:
+    """Open the messages view for the practice the pane is in, or say why not."""
+    path = _tmux("display-message", "-p", *(["-t", pane] if pane else []), "#{pane_current_path}").stdout.strip()
+    ai_id = _practice_of(path) if path else None
+    if not ai_id:
+        _say(client, "messages: this pane is not in a practice (no .empirica/project.yaml here)")
+        return
+    _popup(
+        client,
+        f"{_self_command()} messages-view --ai-id {shlex.quote(ai_id)} --path {shlex.quote(path)}",
+        directory=path,
+    )
+
+
 def help_view() -> int:
     """What the help popup runs: the help text in the viewer, with its Close button."""
     from empirica.core.cockpit import bar_pager
@@ -1052,8 +1133,10 @@ def run_chip(
         _restart(session, pane, client)
     elif key == "A":
         _restart(session, None, client)
-    elif key in ("M", "I"):  # I was the inbox; M's wake makes the practice read its own mail (David, 2026-11-14)
+    elif key == "M":  # M's wake makes the practice read its own mail (David, 2026-11-14)
         _wake(pane, client)
+    elif key == "I":  # the person reads the practice's mail (David, 2026-12-12, goal fb1b5b1f)
+        _messages(pane, client)
     elif key == "L":
         _login(session)
     elif key in CONFIRM:
@@ -1081,6 +1164,9 @@ def main(argv: list[str] | None = None) -> int:
     tick.add_argument("session")
     tick.add_argument("--state-dir")
     sub.add_parser("help-view")
+    messages = sub.add_parser("messages-view")
+    messages.add_argument("--ai-id", required=True)
+    messages.add_argument("--path", required=True)
     relayout = sub.add_parser("layout")
     relayout.add_argument("session")
     args = parser.parse_args(argv)
@@ -1092,6 +1178,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.verb == "help-view":
         return help_view()
+    if args.verb == "messages-view":
+        return messages_view(args.ai_id, args.path)
     try:
         run_chip(args.key, args.session, args.pane or None, args.client or None, confirmed=args.yes, expect=args.expect)
     except Exception as e:  # a command must answer in the message line, not with a traceback nobody sees

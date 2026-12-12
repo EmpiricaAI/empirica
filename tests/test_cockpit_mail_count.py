@@ -113,12 +113,13 @@ def test_the_line_is_the_practice_then_only_coloured_chips_then_menu_and_help():
     )
 
 
-def test_s_and_u_are_menu_only_and_the_inbox_key_is_retired():
+def test_s_and_u_are_menu_only_and_i_is_the_messages_view():
     assert "S" not in dict(bar.CHIPS) and "S" in bar.MENU_ONLY and "U" in bar.MENU_ONLY
-    assert "I" not in dict(bar.CHIPS) and "I" in bar.RETIRED_KEYS
+    # I came back on 2026-12-12 as the messages view the person reads: a key and a menu item, no chip (goal fb1b5b1f).
+    assert "I" not in dict(bar.CHIPS) and "I" in bar.KEY_ONLY and "I" not in bar.RETIRED_KEYS
     args = bar.menu_args("P")
     assert any(" chip S " in a for a in args), "S is still in the menu"
-    assert not any(" chip I " in a for a in args)
+    assert any(" chip I " in a for a in args), "I, the messages view, is in the menu for a mouse-only user"
     assert any(a.startswith("M  mail: wake it to read its mail") for a in args)
 
 

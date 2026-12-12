@@ -43,6 +43,9 @@ def test_a_read_fyi_leaves_the_count_and_a_read_request_stays(tmp_path, monkeypa
         {"id": "prop_new", "type": "collab_brief", "created_at": "2026-11-25T10:00:00"},
     ]
     assert bar.mail_count("empirica", str(tmp_path), run=_run(inbox)) == 3
+    # Since 2026-12-12 (goal fb1b5b1f) the count follows the PERSON: the AI reading an FYI leaves it counted.
     mailbox_seen.mark_seen("empirica", "prop_fyi")
-    mailbox_seen.mark_seen("empirica", "prop_req")
+    assert bar.mail_count("empirica", str(tmp_path), run=_run(inbox)) == 3
+    mailbox_seen.mark_seen("empirica", "prop_fyi", reader="human")
+    mailbox_seen.mark_seen("empirica", "prop_req", reader="human")
     assert bar.mail_count("empirica", str(tmp_path), run=_run(inbox)) == 2

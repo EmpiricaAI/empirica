@@ -4,6 +4,10 @@ Cortex keeps no read marker on a proposal, so an FYI collab_brief, which needs n
 until someone archived it. `empirica mailbox show` records the id here for the practice reading it, and the cockpit's
 count drops a collab_brief once read (David, 2026-11-25). Best-effort: a store that cannot be read is empty, and a write
 that fails changes nothing but the count.
+
+Two readers are kept apart (goal fb1b5b1f, David 2026-12-12): ``ai`` (the practice, via `mailbox show`) and ``human`` (the
+person, via the cockpit's messages view). The cockpit's count follows the human: an FYI the AI read but the person never
+saw stays counted.
 """
 
 from __future__ import annotations
@@ -16,9 +20,13 @@ from pathlib import Path
 MAX_IDS = 1000
 
 
-def _path(ai_id: str, home: Path | None = None) -> Path:
+READERS = ("ai", "human")
+
+
+def _path(ai_id: str, home: Path | None = None, reader: str = "ai") -> Path:
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", ai_id) or "_"
-    return (home or Path.home()) / ".empirica" / "mailbox_seen" / f"{safe}.json"
+    suffix = "" if reader == "ai" else f".{reader}"
+    return (home or Path.home()) / ".empirica" / "mailbox_seen" / f"{safe}{suffix}.json"
 
 
 def _read(path: Path) -> dict[str, float]:
@@ -30,11 +38,11 @@ def _read(path: Path) -> dict[str, float]:
         return {}
 
 
-def mark_seen(ai_id: str, proposal_id: str, *, home: Path | None = None) -> None:
-    """Record that this practice has read ``proposal_id``; keeps the newest MAX_IDS. Never raises."""
-    if not (ai_id and proposal_id):
+def mark_seen(ai_id: str, proposal_id: str, *, home: Path | None = None, reader: str = "ai") -> None:
+    """Record that ``reader`` (the practice's AI, or the human) has read ``proposal_id``; keeps the newest MAX_IDS. Never raises."""
+    if not (ai_id and proposal_id) or reader not in READERS:
         return
-    path = _path(ai_id, home)
+    path = _path(ai_id, home, reader)
     ids = _read(path)
     ids[proposal_id] = time.time()
     if len(ids) > MAX_IDS:
@@ -48,6 +56,6 @@ def mark_seen(ai_id: str, proposal_id: str, *, home: Path | None = None) -> None
         pass
 
 
-def seen_ids(ai_id: str, *, home: Path | None = None) -> set[str]:
-    """The ids this practice has read on this machine."""
-    return set(_read(_path(ai_id, home))) if ai_id else set()
+def seen_ids(ai_id: str, *, home: Path | None = None, reader: str = "ai") -> set[str]:
+    """The ids ``reader`` has read for this practice on this machine."""
+    return set(_read(_path(ai_id, home, reader))) if ai_id and reader in READERS else set()
