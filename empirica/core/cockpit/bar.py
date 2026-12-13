@@ -1065,6 +1065,25 @@ def _command_digest(command: str) -> str:
     return hashlib.sha256(command.encode("utf-8")).hexdigest()[:16]
 
 
+def _open_menu(*menu: str) -> str | None:
+    """Start a tmux display-menu and leave it to tmux; None, or the error that stopped it. display-menu returns only when someone
+    chooses: run through _tmux it held the chip's process for its full 10 s timeout on every confirm (test-suite check, goal
+    07a08382). The choice runs its own command."""
+    from empirica.core.cockpit.launcher.tmux import tmux_argv
+
+    try:
+        subprocess.Popen(
+            tmux_argv(*menu),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError as e:
+        return str(e)
+    return None
+
+
 def _confirm(
     client: str | None, key: str, session: str, pane: str | None, what: str, expect: str | None = None
 ) -> None:
@@ -1083,7 +1102,10 @@ def _confirm(
     args = ["display-menu", *menu_mouse_flag(), "-T", f"#[align=centre] {CONFIRM[key]} ", "-x", "C", "-y", "C"]
     if client:
         args += ["-c", client]
-    _tmux(*args, f"Yes: {what}".replace("#", "##"), "y", f"run-shell -b {_dq(again)}", "", "✕  Cancel", "n", "")
+    menu = [*args, f"Yes: {what}".replace("#", "##"), "y", f"run-shell -b {_dq(again)}", "", "✕  Cancel", "n", ""]
+    error = _open_menu(*menu)
+    if error:
+        _say(client, f"could not open the confirmation menu: {error}")
 
 
 def _machine_action(

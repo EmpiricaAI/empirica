@@ -717,12 +717,9 @@ def test_update_without_a_command_names_the_config_key_and_with_one_runs_it_in_i
     bar.install(cfg2, "c4", config_path=path2, profile=None)
     calls: list[tuple] = []
     real = bar._tmux
-
-    def recording(*args, **kw):
-        calls.append(args)
-        return real(*args, **kw) if args[0] != "display-menu" else subprocess.CompletedProcess([], 0, "", "")
-
-    monkeypatch.setattr(bar, "_tmux", recording)
+    monkeypatch.setattr(
+        bar, "_open_menu", lambda *menu: calls.append(menu)
+    )  # the confirm menu is started, not waited on
     bar.run_chip("U", "c4", None, None)
     asked = [c for c in calls if c[0] == "display-menu"]
     assert len(asked) == 1 and "Yes: sleep 600" in asked[0] and "✕  Cancel" in asked[0]

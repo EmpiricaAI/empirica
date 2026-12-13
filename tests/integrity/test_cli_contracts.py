@@ -101,6 +101,10 @@ RUNNABLE_STATELESS = [cmd for cmd in STATELESS_COMMANDS if cmd in ALL_JSON_COMMA
 
 # 120 s, not 30: project-bootstrap against the checkout's real store takes ~1.1 s alone but passed 30 s under a full
 # `-n auto` run, timing out the three bootstrap probes intermittently (captured 2026-11-18: subprocess.TimeoutExpired).
+#: A failing stand-in for the optional beads CLI, first on the probes' PATH (see _run_empirica).
+_NO_BD_DIR = str(Path(__file__).resolve().parent / "no_bd")
+
+
 def _run_empirica(*args, timeout=120, practice: Path | None = None):
     """Run an empirica CLI command and return the CompletedProcess. ``practice``: run inside that throwaway practice instead
     of the checkout, for probes that fail on purpose (a failure is auto-captured as an issue into the practice's store)."""
@@ -113,6 +117,9 @@ def _run_empirica(*args, timeout=120, practice: Path | None = None):
     # checkout the probes run in is declared the project. Without this, eight
     # probes skip as "no project" and the run stays green while checking nothing.
     env["EMPIRICA_CWD_RELIABLE"] = "true"
+    # The optional beads CLI on this machine's PATH made goals-ready take the beads path (5 s a call) here and the no-beads
+    # path in CI: a stand-in `bd` that fails puts every machine on the same path (test-suite check, goal 07a08382).
+    env["PATH"] = f"{_NO_BD_DIR}{os.pathsep}{env.get('PATH', '')}"
     if practice is not None:
         env["EMPIRICA_SESSION_DB"] = str(practice / ".empirica" / "sessions" / "sessions.db")
     return subprocess.run(

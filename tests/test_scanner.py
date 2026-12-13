@@ -141,6 +141,7 @@ class TestProcessCollector:
         for row in rows:
             assert set(row.keys()) <= surface.process
 
+    @pytest.mark.integration  # scans every process on the machine (10 s here): run by --prepare and the nightly, not each push
     def test_the_real_process_table_scans_and_includes_the_scanner(self, real_process_table):
         """The one full scan: every process on the box, the way `empirica scan` sees it."""
         rows, coverage = collect_processes(DEFAULT_READ_SURFACE)

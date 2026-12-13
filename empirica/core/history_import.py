@@ -304,6 +304,10 @@ def _backup(target_db: Path) -> Path:
     return backup
 
 
+#: How long the copy waits for another writer to release the store before it fails loudly (a test shortens it).
+BUSY_TIMEOUT_MS = 10_000
+
+
 def copy_history(
     source_db: str | Path,
     target_db: str | Path,
@@ -336,7 +340,7 @@ def copy_history(
         counts: dict[str, int] = {}
         kept: dict[str, int] = {}
         not_copied: dict[str, int] = {}
-        conn.execute("PRAGMA busy_timeout = 10000")  # wait up to 10 s for a live writer, then fail loudly
+        conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT_MS)}")  # wait for a live writer, then fail loudly
         conn.execute("BEGIN IMMEDIATE")
         try:
             if apply:  # under the write lock: current, and only made when the copy can actually run

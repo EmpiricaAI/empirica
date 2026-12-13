@@ -46,11 +46,25 @@ def _pep701_only_fstrings(source: str) -> list[int]:
     """Line numbers of f-strings whose replacement fields need Python 3.12+ to parse."""
     import ast
 
+    # ast.get_source_segment splits the whole source on every call, which made this scan quadratic (27 s over the tree).
+    # Line offsets are computed once; offsets are in UTF-8 bytes, so slices are taken from the encoded source.
+    data = source.encode("utf-8")
+    starts = [0]
+    for line in data.splitlines(keepends=True):
+        starts.append(starts[-1] + len(line))
+
+    def segment(node) -> str:
+        if getattr(node, "end_lineno", None) is None:
+            return ""
+        return data[
+            starts[node.lineno - 1] + node.col_offset : starts[node.end_lineno - 1] + node.end_col_offset
+        ].decode("utf-8", "replace")
+
     bad = []
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.JoinedStr):
             continue
-        literal = ast.get_source_segment(source, node) or ""
+        literal = segment(node)
         body = literal.lstrip("fFrRbBuU")
         if body[:3] in ('"""', "'''"):
             quote = None  # triple-quoted: a single quote inside a field is legal before 3.12
@@ -59,7 +73,7 @@ def _pep701_only_fstrings(source: str) -> list[int]:
         for value in node.values:
             if not isinstance(value, ast.FormattedValue):
                 continue
-            expr = ast.get_source_segment(source, value.value) or ""
+            expr = segment(value.value)
             if "\\" in expr or (quote and quote in expr and body.count(quote) <= 2 + 2 * expr.count(quote)):
                 bad.append(value.lineno)
     return sorted(set(bad))

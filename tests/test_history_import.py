@@ -410,8 +410,9 @@ def test_auto_numbered_rows_take_new_numbers_instead_of_clashing(stores):
     assert again["tables"]["reflexes"] == 0  # identical rows are not added twice
 
 
-def test_the_backup_is_made_under_the_write_lock_and_not_when_the_copy_cannot_run(stores):
+def test_the_backup_is_made_under_the_write_lock_and_not_when_the_copy_cannot_run(stores, monkeypatch):
     src, dst = stores
+    monkeypatch.setattr(hi, "BUSY_TIMEOUT_MS", 200)  # the production wait is 10 s; the behaviour under test is the same
     holder = sqlite3.connect(str(dst), isolation_level=None)
     holder.execute("BEGIN IMMEDIATE")  # another writer holds the lock
     try:

@@ -1,0 +1,3 @@
+#!/bin/sh
+# A stand-in for the optional beads CLI that always fails: the CLI contract probes run on the no-beads path on every machine.
+exit 1
