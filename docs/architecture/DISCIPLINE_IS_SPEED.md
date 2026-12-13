@@ -4,13 +4,15 @@
 **From:** David + Claude (outreach session)
 **For:** Outreach positioning, brand story, investor materials
 
+> **Read with care (2026-12-13):** a positioning essay. The figures below are estimates from early practice, not measurements; where Empirica's behaviour has changed since April 2026, the text was corrected to match it.
+
 ---
 
 ## The Counterintuitive Truth
 
 Every developer's instinct is the same: skip the process, just get the thing done. Plans feel like overhead. Transactions feel like bureaucracy. Artifact logging feels like paperwork. The fastest path seems like the straightest line from problem to solution.
 
-The data says otherwise. Disciplined epistemic workflows are measurably faster than undisciplined speed — because comprehension is not overhead. It is the shortest path.
+Our experience says otherwise, and it is a claim Empirica can test: disciplined epistemic workflows are faster than undisciplined speed, because comprehension is not overhead. It is the shortest path.
 
 ---
 
@@ -28,7 +30,7 @@ The Empirica transaction model makes this visible:
 
 ```
 UNDISCIPLINED: Jump to action → build wrong thing → discover gap → rebuild → ship
-               Total time: X + rework (unmeasured, often 2-3X)
+               Total time: X + rework (unmeasured; our estimate, often 2-3X)
 
 DISCIPLINED:   PREFLIGHT → investigate → CHECK → build right thing → POSTFLIGHT
                Total time: X (measured, no hidden rework)
@@ -48,14 +50,14 @@ These patterns emerged from a single multi-day session. All measurable, all grou
 
 **The sentinel fix:** The AI tried to brute-force past a blocked command multiple times. The human said "check what's actually happening." 10 minutes of reading the sentinel code found the root cause — a function that blocked `check-submit` because it required a CHECK record to exist, but `check-submit` is the command that creates the record. Discipline was literally faster than guessing.
 
-**Calibration scores confirm it:**
+**Calibration scores point the same way** (illustrative ranges from early transactions, not a measured study):
 
 | Transaction Style | Typical Calibration Score | What It Means |
 |------------------|--------------------------|---------------|
 | Artifacts logged, goals tracked, proper investigation | 0.14 - 0.16 | Self-assessment closely matches evidence |
 | Quick ship, minimal artifacts, rushed POSTFLIGHT | 0.20 - 0.25 | Overconfident, gaps invisible |
 
-Lower calibration score = better. The disciplined transactions are measurably more self-aware, which means fewer hidden errors, which means less rework.
+Lower calibration score = better. In those early transactions the disciplined ones read as more self-aware, which should mean fewer hidden errors and less rework.
 
 ---
 
@@ -88,7 +90,7 @@ Empirica breaks this cycle not by slowing teams down, but by making the cost of 
 
 Governance today is checkbox compliance: "Did you test the model? Yes. Did you document the process? Yes." Nobody asks: "Did the AI actually understand the problem before it acted?"
 
-Empirica's CHECK gate is the structural answer. The AI cannot act until it demonstrates understanding. This isn't a policy — it's a mechanism. And the evidence trail proves it happened.
+Empirica's transaction gate is the structural answer. Before the AI acts, it states what its next actions rest on and how it knows: at PREFLIGHT when it is already grounded, or at CHECK after it investigates. The Sentinel holds changes until that record exists. This isn't a policy — it's a mechanism. And the evidence trail shows what the action rested on.
 
 ### For the Epistemic Network
 
@@ -100,7 +102,7 @@ When discipline produces calibration data, that data becomes transferable. A ban
 
 > **Comprehension is not overhead — it is the shortest path. Disciplined epistemic workflows produce measurably better outcomes in less total time than undisciplined speed, because they eliminate the hidden cost of rework caused by acting without understanding.**
 
-This is testable. Empirica's calibration data provides the evidence. Every transaction is measured. The gap between self-assessment and reality is the signal. Teams that close the gap move faster. Teams that ignore it move fast and rebuild.
+This is testable, and not yet tested as a study. Empirica's calibration data is where the evidence would come from. Every transaction is measured. The gap between self-assessment and reality is the signal. Teams that close the gap move faster. Teams that ignore it move fast and rebuild.
 
 ---
 

@@ -63,18 +63,6 @@
       "reason": "READ in full 2026-12-02. Reporting process (private email, no public issues) and supported versions (latest minor on develop and main; both branches exist and releases go from develop to main) match the project. The empirica-ai.com addresses were set deliberately by the maintainer in 10824c05e ('We are empirica-ai.com and getempirica.com', replacing empirica.ai). The $EMPIRICA Solana impersonation notice and the Empirica AI GmbH name are repeated in README.md's notice. Nothing factually wrong found, so the file was left untouched.",
       "decided_by": "empirica (2026-12-02, review_by 2026-12-01 passed: read in full against HEAD 2cba24062)"
     },
-    "docs/architecture/UNIVERSAL_GOVERNANCE_PATTERN.md": {
-      "status": "pending_review",
-      "reason": "Brand document in David's voice, mostly narrative; its subject (governance gates, Epistemic Candor PROCEED/HEDGE/HALT) still exists and the Candor part was verified. NOT verified current: 'UQ gate' appears nowhere else in the repo; it names five autonomy levels incl. ECO against four SentinelModes in empirica-autonomy (ECO is a separate gate); OBSERVER/ADVISORY semantics differ from EARNED_AUTONOMY.md; '200+ calibrated transactions', '~20/day', '~1/week' and the week-1/week-12 convergence are unsourced. Rewriting a brand document is a separate decision.",
-      "decided_by": "empirica (2026-10-27 gate crossing; read 2026-10-13, goal 61c3bd28)",
-      "review_by": "2026-12-31"
-    },
-    "docs/architecture/DISCIPLINE_IS_SPEED.md": {
-      "status": "pending_review",
-      "reason": "The Sentinel check-submit deadlock anecdote is verified (CHANGELOG 1.8.9). CONTRADICTED: 'the AI cannot act until it demonstrates understanding' (PREFLIGHT claims skip CHECK; CHECK certifies, it does not unlock). Unsourced: 2-3X rework, 0.14-0.16 vs 0.20-0.25, 10 minutes, 'measurably faster'; the document calls its claim testable and it is untested. Rewriting a brand document is a separate decision.",
-      "decided_by": "empirica (2026-10-27 gate crossing; read 2026-10-13, goal 61c3bd28)",
-      "review_by": "2026-12-31"
-    },
     "docs/reference/api/data_infrastructure.md": {
       "status": "pending_review",
       "reason": "Subject live: empirica.data imports. Classes, methods and signatures the doc names were not checked against the code this pass.",

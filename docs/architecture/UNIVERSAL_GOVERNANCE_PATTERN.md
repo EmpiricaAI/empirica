@@ -4,6 +4,8 @@
 **From:** David + Claude
 **For:** Architecture reference, investor materials, brand story
 
+> **Read with care (2026-12-13):** a positioning essay from April 2026. The 'UQ gate' is the idea of an uncertainty gate: in Empirica today that is CHECK's proceed or investigate, and Epistemic Candor's PROCEED/HEDGE/HALT. The autonomy level names are the design of that time; the current ones live in empirica-autonomy, where ECO is a separate gate rather than a fifth level. The convergence figures (200+ transactions, ~20 requests a day, ~1 a week, week 1 versus week 12) are illustrations, not measurements.
+
 ---
 
 ## The Pattern
