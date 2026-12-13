@@ -1664,6 +1664,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Change the visibility column's DEFAULT from 'shared' to 'local' on the artifact tables (cortex, prop_4s5iem4q2ngrhjszyjd5uw64da). Migrations 039 and 049 added the column with DEFAULT 'shared' while the code's default is 'local', so an insert that omits the column (profile import, two source inserts) got 'shared' and reached Cortex at the next POSTFLIGHT: failing open. SQLite cannot ALTER a default; the table's stored CREATE text is edited under writable_schema, the procedure SQLite documents for a default change. A row written before the column existed reads the default, so every row reading 'shared' is first rewritten in place to store it (after a REINDEX), and existing rows keep their visibility. quick_check must pass or it rolls back. A build that refuses writable_schema keeps the old default and logs a warning; the writers that omitted the column now name 'local' themselves. Idempotent.",
         lambda cursor: migration_085_visibility_default_local(cursor),
     ),
+    (
+        "086_retire_legacy_project_types",
+        "Retire the legacy project types in this practice's own projects rows (David, 2026-12-13, goal 050341d2): documentation becomes content; software, product, application and feature map to several of the new types, so they become unclassified (NULL) and the old name is kept as a legacy-type:<name> tag. 15 of 26 practices asked on 2026-11-04 to re-type never answered, and most rows read 'product' only because migration 017 defaulted to it. Each practice runs this on its own store at its next start. Idempotent.",
+        lambda cursor: migration_086_retire_legacy_project_types(cursor),
+    ),
 ]
 
 
@@ -3095,6 +3100,28 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+def migration_086_retire_legacy_project_types(cursor: sqlite3.Cursor):
+    """Legacy project types become their successor, or unclassified with a legacy-type tag (goal 050341d2)."""
+    from empirica.core.project_types import LEGACY_SUCCESSOR, retire_legacy_type
+
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(projects)").fetchall()}
+    if not {"project_type", "project_tags"} <= cols:
+        return
+    marks = ",".join("?" * len(LEGACY_SUCCESSOR))
+    rows = cursor.execute(
+        f"SELECT id, project_type, project_tags FROM projects WHERE project_type IN ({marks})", tuple(LEGACY_SUCCESSOR)
+    ).fetchall()
+    for project_id, project_type, tags in rows:
+        retired = retire_legacy_type(project_type, tags)
+        if retired is not None:
+            cursor.execute(
+                "UPDATE projects SET project_type = ?, project_tags = ? WHERE id = ?",
+                (retired[0], retired[1], project_id),
+            )
+    if rows:
+        logger.info(f"Migration 086: {len(rows)} project row(s) moved off a legacy type")
 
 
 #: Tables whose visibility column migrations 039 and 049 created with DEFAULT 'shared'.

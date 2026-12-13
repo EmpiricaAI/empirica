@@ -48,7 +48,10 @@ def test_the_product_default_is_removed_and_every_row_kept(tmp_path):
     con.commit()
     assert _default(con, "project_type") is None
     rows = con.execute("SELECT id, project_type, extra_col, status FROM global_projects ORDER BY id").fetchall()
-    assert rows == [("p1", "cli", "kept", "active"), ("p2", "product", None, "active")]  # data untouched
+    # Data kept; only the legacy 'product' value is retired to unclassified, with a legacy-type tag (goal 050341d2)
+    assert rows == [("p1", "cli", "kept", "active"), ("p2", None, None, "active")]
+    tags = con.execute("SELECT project_tags FROM global_projects WHERE id = 'p2'").fetchone()[0]
+    assert "legacy-type:product" in tags
 
 
 def test_a_row_inserted_after_the_migration_has_no_type(tmp_path):

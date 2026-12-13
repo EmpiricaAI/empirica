@@ -87,6 +87,26 @@ def _ensure_global_projects(cursor: sqlite3.Cursor) -> None:
         if name not in existing:
             cursor.execute(f"ALTER TABLE global_projects ADD COLUMN {name} {type_and_default}")
     _drop_project_type_default(cursor)
+    _retire_legacy_project_types(cursor)
+
+
+def _retire_legacy_project_types(cursor: sqlite3.Cursor) -> None:
+    """The machine-wide registry's legacy types, retired by the same rule as a practice's own rows (migration 086,
+    goal 050341d2). Idempotent: a retired row no longer holds a legacy value."""
+    from empirica.core.project_types import LEGACY_SUCCESSOR, retire_legacy_type
+
+    marks = ",".join("?" * len(LEGACY_SUCCESSOR))
+    rows = cursor.execute(
+        f"SELECT id, project_type, project_tags FROM global_projects WHERE project_type IN ({marks})",
+        tuple(LEGACY_SUCCESSOR),
+    ).fetchall()
+    for project_id, project_type, tags in rows:
+        retired = retire_legacy_type(project_type, tags)
+        if retired is not None:
+            cursor.execute(
+                "UPDATE global_projects SET project_type = ?, project_tags = ? WHERE id = ?",
+                (retired[0], retired[1], project_id),
+            )
 
 
 def _drop_project_type_default(cursor: sqlite3.Cursor) -> None:

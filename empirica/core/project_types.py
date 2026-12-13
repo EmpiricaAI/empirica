@@ -73,6 +73,38 @@ def type_list_text(indent: str = "  ") -> str:
 #: Values rows written before this module may still hold. Readable, never accepted as input. Empty this to remove them.
 LEGACY_TYPES: frozenset[str] = frozenset({"software", "product", "application", "feature", "documentation"})
 
+#: What a legacy value becomes when retired (David, 2026-12-13): `documentation` has one clear successor; the other four map to
+#: several software types, so they become unclassified (None) and the old name is kept as a `legacy-type:<name>` tag.
+LEGACY_SUCCESSOR: dict[str, str | None] = {
+    "documentation": "content",
+    "software": None,
+    "product": None,
+    "application": None,
+    "feature": None,
+}
+
+
+def retire_legacy_type(project_type: str | None, tags_json: str | None) -> tuple[str | None, str | None] | None:
+    """(new type, new tags JSON) for a legacy value, or None when the value is not legacy. Tags keep `legacy-type:<old>`
+    when the old value has no single successor, so nothing anyone chose is lost and the project can be re-typed later."""
+    import json
+
+    if project_type not in LEGACY_SUCCESSOR:
+        return None
+    successor = LEGACY_SUCCESSOR[project_type]
+    if successor is not None:
+        return successor, tags_json
+    try:
+        tags = json.loads(tags_json) if tags_json else []
+    except (TypeError, ValueError):
+        tags = []
+    tags = tags if isinstance(tags, list) else []
+    marker = f"legacy-type:{project_type}"
+    if marker not in tags:
+        tags.append(marker)
+    return None, json.dumps(tags)
+
+
 #: Type -> the calibration domain whose category weights apply (confidence_weights.yaml, domain_category_weights).
 _CALIBRATION_DOMAIN: dict[str, str] = {
     **dict.fromkeys(SOFTWARE_TYPES, "software"),

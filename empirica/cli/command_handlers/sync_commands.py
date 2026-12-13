@@ -1469,7 +1469,9 @@ def _rebuild_ensure_projects(db, project_ids, now, rebuilt):
     for pid in project_ids:
         try:
             db.adapter.execute(
-                "INSERT INTO projects (id, name, description, created_timestamp, project_data) VALUES (?, ?, ?, ?, ?)",
+                # project_type named as NULL (unclassified): left out, migration 017's DEFAULT 'product' filled it (goal 050341d2)
+                "INSERT INTO projects (id, name, description, created_timestamp, project_data, project_type) "
+                "VALUES (?, ?, ?, ?, ?, NULL)",
                 (pid, f"project-{pid[:8]}", "Rebuilt from git notes", now, _json.dumps({"rebuilt": True})),
             )
             db.adapter.commit()
