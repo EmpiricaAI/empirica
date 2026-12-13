@@ -781,6 +781,18 @@ def _register_in_workspace_db(
 
         now = time.time()
 
+        # A legacy type from project.yaml is retired here as migration 086 does (registration wrote it back: 1.18.9 second
+        # pass). An update keeps the row's own tags (COALESCE keeps its type when the successor is unclassified); a new row
+        # gets the legacy-type marker.
+        legacy_tags = None
+        from empirica.core.project_types import LEGACY_SUCCESSOR
+
+        if project_type in LEGACY_SUCCESSOR:
+            legacy_tags = (
+                json.dumps([f"legacy-type:{project_type}"]) if LEGACY_SUCCESSOR[project_type] is None else None
+            )
+            project_type = LEGACY_SUCCESSOR[project_type]
+
         if existing:
             # Update existing entry with correct UUID if different
             if existing[0] != project_id:
@@ -803,10 +815,21 @@ def _register_in_workspace_db(
                 """
                 INSERT INTO global_projects (
                     id, name, description, trajectory_path, git_remote_url,
-                    status, project_type, metadata, created_timestamp, updated_timestamp
-                ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+                    status, project_type, project_tags, metadata, created_timestamp, updated_timestamp
+                ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
             """,
-                (project_id, name, description, trajectory_path, git_remote_url, project_type, metadata, now, now),
+                (
+                    project_id,
+                    name,
+                    description,
+                    trajectory_path,
+                    git_remote_url,
+                    project_type,
+                    legacy_tags,
+                    metadata,
+                    now,
+                    now,
+                ),
             )
 
         # Mirror into entity_registry so the Practice Model surface

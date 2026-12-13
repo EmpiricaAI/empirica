@@ -1840,14 +1840,19 @@ def _cortex_graph_source_nodes(sdb, targets, seen_ids):
     if not _unknown:
         return nodes
     try:
-        _sph = ",".join("?" * len(_unknown))
-        _cur = sdb.conn.execute(
-            # visibility='local' is no-egress, as for the artifacts above (0f68032f #8); NULL reads as local (1.17.12 sweep).
-            f"SELECT * FROM epistemic_sources WHERE id IN ({_sph}) AND COALESCE(visibility, 'local') != 'local'",
-            tuple(_unknown),
-        )
-        _names = [d[0] for d in _cur.description]
-        for _raw in _cur.fetchall():
+        _rows: list = []
+        _names: list[str] = []
+        for _i in range(0, len(_unknown), 500):  # in chunks, like the edge query (1.18.9 second pass)
+            _chunk = _unknown[_i : _i + 500]
+            _cur = sdb.conn.execute(
+                # visibility='local' is no-egress, as for the artifacts above (0f68032f #8); NULL reads as local (1.17.12 sweep).
+                f"SELECT * FROM epistemic_sources WHERE id IN ({','.join('?' * len(_chunk))}) "
+                "AND COALESCE(visibility, 'local') != 'local'",
+                tuple(_chunk),
+            )
+            _names = [d[0] for d in _cur.description]
+            _rows.extend(_cur.fetchall())
+        for _raw in _rows:
             # sqlite3.Row or a plain tuple, whichever row factory the connection has (second sweep B8)
             _s = dict(_raw) if hasattr(_raw, "keys") else dict(zip(_names, _raw, strict=False))
             if _s["id"] in seen_ids:

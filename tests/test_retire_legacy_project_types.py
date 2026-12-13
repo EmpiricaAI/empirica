@@ -79,3 +79,22 @@ def test_project_update_writes_retire_a_legacy_type_and_keep_the_marker():
 def test_comma_string_tags_are_kept_not_dropped():
     out = retire_legacy_type("product", "alpha,beta")
     assert out is not None and json.loads(out[1] or "[]") == ["alpha", "beta", "legacy-type:product"]
+
+
+def test_tag_shapes_from_yaml_and_store():
+    from empirica.core.project_types import normalized_type_and_tags
+
+    assert normalized_type_and_tags("cli", "foo") == ("cli", ["foo"])  # a YAML `tags: foo` is one tag
+    assert retire_legacy_type("software", "null") == (None, '["legacy-type:software"]')  # JSON null is no tags
+
+
+def test_create_project_retires_a_legacy_type(tmp_path):
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        pid = db.create_project("p", project_type="software", project_tags=["x"])
+        row = db.conn.execute("SELECT project_type, project_tags FROM projects WHERE id = ?", (pid,)).fetchone()
+    finally:
+        db.close()
+    assert row[0] is None and json.loads(row[1]) == ["x", "legacy-type:software"]

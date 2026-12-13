@@ -111,6 +111,8 @@ def _tag_list(tags_json: str | None) -> list:
         tags = json.loads(tags_json)
     except (TypeError, ValueError):
         tags = [t.strip() for t in str(tags_json).split(",") if t.strip()]
+    if tags is None:
+        return []  # a stored JSON null is no tags, not the tag "None"
     return tags if isinstance(tags, list) else [str(tags)]
 
 
@@ -118,7 +120,7 @@ def normalized_type_and_tags(project_type: str | None, tags: list | None, stored
     """(type, tags) to WRITE: a legacy type is retired as migration 086 does, and a legacy-type marker already stored is
     kept. project.yaml is where `project-update` reads the type and tags from, and it still names legacy values in some
     practices: written as is, they undid the retirement and dropped the marker (1.18.9 sweep)."""
-    out = list(tags or [])
+    out = [tags] if isinstance(tags, str) else list(tags or [])  # a YAML `tags: foo` is one tag, not three
     for t in _tag_list(stored_tags_json):
         if isinstance(t, str) and t.startswith("legacy-type:") and t not in out:
             out.append(t)

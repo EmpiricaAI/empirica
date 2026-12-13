@@ -98,7 +98,7 @@ def test_register_in_workspace_db_dual_writes_both_tables(tmp_path):
             trajectory_path=str(tmp_path / "mesh-support/.empirica"),
             description="Mesh support practice",
             git_remote_url="https://example.com/empirica-mesh-support.git",
-            project_type="software",
+            project_type="cli",  # a current type: a legacy one is retired at registration (1.18.9)
         )
     assert ok is True
 
@@ -128,7 +128,7 @@ def test_register_in_workspace_db_dual_writes_both_tables(tmp_path):
     # metadata carries the git remote + project_type
     meta = json.loads(er[5])
     assert meta["git_remote_url"] == "https://example.com/empirica-mesh-support.git"
-    assert meta["project_type"] == "software"
+    assert meta["project_type"] == "cli"
 
 
 def test_register_in_workspace_db_reupsert_is_idempotent(tmp_path):

@@ -180,12 +180,13 @@ def test_an_unknown_type_is_refused_not_defaulted(db):
         db.create_project(name="a", project_type="gizmo")
 
 
-def test_a_legacy_type_from_an_existing_file_is_stored_as_given_with_a_warning(db, caplog):
-    """project.yaml files written before this carry `type: software`; re-running project-init on them must not fail."""
-    with caplog.at_level("WARNING"):
-        pid = db.create_project(name="a", project_type="software")
-    assert _type_of(db, pid) == "software"
-    assert "legacy" in caplog.text.lower() and "project-update" in caplog.text
+def test_a_legacy_type_from_an_existing_file_is_retired_not_refused(db):
+    """project.yaml files written before this carry `type: software`; re-running project-init on them must not fail, and the
+    value is retired as migration 086 does: unclassified, with the old name kept as a tag (1.18.9)."""
+    pid = db.create_project(name="a", project_type="software")
+    assert _type_of(db, pid) is None
+    tags = db.conn.execute("SELECT project_tags FROM projects WHERE id = ?", (pid,)).fetchone()[0]
+    assert "legacy-type:software" in tags
 
 
 # ── the type sets a transaction's starting domain and criticality (David's ruling c: the first consumer of the work frame) ─────────

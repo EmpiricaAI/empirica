@@ -55,12 +55,10 @@ class ProjectRepository(BaseRepository):
         project_id = project_id or str(uuid.uuid4())
 
         # A type nobody set stays unclassified (NULL) instead of becoming `software`; an unknown one is refused with the list. A legacy value
-        # from a project.yaml written before the list was cleaned is stored as given, with a warning that names the fix.
+        # from a project.yaml written before the list was cleaned is retired as migration 086 does (a repaired store ran 086 on an
+        # empty table, so storing it as given kept it legacy: 1.18.9 second pass).
         if project_type in _project_types.LEGACY_TYPES:
-            logger.warning(
-                f"Legacy project_type '{project_type}' stored as given; reclassify it with "
-                f"`empirica project-update --type <{'|'.join(_project_types.PROJECT_TYPES)}>`"
-            )
+            project_type, project_tags = _project_types.normalized_type_and_tags(project_type, project_tags)
         else:
             project_type = _project_types.validate_input(project_type)
 
