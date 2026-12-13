@@ -23,12 +23,6 @@
       "decided_by": "empirica (2026-10-30, pre-publish sweep T7; claims audited by a read-only reviewer against HEAD, not independently re-verified by me)",
       "review_by": "2027-01-31"
     },
-    "docs/reference/api/signaling.md": {
-      "status": "pending_review",
-      "reason": "Audited 2026-10-30: about 35 claims checked, about 34 hold; the format_vectors_compact example output was confirmed by running it. One WRONG sentence: it says inverted=True means lower is better for uncertainty, density, change and impact, but only uncertainty is inverted (signaling.py:73-87). Undocumented: get_vector_health, get_vector_emoji, get_health_emoji, format_vector_state, HEALTH_EMOJIS, VectorConfig, and three format_vectors_compact parameters (keys, show_values, use_percentage).",
-      "decided_by": "empirica (2026-10-30, pre-publish sweep T7; claims audited by a read-only reviewer against HEAD, not independently re-verified by me)",
-      "review_by": "2027-01-31"
-    },
     "empirica/plugins/claude-code-integration/agents/architecture.md": {
       "status": "verified_current",
       "reason": "Read in full. Agent definition for empirica:architecture, which is live: the agent type is offered by the Agent tool on this box. The body is the shared template — domain list, epistemic priors, operating thresholds, investigation protocol, output format — and names no CLI verb, path or flag that could have drifted. Only the domain words differ between the four; diffed against architecture.md to confirm.",

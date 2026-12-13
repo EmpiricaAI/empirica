@@ -129,7 +129,7 @@ uncertainty_config = VECTOR_CONFIGS['uncertainty']
 # VectorConfig(emoji=':dart:', name='Certainty', good_threshold=0.3, warning_threshold=0.6, inverted=True)
 ```
 
-**Note:** `inverted=True` means lower is better (uncertainty, density, change, impact).
+**Note:** `inverted=True` means lower is better. Only `uncertainty` is inverted; every other vector reads higher as better.
 
 ---
 
