@@ -1769,6 +1769,15 @@ def _cortex_local_source_ids(sdb, targets) -> set[str]:
     ids = [t for t in targets if t]
     if not ids:
         return set()
+    local: set[str] = set()
+    for i in range(0, len(ids), 500):  # in chunks, like _cortex_graph_edges: past SQLite's variable limit it found none
+        local |= _local_ids_in(sdb, ids[i : i + 500])
+    return local
+
+
+def _local_ids_in(sdb, ids: list[str]) -> set[str]:
+    """One chunk of _cortex_local_source_ids. A query that fails for any reason but a missing table or column counts
+    every id in the chunk as local, so an edge is withheld rather than sent (fail closed, 1.18.9 sweep)."""
     ph = ",".join("?" * len(ids))
     local: set[str] = set()
     for table in (
@@ -1786,8 +1795,11 @@ def _cortex_local_source_ids(sdb, targets) -> set[str]:
                 f"SELECT id FROM {table} WHERE id IN ({ph}) AND COALESCE(visibility, 'local') = 'local'", tuple(ids)
             ).fetchall()
             local.update(r[0] for r in rows)
-        except Exception:
-            continue  # a table without the column (pre-visibility databases) has no local rows
+        except Exception as e:
+            if "no such column" in str(e) or "no such table" in str(e):
+                continue  # a table without the column (pre-visibility databases) has no local rows
+            logger.warning("local-id lookup failed on %s, withholding %d edge target(s): %s", table, len(ids), e)
+            return set(ids)
     return local
 
 

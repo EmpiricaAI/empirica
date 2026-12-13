@@ -94,15 +94,41 @@ def retire_legacy_type(project_type: str | None, tags_json: str | None) -> tuple
     successor = LEGACY_SUCCESSOR[project_type]
     if successor is not None:
         return successor, tags_json
-    try:
-        tags = json.loads(tags_json) if tags_json else []
-    except (TypeError, ValueError):
-        tags = []
-    tags = tags if isinstance(tags, list) else []
     marker = f"legacy-type:{project_type}"
+    tags = _tag_list(tags_json)
     if marker not in tags:
         tags.append(marker)
     return None, json.dumps(tags)
+
+
+def _tag_list(tags_json: str | None) -> list:
+    """Stored tags as a list: a JSON list, or a comma string from older writers (kept, not dropped: 1.18.9 sweep)."""
+    import json
+
+    if not tags_json:
+        return []
+    try:
+        tags = json.loads(tags_json)
+    except (TypeError, ValueError):
+        tags = [t.strip() for t in str(tags_json).split(",") if t.strip()]
+    return tags if isinstance(tags, list) else [str(tags)]
+
+
+def normalized_type_and_tags(project_type: str | None, tags: list | None, stored_tags_json: str | None = None):
+    """(type, tags) to WRITE: a legacy type is retired as migration 086 does, and a legacy-type marker already stored is
+    kept. project.yaml is where `project-update` reads the type and tags from, and it still names legacy values in some
+    practices: written as is, they undid the retirement and dropped the marker (1.18.9 sweep)."""
+    out = list(tags or [])
+    for t in _tag_list(stored_tags_json):
+        if isinstance(t, str) and t.startswith("legacy-type:") and t not in out:
+            out.append(t)
+    if project_type in LEGACY_SUCCESSOR:
+        successor = LEGACY_SUCCESSOR[project_type]
+        marker = f"legacy-type:{project_type}"
+        if successor is None and marker not in out:
+            out.append(marker)
+        return successor, out
+    return project_type, out
 
 
 #: Type -> the calibration domain whose category weights apply (confidence_weights.yaml, domain_category_weights).

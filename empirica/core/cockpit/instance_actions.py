@@ -170,7 +170,9 @@ def _process_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
         return True
-    except (ProcessLookupError, PermissionError):
+    except PermissionError:
+        return True  # it exists, owned by another user: alive, as liveness._process_alive reads it (1.18.9 sweep)
+    except ProcessLookupError:
         return False
     except OSError:
         return False

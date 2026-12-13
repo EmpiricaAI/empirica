@@ -449,16 +449,16 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.8
+## What's New in 1.18.9
 
-- **A check that did not run no longer reads as a pass.** Security scans, the dependency audit and a dozen quieter places that used to turn a failure into a clean-looking answer now say they could not tell.
+- **The old project types are retired.** Projects still typed `software`, `product`, `application` or `feature` become unclassified and keep the old name as a tag; `documentation` becomes `content`. Each practice converts its own projects at its next start.
 
 All 6 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.8** — A check that did not run no longer reads as a pass. Security scans, the dependency audit and a dozen quieter places that used to turn a failure into a clea…
 - **1.18.7** — Nothing reaches Cortex by default: an artifact written without a visibility is now local, in the database as well as in the code, and rows that were alread…
-- **1.18.6** — The practitioner manages the graph when subagents work in parallel: a subagent's transcript becomes a source to triage, not a pile of half-sentences logged…
 
 ## What's Coming
 

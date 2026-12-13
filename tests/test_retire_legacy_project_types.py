@@ -25,7 +25,8 @@ def test_unreadable_tags_still_get_the_marker():
     out = retire_legacy_type("software", "not json")
     assert out is not None
     t, tags = out
-    assert t is None and tags is not None and json.loads(tags) == ["legacy-type:software"]
+    # A value that is not JSON is kept as a tag, not dropped (1.18.9 sweep); the marker is added after it.
+    assert t is None and tags is not None and json.loads(tags) == ["not json", "legacy-type:software"]
 
 
 def _store(table):
@@ -62,3 +63,19 @@ def test_a_store_without_the_columns_is_left_alone():
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE projects (id TEXT, name TEXT)")
     m086(conn.cursor())  # no error, nothing to do
+
+
+def test_project_update_writes_retire_a_legacy_type_and_keep_the_marker():
+    from empirica.core.project_types import normalized_type_and_tags
+
+    assert normalized_type_and_tags("software", ["a"], '["legacy-type:product"]') == (
+        None,
+        ["a", "legacy-type:product", "legacy-type:software"],
+    )
+    assert normalized_type_and_tags("cli", ["a"], '["legacy-type:product"]') == ("cli", ["a", "legacy-type:product"])
+    assert normalized_type_and_tags("documentation", [], None) == ("content", [])
+
+
+def test_comma_string_tags_are_kept_not_dropped():
+    out = retire_legacy_type("product", "alpha,beta")
+    assert out is not None and json.loads(out[1] or "[]") == ["alpha", "beta", "legacy-type:product"]

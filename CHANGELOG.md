@@ -5,6 +5,29 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.9] - 2026-12-13
+
+### Highlights
+
+- **The old project types are retired.** Projects still typed `software`, `product`, `application` or `feature` become unclassified and keep the old name as a tag; `documentation` becomes `content`. Each practice converts its own projects at its next start.
+
+### Changed
+
+- **Legacy project types retired (migration 086).** Most of these rows read `product` only because it was the old
+  default. The four types with no single successor become unclassified, tagged `legacy-type:<name>` so nothing is lost and
+  the project can be re-typed with `project-update --type`; `documentation` becomes `content`. The machine-wide project registry
+  converts by the same rule when it is opened, and `project-update` retires a legacy type it reads from `project.yaml`. The old names
+  will stop being accepted on read in a later release.
+- The two positioning essays in `docs/architecture/` describe what Empirica does today and mark their figures as estimates.
+
+### Fixed
+
+- A process owned by another user is read as alive, not dead.
+- POSTFLIGHT sends a large artifact graph to Cortex in batches, instead of losing every edge past SQLite's variable limit.
+- Unreadable sentinel settings, artifact-graph gate settings, notify status and listener health files now say so instead
+  of quietly falling back; the server's profile sync reports unknown counts, not zeros, when its report cannot be read.
+- The signaling API reference no longer says four vectors are inverted; only uncertainty is.
+
 ## [1.18.8] - 2026-12-12
 
 ### Highlights

@@ -419,11 +419,15 @@ def _sync_sessions_db(config: ProjectConfig, git_root: Path) -> str:
                     "edges": config.edges,
                 }
             )
+            from empirica.core.project_types import normalized_type_and_tags
+
+            # A legacy type in project.yaml is retired as migration 086 does, and a stored legacy-type tag is kept.
+            write_type, write_tags = normalized_type_and_tags(config.type, config.tags, project.get("project_tags"))
             db.conn.execute(
                 "UPDATE projects SET project_type = ?, project_tags = ?, project_data = ?, status = ? WHERE id = ?",
                 (
-                    config.type,
-                    json_mod.dumps(config.tags),
+                    write_type,
+                    json_mod.dumps(write_tags),
                     json_mod.dumps(project_data),
                     config.status,
                     config.project_id,
@@ -461,17 +465,20 @@ def _sync_workspace_db(config: ProjectConfig) -> str:
         with WorkspaceDBRepository.open(ensure_schema=False) as repo:
             # Merge into what is there: keys this command does not own survive.
             row = repo.conn.execute(
-                "SELECT metadata FROM global_projects WHERE id = ?", (config.project_id,)
+                "SELECT metadata, project_tags FROM global_projects WHERE id = ?", (config.project_id,)
             ).fetchone()
             try:
                 existing = json_mod.loads(row[0]) if row and row[0] else {}
             except (TypeError, ValueError):
                 existing = {}
             metadata = json_mod.dumps({**(existing if isinstance(existing, dict) else {}), **owned})
+            from empirica.core.project_types import normalized_type_and_tags
+
+            write_type, write_tags = normalized_type_and_tags(config.type, config.tags, row[1] if row else None)
             cursor = repo.conn.execute(
                 "UPDATE global_projects SET project_type = ?, project_tags = ?, status = ?, metadata = ?, "
                 "updated_timestamp = ? WHERE id = ?",
-                (config.type, json_mod.dumps(config.tags), config.status, metadata, time.time(), config.project_id),
+                (write_type, json_mod.dumps(write_tags), config.status, metadata, time.time(), config.project_id),
             )
             repo.conn.commit()
             return "updated" if cursor.rowcount else "no row for project_id"
