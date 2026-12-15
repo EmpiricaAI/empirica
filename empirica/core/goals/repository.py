@@ -412,15 +412,19 @@ class GoalRepository:
         from .types import Goal
 
         try:
+            # This session's active goals, and the practice's goals in progress: a goal opened before a compaction (a new
+            # session) had its criteria never evaluated at POSTFLIGHT again (1.19, goal b7b089cf).
             cursor = self.db.conn.execute(
                 """
                 SELECT goal_data FROM goals
-                WHERE session_id = ?
-                  AND is_completed = 0
-                  AND COALESCE(status, 'in_progress') NOT IN ('planned', 'abandoned')
+                WHERE is_completed = 0 AND (
+                    (session_id = ? AND COALESCE(status, 'in_progress') NOT IN ('planned', 'abandoned'))
+                    OR (status = 'in_progress' AND project_id IS NOT NULL
+                        AND project_id = (SELECT project_id FROM sessions WHERE session_id = ?))
+                )
                 ORDER BY created_timestamp
             """,
-                (session_id,),
+                (session_id, session_id),
             )
             rows = cursor.fetchall()
         except Exception as e:
