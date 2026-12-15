@@ -3216,27 +3216,13 @@ def _gc_mark_completed(goal_id, close_reason=None):
 
 
 def _gc_run_postflight(goal, result):
-    """Run POSTFLIGHT if requested. Mutates result dict."""
-    try:
-        from .cascade_commands import handle_postflight_command  # type: ignore[reportMissingImports]
-
-        class MockArgs:
-            """Mock arguments for calling postflight handler."""
-
-            def __init__(self, session_id: str, task_summary: str) -> None:
-                """Initialize mock args with session ID and task summary."""
-                self.session_id = session_id
-                self.task_summary = task_summary
-                self.output = "json"
-
-        postflight_args = MockArgs(session_id=goal["session_id"], task_summary=f"Completed goal: {goal['objective']}")
-        handle_postflight_command(postflight_args)
-        result["postflight_started"] = True
-
-    except Exception as e:
-        logger.warning(f"Failed to run POSTFLIGHT: {e}")
-        result["postflight_started"] = False
-        result["postflight_error"] = str(e)
+    """--run-postflight cannot close the transaction for the AI: POSTFLIGHT is the AI's own assessment (vectors, claims), which
+    a command cannot supply. It imported a module that no longer exists and failed on every call; it now says what to run.
+    Mutates result dict."""
+    result["postflight_started"] = False
+    result["postflight_hint"] = (
+        "POSTFLIGHT is your own assessment, so it is not run for you: close the transaction with `empirica postflight-submit -`"
+    )
 
 
 def _gc_close_beads(beads_issue_id, close_reason, result):
@@ -3347,7 +3333,11 @@ def _gc_create_handoff(goal, result):
                 self.artifacts_created = None
                 self.output = "json"
 
-        handoff_args = MockArgs(session_id=goal.session_id, task_summary=f"Completed goal: {goal.objective}")
+        # The current session, not the goal's creation one: a goal opened before a compaction is completed in a later
+        # session, and the handoff belongs to the work being handed off now (1.19, b7b089cf). goal is a dict here; reading
+        # goal.session_id failed on every call.
+        current = R.session_id() or goal.get("session_id")
+        handoff_args = MockArgs(session_id=current, task_summary=f"Completed goal: {goal.get('objective', '')}")
         handle_handoff_create_command(handoff_args)
         result["handoff_created"] = True
 
@@ -3362,6 +3352,8 @@ def _gc_print_human_output(result, goal_id, beads_issue_id, branch_name):
     print(f"✅ Completed goal: {goal_id[:8]}")
     if result.get("postflight_started"):
         print("🧠 POSTFLIGHT completed")
+    if result.get("postflight_hint"):
+        print(f"ℹ️  {result['postflight_hint']}")
     if result.get("beads_issue_closed"):
         print(f"✅ Closed BEADS issue: {beads_issue_id}")
     if result.get("branch_merged"):
