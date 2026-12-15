@@ -2763,7 +2763,9 @@ def handle_goals_ready_command(args):
     1. Dependency-ready (BEADS: no open blockers)
     2. Epistemically-ready (Empirica: confidence/uncertainty thresholds)
     """
-    if getattr(args, "workload", False):
+    # The ranked workload is the default; the beads view only when asked for (goal 275ab726: plain goals-ready ran `bd`,
+    # 5 s here, and answered "BEADS not available" where bd is not installed).
+    if getattr(args, "workload", False) or not getattr(args, "beads", False):
         return _handle_workload(args)
     try:
         from empirica.data.session_database import SessionDatabase

@@ -2338,16 +2338,14 @@ Example:
     goals_search_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     goals_search_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")
 
-    # goals-ready command (BEADS integration - Phase 1)
+    # goals-ready: the ranked workload by default (David 2026-12-13, goal 275ab726); the beads view behind --beads
     goals_ready_parser = subparsers.add_parser(
         "goals-ready",
         help=(
-            "Find work that's ready to start — open goals/tasks with "
-            "their dependencies satisfied AND your current epistemic state "
-            "meets the confidence/uncertainty thresholds. Wraps BEADS "
-            "priority filtering with empirica's vector gates. Use when "
-            'asking "what can I tackle next?" rather than scrolling '
-            "goals-list manually."
+            "What asks this practice for an action, ranked: goals, tasks, messages awaiting a reply, due items, blocking "
+            "unknowns and assumptions, open falsifiers, notes, decisions to grade, sources to review; each with a suggested "
+            'action (do_now, ask, close, later). Use when asking "what can I tackle next?". --beads shows the optional '
+            "beads ready-work view instead."
         ),
     )
     goals_ready_parser.add_argument(
@@ -2359,17 +2357,22 @@ Example:
     goals_ready_parser.add_argument(
         "--max-uncertainty", type=float, default=0.3, help="Maximum uncertainty threshold (0.0-1.0)"
     )
-    goals_ready_parser.add_argument("--min-priority", type=int, help="Minimum BEADS priority (1, 2, or 3)")
+    goals_ready_parser.add_argument(
+        "--min-priority", type=int, help="With --beads: minimum BEADS priority (1, 2, or 3)"
+    )
+    goals_ready_parser.add_argument(
+        "--beads",
+        action="store_true",
+        help="The beads ready-work view (needs the optional bd CLI), filtered by --min-confidence, --max-uncertainty and "
+        "--min-priority, instead of the ranked workload",
+    )
     goals_ready_parser.add_argument(
         "--workload",
         action="store_true",
-        help="One ranked list of everything that asks this practice for an action (goals, tasks, messages awaiting a reply, "
-        "due items, blocking unknowns and assumptions, open falsifiers, notes, decisions to grade, sources to review), each "
-        "with a suggested action: do_now, ask, close or later. Nothing is closed for you.",
+        help="The ranked workload (the default since 1.18.10; kept so existing commands keep working). Nothing is closed "
+        "for you.",
     )
-    goals_ready_parser.add_argument(
-        "--no-mail", action="store_true", help="With --workload: skip the mailbox poll (no network)"
-    )
+    goals_ready_parser.add_argument("--no-mail", action="store_true", help="Skip the mailbox poll (no network)")
     goals_ready_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     goals_ready_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")
 
