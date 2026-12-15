@@ -328,16 +328,21 @@ def get_active_goal(db: SessionDatabase, session_id: str) -> dict | None:
     """
     cursor = db.conn.cursor()
 
-    # Get active (non-completed) goal for this session
+    # The goal in progress: this session's first, else the practice's newest. A compaction starts a new session, and the
+    # bar used to go blank because it read this session's goals only; it also showed planned and abandoned goals, since
+    # it excluded 'completed' alone (1.19, goal b7b089cf).
+    cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,))
+    project_row = cursor.fetchone()
+    project_id = project_row[0] if project_row else None
     cursor.execute(
         """
         SELECT id, objective, status
         FROM goals
-        WHERE session_id = ? AND status != 'completed'
-        ORDER BY created_timestamp DESC
+        WHERE status = 'in_progress' AND (session_id = ? OR (? IS NOT NULL AND project_id = ?))
+        ORDER BY (session_id = ?) DESC, created_timestamp DESC
         LIMIT 1
     """,
-        (session_id,),
+        (session_id, project_id, project_id, session_id),
     )
     row = cursor.fetchone()
 

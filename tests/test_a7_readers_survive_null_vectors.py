@@ -581,3 +581,28 @@ def test_the_statusline_completion_is_the_last_recorded_one_not_zero(db):
     assert mod.get_open_counts(db, sid)["completion"] == 0.7
     goal = mod.get_active_goal(db, sid)
     assert goal is None or goal["completion"] == 0.7
+
+
+def test_the_statusline_goal_survives_a_compaction_and_skips_planned_ones(db):
+    """1.19 (goal b7b089cf): a compaction starts a new session; the bar read that session's goals only and went blank, and
+    it showed planned or abandoned goals because it excluded 'completed' alone."""
+    import time as _t
+
+    spec = importlib.util.spec_from_file_location("statusline_119", SCRIPTS / "statusline_empirica.py")
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    before = db.create_session(ai_id="a7-goal")
+    after = db.create_session(ai_id="a7-goal")
+    db.conn.execute("UPDATE sessions SET project_id = 'P' WHERE session_id IN (?, ?)", (before, after))
+    insert = (
+        "INSERT INTO goals (id, session_id, objective, scope, created_timestamp, goal_data, status, project_id) "
+        "VALUES (?, ?, ?, '{}', ?, '{}', ?, 'P')"
+    )
+    db.conn.execute(insert, ("g-work", before, "the work", _t.time() - 100, "in_progress"))
+    db.conn.execute(insert, ("g-later", after, "queued", _t.time(), "planned"))
+    db.conn.commit()
+    goal = mod.get_active_goal(db, after)
+    assert goal is not None and goal["goal_id"] == "g-work", (
+        "the practice's goal in progress, not this session's planned one"
+    )
