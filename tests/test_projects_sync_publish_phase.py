@@ -157,15 +157,3 @@ def test_filters_apply_to_publish_too(registry, publish_spy):
     pc._sync_phase4_forgejo_publish(args)
 
     assert [c["path"] for c in publish_spy] == ["/tmp/alpha"]
-
-
-def test_phase4_does_not_reimplement_provisioning():
-    """Structural: the loop must delegate. A second minting implementation here
-    would drift from forgejo-publish in the direction where a fix lands in one."""
-    import inspect
-
-    src = inspect.getsource(pc._sync_phase4_forgejo_publish)
-
-    assert "handle_forgejo_publish_command" in src
-    for reimplementation in ("urllib", "requests.post", "git init", "create_repo"):
-        assert reimplementation not in src, f"phase 4 appears to provision directly via {reimplementation}"

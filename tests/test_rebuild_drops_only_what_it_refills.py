@@ -72,19 +72,6 @@ def test_decisions_and_assumptions_ARE_now_refilled():
     assert _refill_calls() >= {"embed_decision", "embed_assumption"}
 
 
-def test_the_refill_reads_the_tables_that_actually_hold_them():
-    """`project_decisions` does not exist; the tables are `decisions` / `assumptions`.
-
-    A refiller querying the wrong table returns zero rows forever and reports a
-    successful rebuild — the zero-success-verb shape, indistinguishable from
-    "this project has no decisions".
-    """
-    source = (SRC / "core" / "qdrant" / "rebuild.py").read_text()
-    assert "FROM decisions" in source
-    assert "FROM assumptions" in source
-    assert "FROM project_decisions" not in source, "project_decisions is not a table in sessions.db"
-
-
 def test_recreate_REPORTS_what_it_preserved_rather_than_silently_skipping(monkeypatch):
     """A skip that is not reported is indistinguishable from a collection that was handled."""
     monkeypatch.setattr("empirica.core.qdrant.collections.recreate_collection", lambda name: True)

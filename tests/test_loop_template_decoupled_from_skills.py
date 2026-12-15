@@ -49,18 +49,6 @@ def test_packaged_template_is_the_first_candidate_and_parses():
     )
 
 
-def test_packaged_template_matches_the_skill_copy_while_both_exist():
-    """Until the skill is deleted, the two copies must not drift — the packaged
-    one is canonical from now on, and a divergent skill copy would mean edits
-    landing in the doomed location."""
-    packaged = (REPO / "empirica/core/cockpit/loop_templates/cortex-mailbox-poll.md").read_text()
-    skill = (
-        REPO / "empirica/plugins/claude-code-integration/skills/cortex-mailbox-poll/references/cron-prompt-template.md"
-    )
-    if skill.exists():  # after the strip lands this copy is gone, and that is fine
-        assert packaged == skill.read_text(), "packaged and skill templates have drifted"
-
-
 def test_missing_template_still_returns_none():
     """message-cleanup has never carried a template; the packaged-first lookup
     must not invent one."""

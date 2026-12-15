@@ -31,17 +31,39 @@ from empirica.data.session_database import SessionDatabase
 # ── A1: resolved unknowns must not be embedded ────────────────────────
 
 
-def test_rebuild_requests_only_unresolved_unknowns():
+def test_rebuild_requests_only_unresolved_unknowns(monkeypatch):
     """THE regression. `rebuild` must pass `resolved=False`.
 
-    Asserted against the source of the call rather than by running a full rebuild:
-    the bug was a missing argument on one line, and an omitted default is exactly
-    what a behavioural test over a live Qdrant would be slowest to catch.
+    Runs the refill with a stub store that records how unknowns were asked for and
+    stops the run there, so no Qdrant is needed: omitting `resolved` defaults to
+    None (no filter) and embeds answered questions as open.
     """
-    from empirica.core.qdrant import rebuild
+    import empirica.data.session_database as sdb
+    from empirica.core.qdrant import connection, rebuild
 
-    src = inspect.getsource(rebuild)
-    assert "get_project_unknowns(project_id, resolved=False)" in src, (
+    asked: list[dict] = []
+
+    class _Stop(Exception):
+        pass
+
+    class _StubDB:
+        def __init__(self, *a, **k):
+            pass
+
+        def get_project_unknowns(self, project_id, **kwargs):
+            asked.append({"project_id": project_id, **kwargs})
+            raise _Stop("recorded; the rest of the refill is not under test")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(connection, "_check_qdrant_available", lambda: True)
+    monkeypatch.setattr(sdb, "SessionDatabase", _StubDB)
+    monkeypatch.setattr(rebuild, "findings_for_reembed", lambda *a, **k: [])
+
+    rebuild._embed_project_from_db("p1", "unused.db", "/unused")
+
+    assert asked == [{"project_id": "p1", "resolved": False}], (
         "rebuild must request only UNRESOLVED unknowns; omitting `resolved` "
         "defaults to None (no filter) and embeds answered questions as open"
     )

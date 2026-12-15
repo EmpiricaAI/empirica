@@ -59,22 +59,21 @@ def test_an_unknown_method_is_still_rejected():
         validate_success_criteria([_crit("x", method="nonsense")])
 
 
-def test_the_validator_reads_ONE_vocabulary():
+def test_the_validator_reads_ONE_vocabulary(monkeypatch):
     """The list was hand-maintained in two places — the CLI validator and a
     since-removed MCP validator. A second copy would make a criterion legal over
     one surface and rejected over the other, which is the two-sources-of-truth
-    shape this repo keeps producing. Asserted by reading the source: no literal
-    method list may survive alongside the constant."""
-    import inspect
-
+    shape this repo keeps producing. Asserted by changing the constant: a method
+    added to it must validate, and one taken out of it must be rejected, which
+    only holds if the validator reads the constant and nothing else."""
     import empirica.core.goals.validation as mod
 
-    src = inspect.getsource(mod)
-    body = src[src.index("class ValidationError") :]
-    assert '"completion", "quality_gate", "metric_threshold"]' not in body, (
-        "a second hand-maintained copy of the vocabulary has reappeared"
-    )
-    assert body.count("VALID_VALIDATION_METHODS") >= 1, "the validator must read the constant"
+    monkeypatch.setattr(mod, "VALID_VALIDATION_METHODS", (*VALID_VALIDATION_METHODS, "added_only_to_the_constant"))
+    validate_success_criteria([_crit("x", method="added_only_to_the_constant")])
+
+    monkeypatch.setattr(mod, "VALID_VALIDATION_METHODS", tuple(m for m in VALID_VALIDATION_METHODS if m != "prose"))
+    with pytest.raises(ValidationError):
+        validate_success_criteria([_crit("a human reads this one", method="prose")])
 
 
 # ── completion stops over-claiming ───────────────────────────────────────────

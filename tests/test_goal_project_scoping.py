@@ -193,11 +193,18 @@ def test_fleet_opens_peer_databases_READ_ONLY():
 
 def test_shared_scope_is_absent_rather_than_guessed():
     """`shared` needs a membership source (SER participants) that is not settled.
-    An arm that silently guesses its members is worse than one that does not exist."""
-    from pathlib import Path
+    An arm that silently guesses its members is worse than one that does not exist.
+    Asked of the real parser: `--scope shared` is refused, and the three settled
+    scopes are exactly what it accepts."""
+    import argparse
 
-    from empirica.cli.parsers.checkpoint_parsers import __file__ as pf
+    from empirica.cli.cli_core import create_argument_parser
 
-    src = Path(pf).read_text()
-    assert '"project", "practice", "fleet"' in src
-    assert '"shared"' not in src.split("--scope")[1][:400]
+    parser = create_argument_parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["goals-list", "--scope", "shared"])
+
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices["goals-list"]
+    scope = next(a for a in sub._actions if "--scope" in a.option_strings)
+    assert list(scope.choices) == ["project", "practice", "fleet"]
+    assert parser.parse_args(["goals-list", "--scope", "fleet"]).scope == "fleet", "positive control"

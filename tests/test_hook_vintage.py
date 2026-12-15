@@ -7,7 +7,6 @@ with no hint of the cause. `lib/hook_vintage.py` carries the version the hooks w
 from __future__ import annotations
 
 import importlib.util
-import re
 import sys
 from pathlib import Path
 
@@ -63,12 +62,13 @@ def test_no_notice_when_the_core_is_new_enough_or_unreadable(vintage, monkeypatc
     assert vintage.startup_notice() == ""
 
 
-def test_the_vintage_is_the_version_this_tree_releases():
-    """If release.py's sweep misses the file, hooks shipped from a later tag would claim an older vintage and never warn."""
+def test_the_vintage_is_the_version_this_tree_releases(vintage):
+    """If release.py's sweep misses the file, hooks shipped from a later tag would claim an older vintage and never warn.
+
+    Read from the loaded module, the value the hooks actually compare against."""
     import empirica
 
-    text = (LIB / "hook_vintage.py").read_text()
-    assert re.search(r'^HOOK_VINTAGE = "([^"]+)"', text, re.M).group(1) == empirica.__version__
+    assert empirica.__version__ == vintage.HOOK_VINTAGE
 
 
 def test_release_py_sweeps_and_commits_the_vintage_file():

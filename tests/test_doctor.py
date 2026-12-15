@@ -976,21 +976,32 @@ def test_unreleased_commits_skips_without_a_tag(tmp_path):
     assert check_unreleased_commits(repo).status == SKIP
 
 
-def test_deploy_gap_subset_is_exactly_the_four_lanes():
-    """--deploy-gaps is a FILTER over the same checks, not a different report —
-    each entry covers one lane of 'committed but not live'. Pinned by name so a
-    lane cannot silently drop out of the focused view."""
-    import inspect
+_DEPLOY_GAP_LANES = (
+    "check_unreleased_commits",  # committed, not released
+    "check_cli_matches_checkout",  # released, not what this shell runs
+    "check_plugin_freshness",  # released, not the deployed plugin
+    "check_hook_interpreter",  # the deployed hooks run an interpreter that lacks empirica
+    "check_long_running_processes",  # released, not what a long-lived process is running
+)
 
+
+def test_deploy_gap_subset_is_exactly_its_lanes(tmp_path, monkeypatch, capsys):
+    """--deploy-gaps is a FILTER over the same checks, not a different report —
+    each entry covers one lane of 'committed but not live'. Each lane is stubbed to
+    report its own name, so a lane that drops out (or one that sneaks in) changes
+    the set the subset and the flag actually return."""
     from empirica.cli.command_handlers import doctor as d
 
-    src = inspect.getsource(d.deploy_gap_checks)
-    for lane in (
-        "check_unreleased_commits",  # committed, not released
-        "check_cli_matches_checkout",  # released, not what this shell runs
-        "check_plugin_freshness",  # released, not the deployed plugin
-    ):
-        assert lane in src, f"deploy-gap lane missing: {lane}"
+    for lane in _DEPLOY_GAP_LANES:
+        monkeypatch.setattr(d, lane, lambda *a, _n=lane, **k: Check(_n, PASS))
 
-    handler = inspect.getsource(d.handle_doctor_command)
-    assert "deploy_gap_checks(cwd)" in handler, "the flag no longer routes to the subset"
+    assert [c.name for c in d.deploy_gap_checks(tmp_path)] == list(_DEPLOY_GAP_LANES)
+
+    def _full_run(*a, **k):
+        raise AssertionError("--deploy-gaps ran the full check list")
+
+    monkeypatch.setattr(d, "run_all_checks", _full_run)
+    monkeypatch.chdir(tmp_path)
+    d.handle_doctor_command(types.SimpleNamespace(deploy_gaps=True, output="json"))
+    reported = json.loads(capsys.readouterr().out)["checks"]
+    assert [c["name"] for c in reported] == list(_DEPLOY_GAP_LANES), "the flag no longer routes to the subset"

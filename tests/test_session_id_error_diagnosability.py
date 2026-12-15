@@ -349,17 +349,29 @@ def test_a_rejected_id_raises_the_typed_error_not_a_bare_ValueError(monkeypatch)
     assert issubclass(sr.InvalidSessionIdError, ValueError)
 
 
-def test_bad_input_is_captured_at_low_severity_not_high():
+def test_bad_input_is_captured_at_low_severity_not_high(monkeypatch):
     """LOW, not silent. A flood of rejected ids is worth seeing (a broken caller,
     a bad script) — only the severity was wrong, so dropping the capture entirely
-    would trade one blind spot for another.
+    would trade one blind spot for another. Drives `handle_cli_error` with a stub
+    auto-capture service and reads the severity each error was filed at.
     """
-    import inspect
-
+    import empirica.core.issue_capture as ic
     from empirica.cli import cli_utils
+    from empirica.utils.session_resolver import InvalidSessionIdError
 
-    src = inspect.getsource(cli_utils.handle_cli_error)
+    captured: list = []
 
-    assert "InvalidSessionIdError" in src, "the handler must distinguish rejected input from a defect"
-    assert "IssueSeverity.LOW" in src
-    assert "IssueSeverity.HIGH" in src, "genuine failures must still capture HIGH"
+    class _Service:
+        def capture_error(self, **kwargs):
+            captured.append(kwargs["severity"])
+            return None
+
+    monkeypatch.setattr(ic, "get_auto_capture", lambda: _Service())
+    monkeypatch.setattr(cli_utils, "_ERROR_REPORTED", [])
+
+    cli_utils.handle_cli_error(InvalidSessionIdError("no-such-session"), "goals-list")
+    cli_utils.handle_cli_error(RuntimeError("a real defect"), "goals-list")
+
+    assert captured == [ic.IssueSeverity.LOW, ic.IssueSeverity.HIGH], (
+        "rejected input must be captured LOW, and a genuine failure must still capture HIGH"
+    )

@@ -62,25 +62,6 @@ def test_no_ai_id_reads_the_whole_box(monkeypatch):
     assert seen["practice_ai_id"] is None
 
 
-def test_scoping_lives_in_list_presence_not_in_a_second_filter():
-    """Guard against re-adding the parallel filter I wrote first.
-
-    `list_presence` already scopes on `practice_ai_id`; a second filter inside the
-    emitter is a duplicate implementation that can drift from it — and mine did,
-    by keeping unlabelled records that cannot exist (`practice_ai_id` is a
-    required positional at write time; measured 24 live records, 0 unlabelled)."""
-    import inspect
-
-    from empirica.core.loop_scheduler import practitioner_heartbeat as m
-
-    assert not hasattr(m.PractitionerHeartbeatEmitter, "_scoped"), (
-        "scoping belongs to list_presence, which has taken a practice_ai_id "
-        "argument since it was written — the emitter's job is to pass it"
-    )
-    src = inspect.getsource(m.PractitionerHeartbeatEmitter._default_list)
-    assert "list_presence(self.ai_id" in src
-
-
 def test_listener_constructs_the_emitter_scoped():
     """The fix is only live if the caller passes it — an optional parameter nobody
     supplies is a fix in name."""

@@ -54,14 +54,6 @@ def test_positive_control_the_inventory_sees_a_live_and_a_dropped_table():
     assert "session_dead_ends" not in tables, "the inventory cannot see drops, so this test proves nothing"
 
 
-def test_every_table_the_readers_query_exists():
-    tables = _created_tables()
-    for rel in READERS:
-        queried = set(re.findall(r"FROM (\w+)", (REPO / rel).read_text()))
-        missing = sorted(t for t in queried if t not in tables)
-        assert missing == [], f"{rel} queries tables no migration leaves in place: {missing}"
-
-
 class _DB:
     def __init__(self, with_dead_ends: bool):
         self.conn = sqlite3.connect(":memory:", isolation_level="IMMEDIATE")

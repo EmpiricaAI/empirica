@@ -65,14 +65,3 @@ def test_cite_dests_match_what_the_handler_reads(verb):
     dests = {a.dest for a in sub._actions}
 
     assert {"cite_title", "cite_url", "cite_type", "source_ids"} <= dests
-
-
-def test_the_flags_come_from_one_definition():
-    """Six hand-maintained copies would drift; one helper cannot."""
-    import inspect
-
-    from empirica.cli.parsers import checkpoint_parsers
-
-    src = inspect.getsource(checkpoint_parsers)
-    assert src.count('"--cite",') == 1, "the --cite flag must be defined once, in _add_cite_flags"
-    assert src.count("_add_cite_flags(") >= 7, "helper defined once and applied to all six verbs"

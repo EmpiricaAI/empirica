@@ -61,12 +61,22 @@ def test_the_index_emits_an_audience_so_the_guard_is_not_vacuous():
     assert classify_audience("docs\\human\\end-users\\GUIDE.md") == "user", "windows separators"
 
 
-def test_the_cli_classifier_does_not_carry_its_own_copy_of_the_rule():
-    """Two hand-maintained copies of a classifier drift. One definition."""
-    import inspect
+def test_the_cli_classifier_does_not_carry_its_own_copy_of_the_rule(monkeypatch):
+    """Two hand-maintained copies of a classifier drift. One definition.
 
+    The agent must answer whatever the canonical rule answers: the same verdict on
+    real paths, and the rule's verdict even when the rule changes under it."""
     from empirica.cli.command_handlers.docs_commands import EpistemicDocsAgent
+    from empirica.core.docs import semantic_scan
 
-    body = inspect.getsource(EpistemicDocsAgent._classify_audience)
-    assert "classify_audience" in body, "must delegate"
-    assert "human/end-users" not in body, "must not re-implement the rule"
+    agent = object.__new__(EpistemicDocsAgent)  # the classifier reads no instance state
+    paths = (
+        "docs/human/end-users/QUICKSTART.md",
+        "docs/human/developers/CLI.md",
+        "docs/architecture/DISPATCH_BUS.md",
+        "README.md",
+    )
+    assert [agent._classify_audience(p) for p in paths] == [semantic_scan.classify_audience(p) for p in paths]
+
+    monkeypatch.setattr(semantic_scan, "classify_audience", lambda _p: "rule-changed-here")
+    assert agent._classify_audience("docs/human/end-users/QUICKSTART.md") == "rule-changed-here", "must delegate"

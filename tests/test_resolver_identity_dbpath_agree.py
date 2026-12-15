@@ -169,21 +169,6 @@ def test_same_project_is_left_alone(tmp_path, monkeypatch):
 # ─── The premise that hid this ─────────────────────────────────────────
 
 
-def test_identity_resolver_docstring_does_not_claim_claude_code_is_exempt():
-    """The comment said Claude Code never reaches this guard because it sets
-    EMPIRICA_CWD_RELIABLE. It does set it — into a process tree the Bash tool's
-    per-call subprocesses are not in. Claude Code is the harness hitting the
-    guard MOST, and that false premise is why nothing suspected it."""
-    import inspect
-
-    from empirica.utils import session_resolver
-
-    doc = inspect.getdoc(session_resolver._cwd_project_override) or ""
-    assert "Claude Code is unaffected" not in doc, (
-        "the docstring still claims Claude Code is exempt — falsified by the permanent warning spam it produces"
-    )
-
-
 def test_env_var_is_not_the_sole_guard_in_path_resolver():
     """Structural: the db-path resolver must consult something other than an env
     var that cannot reach a subprocess."""

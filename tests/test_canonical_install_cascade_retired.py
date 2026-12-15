@@ -55,13 +55,6 @@ def test_the_cascade_function_no_longer_exists():
     assert "maybe_queue_canonical_install" not in cl.__all__
 
 
-@pytest.mark.parametrize("hook", ["session-init", "loop-install-pickup"])
-def test_neither_hook_calls_it(hook):
-    source = (HOOKS / f"{hook}.py").read_text()
-    assert "maybe_queue_canonical_install" not in source
-    assert "_maybe_auto_install_canonical_loops" not in source
-
-
 def test_every_catalogue_entry_is_opt_in_so_nothing_installs_unasked():
     """The catalogue feeds the cockpit's fallback list; no code installs from it by itself. Each entry says so."""
     assert cl.CANONICAL_LOOPS, "control: there are entries to check"

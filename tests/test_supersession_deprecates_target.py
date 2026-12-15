@@ -106,15 +106,31 @@ def test_a_failure_never_breaks_the_log_that_carried_the_edge(db):
     assert "not deprecated" in note, "and must say the target is still live"
 
 
-def test_other_relations_do_not_deprecate(db):
+@pytest.mark.parametrize("relation", ["related", "evidence"])
+def test_other_relations_do_not_deprecate(db, monkeypatch, relation):
     """Only `invalidates` carries this meaning.
 
     `related` or `evidence` pointing at a finding must leave it alone —
-    otherwise citing an artifact would silently kill it.
+    otherwise citing an artifact would silently kill it. Driven through
+    `_wire_edges`, the path every logged edge takes.
     """
-    import inspect
-
     from empirica.cli.command_handlers import graph_commands
 
-    src = inspect.getsource(graph_commands._wire_edges)
-    assert 'relation == "invalidates"' in src, "the side effect must be gated on the relation"
+    monkeypatch.setattr(graph_commands, "_store_edge", lambda *a, **k: None)
+
+    wired, warnings = graph_commands._wire_edges(db, [{"from": "n", "to": "old", "relation": relation}], {"n": "new"})
+
+    assert wired == 1 and warnings == [], "positive control: the edge itself was wired"
+    assert db.resolved == [], f"a `{relation}` edge deprecated its target"
+    assert db.conn.execute("SELECT is_resolved FROM project_findings WHERE id = 'old'").fetchone()[0] == 0
+
+
+def test_an_invalidates_edge_wired_the_same_way_does_deprecate(db, monkeypatch):
+    """Positive control for the test above: same path, the one relation that deprecates."""
+    from empirica.cli.command_handlers import graph_commands
+
+    monkeypatch.setattr(graph_commands, "_store_edge", lambda *a, **k: None)
+
+    graph_commands._wire_edges(db, [{"from": "n", "to": "old", "relation": "invalidates"}], {"n": "new"})
+
+    assert [r[0] for r in db.resolved] == ["old"]

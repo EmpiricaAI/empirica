@@ -272,18 +272,34 @@ def test_defaults_are_applied_when_no_status_given():
     assert "accepted" in outbox
 
 
-def test_help_text_and_the_known_list_read_the_same_definition():
+def _poll_status_help() -> str:
+    """The `--status` help of `mailbox poll`, as the registered parser renders it."""
+    from empirica.cli.parsers import mailbox_parsers
+
+    root = argparse.ArgumentParser()
+    mailbox_parsers.add_mailbox_parsers(root.add_subparsers())
+
+    def _sub(parser, name):
+        return next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices[name]
+
+    poll = _sub(_sub(root, "mailbox"), "poll")
+    return next(a for a in poll._actions if "--status" in a.option_strings).help
+
+
+def test_help_text_and_the_known_list_read_the_same_definition(monkeypatch):
     """They were two sources of truth, and only the help text knew the answer.
 
     Still built from the constant. The constant is a hint now rather than a gate,
-    but a help text that hand-lists statuses would drift from it just as before.
+    but a help text that hand-lists statuses would drift from it just as before:
+    a status added to the constant must appear in the help without touching it.
     """
-    import inspect
-
     from empirica.cli.parsers import mailbox_parsers
 
-    src = inspect.getsource(mailbox_parsers.add_mailbox_parsers)
-    assert "VALID_POLL_STATUSES" in src, "help text must be built from the constant, not hand-listed"
+    help_text = _poll_status_help()
+    assert all(s in help_text for s in VALID_POLL_STATUSES)
+
+    monkeypatch.setattr(mailbox_parsers, "VALID_POLL_STATUSES", (*VALID_POLL_STATUSES, "zz_added_to_the_constant"))
+    assert "zz_added_to_the_constant" in _poll_status_help(), "help text must be built from the constant"
 
 
 def test_the_help_no_longer_claims_an_unrecognised_value_is_an_error():
@@ -291,14 +307,11 @@ def test_the_help_no_longer_claims_an_unrecognised_value_is_an_error():
 
     A help text describing the previous contract is the two-sources-of-truth
     defect again, one layer out — and this one is read by a human deciding what
-    to type.
+    to type. Read from the rendered help, which is what that human sees.
     """
-    import inspect
-
-    from empirica.cli.parsers import mailbox_parsers
-
-    src = inspect.getsource(mailbox_parsers.add_mailbox_parsers)
-    assert "an error, not an empty result" not in src
+    help_text = _poll_status_help()
+    assert "an error, not an empty result" not in help_text
+    assert "passed through" in help_text, "positive control: the help states the current contract"
 
 
 # --- the defaults are a REPORT, not a wake filter -----------------------------
