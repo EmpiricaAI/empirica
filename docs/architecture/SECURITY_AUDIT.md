@@ -127,7 +127,7 @@ The Phase 1 audit aligns with:
 
 | Framework | Article / Clause | Requirement |
 |---|---|---|
-| **EU AI Act** | Art. 15(4) | Accuracy, robustness, cybersecurity — known-vulnerability monitoring |
+| **EU AI Act** | Art. 15(5) | Cybersecurity — known-vulnerability monitoring |
 | **ISO/IEC 42001** | 8.4 | AI system development — vulnerability management |
 | **GDPR** | Art. 32 | Security of processing — appropriate technical measures |
 

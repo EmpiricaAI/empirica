@@ -7,7 +7,7 @@ report **PASS**, which is strictly worse: a pass reads as *no secrets* and means
 
 Measured: a LIVE cortex admin key (`ctx_empirica_adm_<32 hex>`, verified HTTP 200)
 sat in 9 artifacts of this practice's graph, and the stock detector set scored it
-**0 findings**. So a check mapped to EU AI Act Art. 15(4) and GDPR Art. 32 would
+**0 findings**. So a check mapped to EU AI Act Art. 15(5) and GDPR Art. 32 would
 have gone green over a live credential.
 
 These tests are the positive control for `security/trufflehog-detectors.yaml`.

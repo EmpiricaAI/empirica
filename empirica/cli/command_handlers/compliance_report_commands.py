@@ -44,14 +44,14 @@ REGULATORY_MAP: dict[str, dict[str, Any]] = {
     "tests": {
         "check": "Test suite (pytest)",
         "frameworks": {
-            "eu_ai_act": {"article": "Art. 15(3)", "requirement": "Robustness — functional verification"},
+            "eu_ai_act": {"article": "Art. 15(4)", "requirement": "Robustness — functional verification"},
             "iso_42001": {"clause": "8.5", "requirement": "AI system testing and validation"},
         },
     },
     "dep_audit": {
         "check": "Dependency audit (pip-audit)",
         "frameworks": {
-            "eu_ai_act": {"article": "Art. 15(4)", "requirement": "Cybersecurity — supply chain security"},
+            "eu_ai_act": {"article": "Art. 15(5)", "requirement": "Cybersecurity — supply chain security"},
             "iso_42001": {"clause": "A.7.5", "requirement": "Third-party components management"},
             "gdpr": {"article": "Art. 32", "requirement": "Security of processing — dependency integrity"},
         },
@@ -59,7 +59,7 @@ REGULATORY_MAP: dict[str, dict[str, Any]] = {
     "security_scan": {
         "check": "SAST security scan (semgrep OWASP)",
         "frameworks": {
-            "eu_ai_act": {"article": "Art. 15(4)", "requirement": "Cybersecurity — OWASP vulnerability scanning"},
+            "eu_ai_act": {"article": "Art. 15(5)", "requirement": "Cybersecurity — OWASP vulnerability scanning"},
             "iso_42001": {"clause": "8.4", "requirement": "AI system development — secure coding practices"},
             "gdpr": {"article": "Art. 25", "requirement": "Data protection by design and by default"},
         },
@@ -67,7 +67,7 @@ REGULATORY_MAP: dict[str, dict[str, Any]] = {
     "secret_scan": {
         "check": "Secret/credential scan (trufflehog)",
         "frameworks": {
-            "eu_ai_act": {"article": "Art. 15(4)", "requirement": "Cybersecurity — credential leak prevention"},
+            "eu_ai_act": {"article": "Art. 15(5)", "requirement": "Cybersecurity — credential leak prevention"},
             "iso_42001": {"clause": "A.7.5", "requirement": "Third-party components management — credential hygiene"},
             "gdpr": {"article": "Art. 32", "requirement": "Security of processing — secret management"},
         },
@@ -98,14 +98,20 @@ REGULATORY_MAP: dict[str, dict[str, Any]] = {
     "release_chain": {
         "check": "Release chain integrity (publish verification)",
         "frameworks": {
-            "eu_ai_act": {"article": "Art. 10", "requirement": "Data governance — release traceability"},
+            "eu_ai_act": {
+                "article": "Annex IV, points 1(c) and 6",
+                "requirement": "Technical documentation — software versions and changes through the lifecycle (release traceability)",
+            },
             "iso_42001": {"clause": "8.6", "requirement": "Release management — deployment verification"},
         },
     },
     "repo_hygiene": {
         "check": "Repository hygiene (git compliance)",
         "frameworks": {
-            "eu_ai_act": {"article": "Art. 10", "requirement": "Data governance — version control and traceability"},
+            "eu_ai_act": {
+                "article": "Annex IV, points 1(c) and 6",
+                "requirement": "Technical documentation — version control and traceability",
+            },
             "iso_42001": {"clause": "7.5", "requirement": "Documented information — configuration management"},
         },
     },
@@ -121,7 +127,10 @@ REGULATORY_MAP: dict[str, dict[str, Any]] = {
         "frameworks": {
             "eu_ai_act": {"article": "Art. 13", "requirement": "Transparency — interpretable AI output"},
             "iso_42001": {"clause": "9.1.2", "requirement": "Analysis and evaluation — decision traceability"},
-            "gdpr": {"article": "Art. 22(3)", "requirement": "Automated decision-making — right to explanation"},
+            "gdpr": {
+                "article": "Art. 22(3)",
+                "requirement": "Automated decision-making — safeguards: human intervention, expressing one's view, contesting the decision",
+            },
         },
     },
     "discipline": {

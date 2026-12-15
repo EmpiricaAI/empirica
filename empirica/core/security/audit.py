@@ -124,7 +124,7 @@ def run_security_audit(
         "findings": findings,
         "summary": summary,
         "frameworks": {
-            "eu_ai_act": "Art. 15(4) — Cybersecurity (OWASP / supply-chain vulnerability scanning)",
+            "eu_ai_act": "Art. 15(5) — Cybersecurity (OWASP / supply-chain vulnerability scanning)",
             "iso_42001": "8.4 — AI system development — secure coding practices",
             "gdpr": "Art. 32 — Security of processing — known-vulnerability remediation",
         },
