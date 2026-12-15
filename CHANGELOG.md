@@ -5,6 +5,27 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.10] - 2026-12-15
+
+### Highlights
+
+- **`goals-ready` answers what to do next, out of the box.** Plain `goals-ready` now shows the ranked workload; the optional beads view moves behind `--beads`.
+
+### Changed
+
+- **`goals-ready` shows the ranked workload by default.** It was the beads integration: it ran `bd` (5 seconds on a
+  busy machine) and answered "BEADS not available" wherever bd is not installed. `goals-ready --beads` gives the beads
+  view with its thresholds; `--workload` keeps working.
+- **Compliance references corrected.** EU AI Act cybersecurity is Art. 15(5) and robustness Art. 15(4); release and
+  repository traceability map to Annex IV points 1(c) and 6; the GDPR Art. 22(3) row names its actual safeguards.
+
+### Fixed
+
+- The cockpit's confirmation menu (update, Claude, restart sessions) no longer holds a background process for ten
+  seconds on every confirm.
+- Test suite: eight command-contract checks that could never run now do; eight duplicate source-text tests are removed and
+  eleven rewritten to check behaviour; the slowest tests are faster.
+
 ## [1.18.9] - 2026-12-13
 
 ### Highlights

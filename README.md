@@ -449,16 +449,16 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.9
+## What's New in 1.18.10
 
-- **The old project types are retired.** Projects still typed `software`, `product`, `application` or `feature` become unclassified and keep the old name as a tag; `documentation` becomes `content`. Each practice converts its own projects at its next start.
+- **`goals-ready` answers what to do next, out of the box.** Plain `goals-ready` now shows the ranked workload; the optional beads view moves behind `--beads`.
 
-All 6 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.9** — The old project types are retired. Projects still typed `software`, `product`, `application` or `feature` become unclassified and keep the old name as a ta…
 - **1.18.8** — A check that did not run no longer reads as a pass. Security scans, the dependency audit and a dozen quieter places that used to turn a failure into a clea…
-- **1.18.7** — Nothing reaches Cortex by default: an artifact written without a visibility is now local, in the database as well as in the code, and rows that were alread…
 
 ## What's Coming
 

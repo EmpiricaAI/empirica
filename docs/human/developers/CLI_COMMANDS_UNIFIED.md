@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.18.9
-**Generated:** 2026-12-13 11:59:29 UTC
+**Framework version:** 1.18.10
+**Generated:** 2026-12-15 11:10:55 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -559,7 +559,7 @@ Surface goals created by OTHER AIs in this project (via git notes sync). Use for
 
 #### `empirica goals-ready`
 
-Find work that's ready to start — open goals/tasks with their dependencies satisfied AND your current epistemic state meets the confidence/uncertainty thresholds. Wraps BEADS priority filtering with empirica's vector gates. Use when asking "what can I tackle next?" rather than scrolling goals-list manually.
+What asks this practice for an action, ranked: goals, tasks, messages awaiting a reply, due items, blocking unknowns and assumptions, open falsifiers, notes, decisions to grade, sources to review; each with a suggested action (do_now, ask, close, later). Use when asking "what can I tackle next?". --beads shows the optional beads ready-work view instead.
 
 **Arguments:**
 
@@ -570,11 +570,13 @@ Find work that's ready to start — open goals/tasks with their dependencies sat
 - `--max-uncertainty` — optional · type=`float` · default=`0.3`
   Maximum uncertainty threshold (0.0-1.0)
 - `--min-priority` — optional · type=`int`
-  Minimum BEADS priority (1, 2, or 3)
+  With --beads: minimum BEADS priority (1, 2, or 3)
+- `--beads` — optional · flag
+  The beads ready-work view (needs the optional bd CLI), filtered by --min-confidence, --max-uncertainty and --min-priority, instead of the ranked workload
 - `--workload` — optional · flag
-  One ranked list of everything that asks this practice for an action (goals, tasks, messages awaiting a reply, due items, blocking unknowns and assumptions, open falsifiers, notes, decisions to grade, sources to review), each with a suggested action: do_now, ask, close or later. Nothing is closed for you.
+  The ranked workload (the default since 1.18.10; kept so existing commands keep working). Nothing is closed for you.
 - `--no-mail` — optional · flag
-  With --workload: skip the mailbox poll (no network)
+  Skip the mailbox poll (no network)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag
