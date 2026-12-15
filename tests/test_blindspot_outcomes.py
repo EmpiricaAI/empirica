@@ -21,6 +21,8 @@ from empirica.data.migrations.migrations import migration_053_blindspot_events
 def _db(goal_tree):
     conn = sqlite3.connect(":memory:")
     migration_053_blindspot_events(conn.cursor())
+    # every store has sessions: outcomes are resolved across the practice's sessions since 1.19
+    conn.execute("CREATE TABLE sessions (session_id TEXT, project_id TEXT)")
     conn.commit()
     return types.SimpleNamespace(conn=conn, goals=types.SimpleNamespace(get_goal_tree=lambda sid: goal_tree))
 
@@ -95,3 +97,12 @@ def test_fail_open():
 
     assert resolve_blindspot_outcomes(Boom(), "sess") == 0
     assert mark_blindspot_regretted(Boom(), "sess", "s1") == 0
+
+
+def test_a_blindspot_surfaced_before_a_compaction_is_resolved_after_it():
+    """1.19 (goal b7b089cf): surfaced in the session before a compaction, resolved at a POSTFLIGHT in the next one."""
+    db = _db(_tree(goal_status="completed"))
+    db.conn.executemany("INSERT INTO sessions VALUES (?, 'P')", [("before",), ("after",)])
+    persist_blindspot_candidates(db, "before", "tx", [_cand()], "check")
+    resolve_blindspot_outcomes(db, "after")
+    assert _outcome(db) == "dismissed"

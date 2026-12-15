@@ -236,12 +236,18 @@ class GoalDataRepository(BaseRepository):
         Returns:
             List of goal dicts, each with 'subtasks' list
         """
+        # This session's goals, and the practice's goals in progress: a goal opened before a compaction (a new session)
+        # vanished from CHECK's intent gaps, blindspot-scan and the session snapshot (1.19, goal b7b089cf).
         cursor = self._execute(
             """
             SELECT id, objective, status, scope, estimated_complexity
-            FROM goals WHERE session_id = ? ORDER BY created_timestamp
+            FROM goals
+            WHERE session_id = ?
+               OR (status = 'in_progress' AND project_id IS NOT NULL
+                   AND project_id = (SELECT project_id FROM sessions WHERE session_id = ?))
+            ORDER BY created_timestamp
         """,
-            (session_id,),
+            (session_id, session_id),
         )
 
         goals = []

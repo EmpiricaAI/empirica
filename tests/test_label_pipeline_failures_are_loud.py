@@ -31,6 +31,7 @@ def test_a_missing_table_is_quiet(caplog):
 def test_schema_drift_warns_with_the_cause(caplog):
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE blindspot_events (session_id TEXT)")  # no outcome column
+    conn.execute("CREATE TABLE sessions (session_id TEXT, project_id TEXT)")  # every store has it (read since 1.19)
     with caplog.at_level(logging.WARNING):
         assert outcomes.resolve_blindspot_outcomes(_DB(conn), "s") == 0
     assert "resolve_blindspot_outcomes FAILED" in caplog.text

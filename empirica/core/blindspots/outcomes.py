@@ -42,36 +42,42 @@ def resolve_blindspot_outcomes(db, session_id: str) -> int:
     Fail-open: returns the number of rows updated, or 0 on any error.
     """
     try:
+        # Surfaced in any session of this practice, not only this one: a compaction starts a new session, and blindspots
+        # raised before it stayed 'surfaced' for ever (1.19, goal b7b089cf). Each is judged against the goal tree of the
+        # session that raised it, where its goal lives.
         cur = db.conn.execute(
-            "SELECT DISTINCT subtask_id FROM blindspot_events WHERE session_id = ? AND outcome = 'surfaced'",
-            (session_id,),
+            "SELECT DISTINCT session_id, subtask_id FROM blindspot_events WHERE outcome = 'surfaced' AND ("
+            "session_id = ? OR session_id IN (SELECT s2.session_id FROM sessions s1 JOIN sessions s2 "
+            "ON s2.project_id = s1.project_id WHERE s1.session_id = ? AND s1.project_id IS NOT NULL))",
+            (session_id, session_id),
         )
-        surfaced = {row[0] for row in cur.fetchall()}
+        surfaced = [(row[0], row[1]) for row in cur.fetchall()]
         if not surfaced:
             return 0
 
-        # subtask_id -> (engaged, goal_terminal)
+        # (session_id, subtask_id) -> (engaged, goal_terminal)
         state: dict = {}
-        for goal in db.goals.get_goal_tree(session_id) or []:
-            gterm = (goal.get("status") or "").strip().lower() in _TERMINAL_GOAL_STATUS
-            for st in goal.get("subtasks") or []:
-                engaged = (
-                    bool(st.get("findings") or st.get("unknowns") or st.get("dead_ends"))
-                    or (st.get("status") or "").strip().lower() in _ENGAGED_TASK_STATUS
-                )
-                state[st.get("subtask_id")] = (engaged, gterm)
+        for event_session in {sess for sess, _ in surfaced}:
+            for goal in db.goals.get_goal_tree(event_session) or []:
+                gterm = (goal.get("status") or "").strip().lower() in _TERMINAL_GOAL_STATUS
+                for st in goal.get("subtasks") or []:
+                    engaged = (
+                        bool(st.get("findings") or st.get("unknowns") or st.get("dead_ends"))
+                        or (st.get("status") or "").strip().lower() in _ENGAGED_TASK_STATUS
+                    )
+                    state[(event_session, st.get("subtask_id"))] = (engaged, gterm)
 
         now = time.time()
         updated = 0
-        for sid in surfaced:
-            engaged, gterm = state.get(sid, (False, False))
+        for event_session, sid in surfaced:
+            engaged, gterm = state.get((event_session, sid), (False, False))
             outcome = "acknowledged" if engaged else ("dismissed" if gterm else None)
             if outcome is None:
                 continue
             db.conn.execute(
                 "UPDATE blindspot_events SET outcome = ?, resolved_timestamp = ? "
                 "WHERE session_id = ? AND subtask_id = ? AND outcome = 'surfaced'",
-                (outcome, now, session_id, sid),
+                (outcome, now, event_session, sid),
             )
             updated += 1
         if updated:
