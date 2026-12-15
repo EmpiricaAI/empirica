@@ -71,6 +71,17 @@ def _load_checkpoint_vectors(session_id: str | None, verbose: bool) -> tuple[dic
     return vectors, checkpoint_data
 
 
+def _session_exists(session_id: str) -> bool:
+    """Whether a sessions row exists for this id."""
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase()
+    try:
+        return db.conn.execute("SELECT 1 FROM sessions WHERE session_id = ?", (session_id,)).fetchone() is not None
+    finally:
+        db.close()
+
+
 def handle_assess_state_command(args):
     """
     Capture sessionless epistemic state (fresh measurement without session context).
@@ -106,6 +117,16 @@ def handle_assess_state_command(args):
             if prompt:
                 print(f"   Context: {prompt[:60]}...")
             print("=" * 70)
+
+        # A session id names a session that must exist: has_session was 'an id was given', so a made-up id read as a live
+        # session (ecodex, prop_v27nhldr7jhgfad4mmrol4vbqe). An unknown id answers not found, as sessions-show does.
+        if session_id and not _session_exists(session_id):
+            error = f"session {session_id} not found"
+            if output_format == "json":
+                print(json.dumps({"ok": False, "error": error, "session_id": session_id}))
+            else:
+                print(f"❌ {error}")
+            return 1
 
         # If session_id provided, load last checkpoint as reference
         vectors, checkpoint_data = _load_checkpoint_vectors(session_id, verbose)
