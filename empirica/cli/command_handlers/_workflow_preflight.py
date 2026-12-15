@@ -892,13 +892,22 @@ def _feedback_extract_retrospective(cursor, session_id):
 
     Returns (feedback_dict, pf_meta) or (None, None) if no retrospective found.
     """
+    # The previous transaction may have closed in an earlier session (a compaction starts a new one): the latest POSTFLIGHT
+    # by this AI in this practice, not only this session's, so its feedback and gate survive a compaction (1.19, b7b089cf).
     cursor.execute(
         """
         SELECT reflex_data FROM reflexes
-        WHERE session_id = ? AND phase = 'POSTFLIGHT'
+        WHERE phase = 'POSTFLIGHT' AND (
+            session_id = ?
+            OR session_id IN (
+                SELECT s2.session_id FROM sessions s1
+                JOIN sessions s2 ON s2.ai_id = s1.ai_id AND s2.project_id = s1.project_id
+                WHERE s1.session_id = ? AND s1.project_id IS NOT NULL
+            )
+        )
         ORDER BY timestamp DESC LIMIT 1
     """,
-        (session_id,),
+        (session_id, session_id),
     )
     pf_row = cursor.fetchone()
     if not (pf_row and pf_row[0]):
@@ -1051,9 +1060,9 @@ def _feedback_count_untriaged_notes(cursor, session_id, pf_meta):
     try:
         prev_tx = (pf_meta or {}).get("transaction_id")
         if prev_tx:
-            row = cursor.execute(
-                "SELECT COUNT(*) FROM notes WHERE session_id = ? AND transaction_id = ? AND triaged = 0",
-                (session_id, prev_tx),
+            row = cursor.execute(  # a transaction id is unique: its notes, in whichever session they were written
+                "SELECT COUNT(*) FROM notes WHERE transaction_id = ? AND triaged = 0",
+                (prev_tx,),
             ).fetchone()
         else:
             row = cursor.execute(

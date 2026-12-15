@@ -23,6 +23,8 @@ def _reflexes_db() -> sqlite3.Connection:
     # the test fails, exactly as the bug would.
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE reflexes (session_id TEXT, phase TEXT, timestamp REAL, reflex_data TEXT)")
+    # PREFLIGHT reads the previous POSTFLIGHT across this AI's sessions in the practice (1.19), so a store has sessions.
+    conn.execute("CREATE TABLE sessions (session_id TEXT, ai_id TEXT, project_id TEXT)")
     return conn
 
 
