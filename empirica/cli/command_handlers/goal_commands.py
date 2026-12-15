@@ -2252,7 +2252,10 @@ def handle_goals_mark_stale_command(args):
             from empirica.data.session_database import SessionDatabase
 
             db = SessionDatabase()
+            _t0 = time.time()
             ok = db.goals.abandon_goal(goal_id, reason)
+            if ok:
+                _stamp_status_events(db.goals, goal_id, _t0)
             db.close()
             result = (
                 {
@@ -2388,7 +2391,10 @@ def handle_goals_activate_command(args):
 
         db = SessionDatabase()
         repo = GoalDataRepository(db.conn)
+        _t0 = time.time()
         activated = repo.activate_goal(goal_id, transaction_id=transaction_id)
+        if activated:
+            _stamp_status_events(repo, goal_id, _t0, transaction_id)
         current_status = None if activated else repo.goal_status(goal_id)
         db.close()
 
@@ -2476,7 +2482,10 @@ def handle_goals_reopen_command(args):
 
         db = SessionDatabase()
         repo = GoalDataRepository(db.conn)
+        _t0 = time.time()
         reopened = repo.reopen_goal(goal_id, reason=reason, transaction_id=transaction_id)
+        if reopened:
+            _stamp_status_events(repo, goal_id, _t0, transaction_id)
         db.close()
 
         if reopened:
@@ -3138,6 +3147,18 @@ def _gc_resolve_goal(goal_id, output_format):
     return goal, goal_id, beads_issue_id
 
 
+def _stamp_status_events(repo, goal_id, since, transaction_id=None) -> None:
+    """Stamp this transaction onto the goal_status_events rows the triggers just wrote (migration 087). Best-effort:
+    stamping must never fail the verb that changed the goal."""
+    stamp = getattr(repo, "stamp_status_events", None)
+    if stamp is None:
+        return
+    try:
+        stamp(goal_id, since, transaction_id)
+    except Exception as e:
+        logger.warning(f"goal status event not stamped: {e}")
+
+
 def _gc_mark_completed(goal_id, close_reason=None):
     """Update goal status to completed in the database, then mirror to Qdrant.
 
@@ -3167,6 +3188,7 @@ def _gc_mark_completed(goal_id, close_reason=None):
     from empirica.data.session_database import SessionDatabase
 
     db2 = SessionDatabase()
+    _t0 = time.time()
     reason_stored = False
     has_column = False
     try:
@@ -3187,6 +3209,7 @@ def _gc_mark_completed(goal_id, close_reason=None):
             (time.time(), goal_id),
         )
     db2.conn.commit()
+    _stamp_status_events(db2.goals, goal_id, _t0)
     # The note is the canonical log: a rebuild must be able to tell this goal was completed, and why.
     from empirica.core.canonical.empirica_git.goal_note_state import restamp_goal_note
 

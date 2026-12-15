@@ -1669,6 +1669,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Retire the legacy project types in this practice's own projects rows (David, 2026-12-13, goal 050341d2): documentation becomes content; software, product, application and feature map to several of the new types, so they become unclassified (NULL) and the old name is kept as a legacy-type:<name> tag. 15 of 26 practices asked on 2026-11-04 to re-type never answered, and most rows read 'product' only because migration 017 defaulted to it. Each practice runs this on its own store at its next start. Idempotent.",
         lambda cursor: migration_086_retire_legacy_project_types(cursor),
     ),
+    (
+        "087_goal_status_events",
+        "Goal status history (1.19, goal d8b13f2f): a goal_status_events table, and triggers on goals that record every creation, status change and archive change, whoever writes it (repository methods, the REST API, session code). The goal verbs that know the current transaction stamp it onto the rows their change wrote; a change from any other writer keeps a NULL transaction rather than a guessed one. Going forward only: no history is invented for existing goals. Idempotent.",
+        lambda cursor: migration_087_goal_status_events(cursor),
+    ),
 ]
 
 
@@ -3100,6 +3105,57 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+def migration_087_goal_status_events(cursor: sqlite3.Cursor):
+    """goal_status_events and the triggers that write it (goal d8b13f2f)."""
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS goal_status_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            goal_id TEXT NOT NULL,
+            event TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT,
+            at REAL NOT NULL,
+            transaction_id TEXT
+        )
+    """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_goal_status_events_goal ON goal_status_events(goal_id, at)")
+    now = "(julianday('now') - 2440587.5) * 86400.0"
+    cursor.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS trg_goal_status_created AFTER INSERT ON goals
+        BEGIN
+            INSERT INTO goal_status_events (goal_id, event, from_status, to_status, at)
+            VALUES (NEW.id, 'created', NULL, NEW.status, {now});
+        END
+    """
+    )
+    cursor.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS trg_goal_status_changed AFTER UPDATE OF status ON goals
+        WHEN OLD.status IS NOT NEW.status
+        BEGIN
+            INSERT INTO goal_status_events (goal_id, event, from_status, to_status, at)
+            VALUES (NEW.id, 'status', OLD.status, NEW.status, {now});
+        END
+    """
+    )
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(goals)").fetchall()}
+    if "archived" in cols:
+        cursor.execute(
+            f"""
+            CREATE TRIGGER IF NOT EXISTS trg_goal_archive_changed AFTER UPDATE OF archived ON goals
+            WHEN COALESCE(OLD.archived, 0) IS NOT COALESCE(NEW.archived, 0)
+            BEGIN
+                INSERT INTO goal_status_events (goal_id, event, from_status, to_status, at)
+                VALUES (NEW.id, CASE WHEN COALESCE(NEW.archived, 0) THEN 'archived' ELSE 'unarchived' END,
+                        NEW.status, NEW.status, {now});
+            END
+        """
+        )
 
 
 def migration_086_retire_legacy_project_types(cursor: sqlite3.Cursor):
