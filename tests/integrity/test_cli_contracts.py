@@ -145,6 +145,33 @@ def throwaway_practice(tmp_path):
     return tmp_path
 
 
+#: Listed as stateless but they read a session: under the suite's made-up EMPIRICA_INSTANCE_ID there is none, so they exited 1
+#: and their checks skipped everywhere (8 checks, test-suite check goal 07a08382). They are probed in a throwaway practice
+#: with a session created there, by --session-id.
+SESSION_BOUND = {"system-status", "epistemics-list"}
+
+
+@pytest.fixture(scope="module")
+def probe_session(tmp_path_factory):
+    """(practice path, session id) for the session-bound probes: a throwaway practice, never the checkout's store."""
+    practice = tmp_path_factory.mktemp("probe-practice")
+    subprocess.run(["git", "init", "-q"], cwd=practice, check=True)
+    created = _run_empirica(
+        "session-create", "--ai-id", "contract-probe", "--auto-init", "--output", "json", practice=practice
+    )
+    session_id = json.loads(created.stdout or "{}").get("session_id")
+    assert session_id, f"the probe session could not be created: {created.stdout[-300:]} {created.stderr[-300:]}"
+    return practice, session_id
+
+
+def _probe(command: str, probe_session) -> subprocess.CompletedProcess:
+    """One stateless probe; a session-bound command runs in the probe practice with its session."""
+    if command in SESSION_BOUND:
+        practice, session_id = probe_session
+        return _run_empirica(command, "--session-id", session_id, "--output", "json", practice=practice)
+    return _run_empirica(command, "--output", "json")
+
+
 @pytest.fixture(scope="module")
 def cli_parser():
     """The CLI's argument parser, built once per module (building it is what a spawned process pays for on every call)."""
@@ -194,9 +221,9 @@ class TestValidJson:
         assert result.returncode == 0 and "--output" in result.stdout
 
     @pytest.mark.parametrize("command", RUNNABLE_STATELESS)
-    def test_stateless_command_returns_valid_json(self, command):
+    def test_stateless_command_returns_valid_json(self, command, probe_session):
         """Stateless commands must return valid JSON on stdout."""
-        result = _run_empirica(command, "--output", "json")
+        result = _probe(command, probe_session)
 
         stdout = result.stdout.strip()
 
@@ -223,9 +250,9 @@ class TestOkField:
     """Successful JSON responses should include an 'ok' field."""
 
     @pytest.mark.parametrize("command", RUNNABLE_STATELESS)
-    def test_success_response_has_ok_field(self, command):
+    def test_success_response_has_ok_field(self, command, probe_session):
         """When a stateless command succeeds (rc=0) its JSON must have 'ok'."""
-        result = _run_empirica(command, "--output", "json")
+        result = _probe(command, probe_session)
 
         if result.returncode != 0:
             pytest.skip(f"{command} exited {result.returncode} -- not a success case")
@@ -264,9 +291,9 @@ class TestNoContradictoryState:
     ok:true alongside an auto-captured high-severity error."""
 
     @pytest.mark.parametrize("command", RUNNABLE_STATELESS)
-    def test_ok_true_has_no_top_level_error(self, command):
+    def test_ok_true_has_no_top_level_error(self, command, probe_session):
         """If ok:true, there must not be a top-level 'error' key."""
-        result = _run_empirica(command, "--output", "json")
+        result = _probe(command, probe_session)
 
         if result.returncode != 0 or not result.stdout.strip():
             pytest.skip(f"{command} did not succeed or produced no output")
@@ -285,14 +312,14 @@ class TestNoContradictoryState:
             )
 
     @pytest.mark.parametrize("command", RUNNABLE_STATELESS)
-    def test_ok_true_no_high_severity_auto_issues(self, command):
+    def test_ok_true_no_high_severity_auto_issues(self, command, probe_session):
         """If ok:true, the command must not have captured a high-severity issue while it ran. Issues already in the store
         (captured by other commands earlier) are not this command's contradiction: counting them made the probe fail on
         whatever this machine's practice holds (goal ea463a52)."""
         from datetime import datetime, timedelta, timezone
 
         started = datetime.now(timezone.utc) - timedelta(seconds=1)
-        result = _run_empirica(command, "--output", "json")
+        result = _probe(command, probe_session)
 
         if result.returncode != 0 or not result.stdout.strip():
             pytest.skip(f"{command} did not succeed or produced no output")
