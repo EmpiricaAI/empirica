@@ -199,11 +199,12 @@ empirica goals-resume <ID> --ai-id $(basename $PWD)
 empirica goals-claim --goal-id <ID>
 ```
 
-`goals-ready` shows goals you're epistemically ready to work on
-(combining BEADS dependency unblock state + your current vector state):
+`goals-ready` ranks what asks for your action: goals, tasks, messages awaiting a reply, due items. With BEADS,
+`goals-ready --beads` shows goals you're epistemically ready to work on (BEADS dependency state plus your vectors):
 
 ```bash
 empirica goals-ready
+empirica goals-ready --beads
 ```
 
 ---

@@ -2765,7 +2765,11 @@ def handle_goals_ready_command(args):
     """
     # The ranked workload is the default; the beads view only when asked for (goal 275ab726: plain goals-ready ran `bd`,
     # 5 s here, and answered "BEADS not available" where bd is not installed).
-    if getattr(args, "workload", False) or not getattr(args, "beads", False):
+    # A beads filter asks for the beads view: ignoring it under the workload returned an unfiltered list (1.18.10 sweep).
+    beads_filter = any(
+        getattr(args, k, None) is not None for k in ("min_confidence", "max_uncertainty", "min_priority")
+    )
+    if getattr(args, "workload", False) or not (getattr(args, "beads", False) or beads_filter):
         return _handle_workload(args)
     try:
         from empirica.data.session_database import SessionDatabase
@@ -2773,8 +2777,8 @@ def handle_goals_ready_command(args):
 
         # Session ID is optional - auto-detect active session if not provided
         session_id = getattr(args, "session_id", None)
-        min_confidence = getattr(args, "min_confidence", 0.7)
-        max_uncertainty = getattr(args, "max_uncertainty", 0.3)
+        min_confidence = 0.7 if getattr(args, "min_confidence", None) is None else args.min_confidence
+        max_uncertainty = 0.3 if getattr(args, "max_uncertainty", None) is None else args.max_uncertainty
         min_priority = getattr(args, "min_priority", None)
         output_format = getattr(args, "output", "json")
 

@@ -35,3 +35,19 @@ def test_beads_is_asked_for_and_never_reached_by_default(monkeypatch):
     assert calls == [], "the default never touches beads"
     gc.handle_goals_ready_command(SimpleNamespace(**{**vars(_args("--beads")), "session_id": "S", "output": "json"}))
     assert calls == ["beads"]
+
+
+def test_a_beads_filter_asks_for_the_beads_view(monkeypatch):
+    """1.18.10 sweep: --min-priority under the workload returned an unfiltered list with no warning."""
+    seen = []
+    monkeypatch.setattr(gc, "_handle_workload", lambda args: seen.append("workload") or 0)
+
+    class _Beads:
+        def is_available(self):
+            seen.append("beads")
+            return False
+
+    monkeypatch.setattr("empirica.integrations.beads.BeadsAdapter", _Beads)
+    args = SimpleNamespace(**{**vars(_args("--min-priority", "1")), "session_id": "S", "output": "json"})
+    gc.handle_goals_ready_command(args)
+    assert seen == ["beads"]

@@ -289,7 +289,7 @@ Output priority levels:
 - monitor: low-severity finding
 - safe:    no priority action
 
-Maps to: EU AI Act Art. 15(4), ISO 42001 8.4, GDPR Art. 32.
+Maps to: EU AI Act Art. 15(5), ISO 42001 8.4, GDPR Art. 32.
         """,
     )
     security_audit_parser.add_argument(

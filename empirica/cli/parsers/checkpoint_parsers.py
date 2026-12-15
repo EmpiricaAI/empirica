@@ -2352,14 +2352,12 @@ Example:
         "--session-id", required=False, help="Session UUID (auto-detects active session if not provided)"
     )
     goals_ready_parser.add_argument(
-        "--min-confidence", type=float, default=0.7, help="Minimum confidence threshold (0.0-1.0)"
+        "--min-confidence", type=float, default=None, help="Beads view: minimum confidence (0.0-1.0, default 0.7)"
     )
     goals_ready_parser.add_argument(
-        "--max-uncertainty", type=float, default=0.3, help="Maximum uncertainty threshold (0.0-1.0)"
+        "--max-uncertainty", type=float, default=None, help="Beads view: maximum uncertainty (0.0-1.0, default 0.3)"
     )
-    goals_ready_parser.add_argument(
-        "--min-priority", type=int, help="With --beads: minimum BEADS priority (1, 2, or 3)"
-    )
+    goals_ready_parser.add_argument("--min-priority", type=int, help="Beads view: minimum BEADS priority (1, 2, or 3)")
     goals_ready_parser.add_argument(
         "--beads",
         action="store_true",

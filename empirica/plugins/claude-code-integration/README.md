@@ -174,11 +174,11 @@ Checks that always run (the `check` ids in the JSON output), with the EU AI Act 
 | `type_safety` | pyright errors | Art. 15(1) |
 | `tech_docs` | documentation coverage (`docs-assess`) | Art. 11 |
 | `tech_docs_links` | broken relative links (`docs-link-check`) | Art. 11 |
-| `release_chain` | release channels published for the current version | Art. 10 |
+| `release_chain` | release channels published for the current version | Annex IV 1(c), 6 |
 | `discipline` | transaction and artifact process discipline | Art. 17 |
 | `ai_transparency` | `Co-Authored-By` attribution on recent commits | Art. 50 |
 | `decision_transparency` | rationale on logged decisions | Art. 13 |
-| `repo_hygiene` | license, changelog, `.gitignore`, release scripts, no tracked secrets, version file | Art. 10 |
+| `repo_hygiene` | license, changelog, `.gitignore`, release scripts, no tracked secrets, version file | Annex IV 1(c), 6 |
 | `epistemic_audit` | completeness of the transaction trail | Art. 12 |
 | `calibration` | grounded self-assessment accuracy | Art. 14 |
 | `governance_integrity` | the compliance control map itself | Art. 17 |

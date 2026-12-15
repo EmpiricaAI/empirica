@@ -56,7 +56,7 @@ project default > opt-out.
 
 ## Find Ready Work — `goals-ready`
 
-Once goals + BEADS are paired, `empirica goals-ready` shows goals you can pick
+Once goals + BEADS are paired, `empirica goals-ready --beads` shows goals you can pick
 up right now — combining BEADS dependency state with your current epistemic
 state. A goal surfaces when it is:
 
@@ -76,16 +76,16 @@ state. A goal surfaces when it is:
 
 ```bash
 # Default — show all ready goals
-empirica goals-ready
+empirica goals-ready --beads
 
 # Filter to high-confidence-needed work only
-empirica goals-ready --min-confidence 0.7 --max-uncertainty 0.3
+empirica goals-ready --beads --min-confidence 0.7 --max-uncertainty 0.3
 
 # Only show P1 BEADS issues
-empirica goals-ready --min-priority 1
+empirica goals-ready --beads --min-priority 1
 
 # JSON for scripting
-empirica goals-ready --output json
+empirica goals-ready --beads --output json
 ```
 
 `--session-id` is optional — auto-detected from the active session.

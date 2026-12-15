@@ -130,7 +130,7 @@ empirica goals-progress --goal-id <GOAL_ID>
 empirica goals-complete-task --task-id <ID> --evidence "commit abc123"
 empirica goals-complete --goal-id <GOAL_ID> --reason "Shipped + tested"
 
-# Find ready work (BEADS unblocked + epistemically fit)
+# What to work on next, ranked (add --beads for the BEADS ready-work view)
 empirica goals-ready
 ```
 

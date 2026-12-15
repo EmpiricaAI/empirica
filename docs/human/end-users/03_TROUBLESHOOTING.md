@@ -388,7 +388,7 @@ Error: Goal already claimed
 # Check goal status
 empirica goals-list
 
-# Find unclaimed goals
+# What to work on next (ranked)
 empirica goals-ready
 
 # Or resume an existing goal
