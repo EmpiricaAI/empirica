@@ -13,8 +13,8 @@ class Empirica < Formula
 
   desc "Epistemic self-assessment framework for AI agents"
   homepage "https://github.com/EmpiricaAI/empirica"
-  url "https://files.pythonhosted.org/packages/source/e/empirica/empirica-1.18.9.tar.gz"
-  sha256 "a05d6931f702b74b3132c4a90b3ca23f73e42bc9ca9daf0679292aca08a792fa"
+  url "https://files.pythonhosted.org/packages/source/e/empirica/empirica-1.18.10.tar.gz"
+  sha256 "a33a3ac96026817dd038192ac60c05c82b14cd02d7ec7cf2e6510324a2eb1ef1"
   license "MIT"
 
   depends_on "python@3.11"
@@ -49,7 +49,7 @@ class Empirica < Formula
 
   test do
     # Test that the CLI works
-    assert_match "1.18.9", shell_output("#{bin}/empirica --version")
+    assert_match "1.18.10", shell_output("#{bin}/empirica --version")
 
     # Test that key commands exist
     system "#{bin}/empirica", "session-create", "--help"
