@@ -127,13 +127,37 @@ def test_an_unreadable_store_serves_the_facts_unchanged(monkeypatch):
     assert len(pattern_retrieval.reconcile_eidetic_against_sqlite(_facts())) == 5
 
 
-def test_every_eidetic_reader_goes_through_the_one_filtering_search():
-    """Five readers call search_eidetic; the filter lives inside it, so none can skip it."""
-    import inspect
+def test_every_eidetic_reader_goes_through_the_one_filtering_search(monkeypatch):
+    """Five readers call search_eidetic; the filter lives inside it, so none can skip it. Asserted by behaviour (a source-text
+    pin was the only guard: breaking the call passed every other test, test-suite check goal 07a08382)."""
+    from types import SimpleNamespace
 
-    from empirica.core.qdrant import eidetic
+    from empirica.core.qdrant import eidetic, pattern_retrieval
 
-    source = inspect.getsource(eidetic.search_eidetic)
-    assert "reconcile_eidetic_against_sqlite(facts)[:limit]" in source
-    assert '"source_findings"' in source
-    assert "limit * 2" in source
+    point = lambda i, finding: SimpleNamespace(  # noqa: E731
+        id=i, score=0.9, payload={"content": f"fact {i}", "type": "fact", "source_findings": [finding]}
+    )
+    asked = {}
+
+    class _Client:
+        def collection_exists(self, name):
+            return True
+
+        def query_points(self, **kw):
+            asked["limit"] = kw["limit"]
+            # the retired fact ranks first: without the filter, the limit alone would serve it
+            return SimpleNamespace(points=[point(2, "f-retracted"), point(1, "f-live"), point(3, "f-live")])
+
+    monkeypatch.setattr(eidetic, "_check_qdrant_available", lambda: True)
+    monkeypatch.setattr(eidetic, "_get_qdrant_client", lambda: _Client())
+    monkeypatch.setattr(eidetic, "_get_embedding_safe", lambda q: [0.1])
+    monkeypatch.setattr(
+        pattern_retrieval,
+        "reconcile_eidetic_against_sqlite",
+        lambda facts: [f for f in facts if "f-retracted" not in f["source_findings"]],
+    )
+    out = eidetic.search_eidetic("p", "q", limit=1)
+    assert [f["id"] for f in out] == ["1"], "the retired fact is dropped and the limit applies after the filter"
+    assert asked["limit"] == 2, "over-fetched so retired facts do not eat the limit"
+    everything = eidetic.search_eidetic("p", "q", limit=5, include_resolved=True)
+    assert [f["id"] for f in everything] == ["2", "1", "3"], "history asked for: nothing filtered"
