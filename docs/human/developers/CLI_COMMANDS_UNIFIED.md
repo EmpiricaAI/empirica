@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.18.10
-**Generated:** 2026-12-15 11:10:55 UTC
+**Generated:** 2026-12-15 11:29:13 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -565,12 +565,12 @@ What asks this practice for an action, ranked: goals, tasks, messages awaiting a
 
 - `--session-id` — optional
   Session UUID (auto-detects active session if not provided)
-- `--min-confidence` — optional · type=`float` · default=`0.7`
-  Minimum confidence threshold (0.0-1.0)
-- `--max-uncertainty` — optional · type=`float` · default=`0.3`
-  Maximum uncertainty threshold (0.0-1.0)
+- `--min-confidence` — optional · type=`float`
+  Beads view: minimum confidence (0.0-1.0, default 0.7)
+- `--max-uncertainty` — optional · type=`float`
+  Beads view: maximum uncertainty (0.0-1.0, default 0.3)
 - `--min-priority` — optional · type=`int`
-  With --beads: minimum BEADS priority (1, 2, or 3)
+  Beads view: minimum BEADS priority (1, 2, or 3)
 - `--beads` — optional · flag
   The beads ready-work view (needs the optional bd CLI), filtered by --min-confidence, --max-uncertainty and --min-priority, instead of the ranked workload
 - `--workload` — optional · flag
