@@ -773,12 +773,13 @@ def _preflight_inject_avg_turns(session_id, resolved_project_path):
             """
             SELECT json_extract(reflex_data, '$.tool_call_count')
             FROM reflexes
-            WHERE session_id = ? AND phase = 'POSTFLIGHT'
+            WHERE phase = 'POSTFLIGHT'
+              AND (session_id = ? OR project_id = (SELECT project_id FROM sessions WHERE session_id = ?))
               AND json_extract(reflex_data, '$.tool_call_count') IS NOT NULL
             ORDER BY timestamp DESC
             LIMIT 20
         """,
-            (session_id,),
+            (session_id, session_id),  # the practice's last 20, not only this session's (1.19, b7b089cf)
         )
         past_counts = [row[0] for row in avg_cursor.fetchall() if row[0] and row[0] > 0]
         avg_db.close()

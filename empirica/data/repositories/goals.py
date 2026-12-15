@@ -369,12 +369,12 @@ class GoalDataRepository(BaseRepository):
             """
             SELECT id, objective, scope, status, created_timestamp
             FROM goals
-            WHERE session_id IN (SELECT session_id FROM sessions WHERE project_id = ?)
+            WHERE (project_id = ? OR session_id IN (SELECT session_id FROM sessions WHERE project_id = ?))
             AND is_completed = 0
             AND COALESCE(status, '') != 'abandoned'
             ORDER BY created_timestamp DESC
         """,
-            (project_id,),
+            (project_id, project_id),
         )
         incomplete_goals = [_decode(dict(row), "scope") for row in cursor.fetchall()]
         # Deduplicate by objective (same goal may be created across sessions)
@@ -388,13 +388,13 @@ class GoalDataRepository(BaseRepository):
                    SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) as completed_subtasks
             FROM goals g
             LEFT JOIN subtasks s ON g.id = s.goal_id
-            WHERE g.session_id IN (SELECT session_id FROM sessions WHERE project_id = ?)
+            WHERE (g.project_id = ? OR g.session_id IN (SELECT session_id FROM sessions WHERE project_id = ?))
             AND g.is_completed = 0
             AND COALESCE(g.status, '') != 'abandoned'
             GROUP BY g.id
             ORDER BY g.created_timestamp DESC
         """,
-            (project_id,),
+            (project_id, project_id),
         )
         active_goals = [_decode(dict(row), "scope", "goal_data") for row in cursor.fetchall()]
         # Deduplicate by objective (same goal may be created across sessions)
