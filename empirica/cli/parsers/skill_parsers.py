@@ -11,8 +11,26 @@ def add_skill_parsers(subparsers):
     skill_suggest_parser.add_argument("--verbose", action="store_true", help="Show detailed suggestions")
 
     # Skill fetch command
-    skill_fetch_parser = subparsers.add_parser("skill-fetch", help="Fetch and normalize a skill")
-    skill_fetch_parser.add_argument("--name", required=True, help="Skill name")
+    skill_fetch_parser = subparsers.add_parser(
+        "skill-fetch",
+        help="Fetch and normalize a skill; with --cortex, read the skills and prompt layers Cortex serves this seat",
+    )
+    skill_fetch_parser.add_argument(
+        "--name", help="Skill name (required with --url or --file; with --cortex, the skill or prompt layer to print)"
+    )
+    skill_fetch_parser.add_argument(
+        "--cortex",
+        action="store_true",
+        help=(
+            "Read from Cortex with this seat's sign-in, writing nothing: without --name, list the catalogue (skills with "
+            "their fetch path, prompt layers with version and sha256); with --name, print that skill's SKILL.md or that "
+            "prompt layer's markdown with its version. Exits 1 with a one-line reason when signed out or Cortex cannot "
+            "answer, so a caller can fall back to its cache"
+        ),
+    )
+    skill_fetch_parser.add_argument(
+        "--harness", help="With --cortex: the harness whose catalogue to read (e.g. ecodex)"
+    )
     skill_fetch_parser.add_argument("--url", help="URL to fetch skill from (markdown)")
     skill_fetch_parser.add_argument("--file", help="Local .skill archive file to load")
     skill_fetch_parser.add_argument("--tags", help="Comma-separated tags for the skill")

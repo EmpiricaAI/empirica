@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.18.10
-**Generated:** 2026-12-15 14:30:35 UTC
+**Generated:** 2026-12-16 00:11:18 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -4126,12 +4126,16 @@ Suggest skills for a task
 
 #### `empirica skill-fetch`
 
-Fetch and normalize a skill
+Fetch and normalize a skill; with --cortex, read the skills and prompt layers Cortex serves this seat
 
 **Arguments:**
 
-- `--name` — **required**
-  Skill name
+- `--name` — optional
+  Skill name (required with --url or --file; with --cortex, the skill or prompt layer to print)
+- `--cortex` — optional · flag
+  Read from Cortex with this seat's sign-in, writing nothing: without --name, list the catalogue (skills with their fetch path, prompt layers with version and sha256); with --name, print that skill's SKILL.md or that prompt layer's markdown with its version. Exits 1 with a one-line reason when signed out or Cortex cannot answer, so a caller can fall back to its cache
+- `--harness` — optional
+  With --cortex: the harness whose catalogue to read (e.g. ecodex)
 - `--url` — optional
   URL to fetch skill from (markdown)
 - `--file` — optional

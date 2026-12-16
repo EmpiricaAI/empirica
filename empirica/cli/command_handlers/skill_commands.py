@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from typing import Any
 
 from ..cli_utils import handle_cli_error, printed
@@ -178,12 +179,132 @@ def _fetch_skill_from_url(url: str, name: str, tags: list) -> dict:
     return parse_markdown_to_skill(resp.text, name=name, tags=tags)
 
 
+def _cortex_get(base_url: str, path: str, token: str, timeout: float = 15.0) -> tuple[int, str, dict]:
+    """GET ``path`` on Cortex with the seat's bearer: (status, body text, lower-cased headers). Network errors raise."""
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(f"{base_url.rstrip('/')}{path}", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            return resp.status, resp.read().decode("utf-8", "replace"), headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace") if e.fp else "", {}
+
+
+def _cortex_seat_token(loader) -> tuple[str | None, str | None]:
+    """(token, None) for this seat's Cortex sign-in, refreshed under the family's custody rule, or (None, reason)."""
+    from empirica.core.auth import cortex_oauth
+
+    if not loader.get_cortex_oauth().get("access_token"):
+        return None, "not signed in to Cortex; run `empirica auth login`"
+    refresh_cb, owner = cortex_oauth.custody_refresh(loader)
+    token = loader.cortex_access_token(refresh=refresh_cb)
+    if not token:
+        return None, f"the Cortex token expired and could not be refreshed (refresh belongs to the {owner})"
+    return token, None
+
+
+def _print_catalogue(base_url: str, harness: str | None, skills: list[dict], prompts: list[dict]) -> None:
+    print(f"Cortex {base_url}" + (f", harness {harness}" if harness else ""))
+    print(f"Skills ({len(skills)}):")
+    for s in skills:
+        print(f"  {s['name']}")
+    print(f"Prompt layers ({len(prompts)}):")
+    for p in prompts:
+        print(f"  {p['name']}  v{p['version']}  {str(p.get('sha256') or '')[:12]}")
+
+
+def _cortex_catalogue_read(args) -> int:
+    """skill-fetch --cortex: the catalogue Cortex serves this seat, or one skill or prompt layer from it (ecodex,
+    prop_w2kqkzeijnak7njnby5ugcm2sa). Read-only. Every failure is ok:false with a one-line reason and exit 1, never a
+    partial answer, so a harness's session-start hook can fall back to its cache."""
+    import hashlib
+    from urllib.parse import quote
+
+    from empirica.config.credentials_loader import get_credentials_loader
+    from empirica.core.auth import cortex_oauth
+
+    output = getattr(args, "output", "json")
+    name = getattr(args, "name", None)
+    harness = getattr(args, "harness", None)
+
+    def fail(reason: str) -> int:
+        if output == "json":
+            print(json.dumps({"ok": False, "error": reason}))
+        else:
+            sys.stderr.write(f"skill-fetch --cortex: {reason}\n")
+        return 1
+
+    loader = get_credentials_loader()
+    base_url, _ = cortex_oauth.resolve_cortex_url(loader)
+    token, reason = _cortex_seat_token(loader)
+    if not token:
+        return fail(reason or "no Cortex token")
+
+    query = f"?harness={quote(harness)}" if harness else ""
+    try:
+        status, body, _ = _cortex_get(base_url, f"/v1/catalogue{query}", token)
+    except Exception as e:
+        return fail(f"Cortex at {base_url} could not be reached: {e}")
+    if status != 200:
+        return fail(f"Cortex at {base_url} answered {status} for /v1/catalogue")
+    try:
+        catalogue = json.loads(body)
+    except ValueError:
+        return fail(f"Cortex at {base_url} returned a catalogue that is not JSON")
+    skills = [{"name": s.get("name"), "fetch": s.get("fetch")} for s in catalogue.get("skills") or []]
+    prompts = [
+        {k: p.get(k) for k in ("name", "layer", "version", "sha256", "fetch")} for p in catalogue.get("prompts") or []
+    ]
+
+    if not name:
+        result = {"ok": True, "url": base_url, "harness": harness, "skills": skills, "prompts": prompts}
+        if output == "json":
+            print(json.dumps(result))
+        else:
+            _print_catalogue(base_url, harness, skills, prompts)
+        return 0
+
+    layer = next((p for p in prompts if p.get("name") == name), None)
+    skill = next((s for s in skills if s.get("name") == name), None)
+    if layer is None and skill is None:
+        return fail(f"'{name}' is neither a skill nor a prompt layer in this seat's catalogue")
+    kind = "prompt" if layer is not None else "skill"
+    entry = layer if layer is not None else skill
+    path = entry.get("fetch") or (
+        f"/v1/prompts/{quote(name)}" if kind == "prompt" else f"/v1/skills/{quote(name)}?format=md"
+    )
+    try:
+        status, content, headers = _cortex_get(base_url, path, token)
+    except Exception as e:
+        return fail(f"Cortex at {base_url} could not be reached: {e}")
+    if status != 200:
+        return fail(f"Cortex at {base_url} answered {status} for {path}")
+    sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    result = {"ok": True, "kind": kind, "name": name, "sha256": sha, "content": content}
+    if kind == "prompt":
+        version = headers.get("x-prompt-version")
+        result["version"] = int(version) if version and version.isdigit() else (version or layer.get("version"))
+        result["catalogue_sha256"] = layer.get("sha256")
+    if output == "json":
+        print(json.dumps(result))
+    else:
+        sys.stdout.write(content)
+    return 0
+
+
 def handle_skill_fetch_command(args):
     """Handle skill-fetch command to download and save a skill definition."""
     try:
         from empirica.utils.session_resolver import InstanceResolver as R
 
+        if getattr(args, "cortex", False):
+            return _cortex_catalogue_read(args)
         name = args.name
+        if not name:
+            raise ValueError("--name is required with --url or --file")
         url = getattr(args, "url", None)
         file_path = getattr(args, "file", None)
         tags = [t.strip() for t in (getattr(args, "tags", "") or "").split(",") if t.strip()]

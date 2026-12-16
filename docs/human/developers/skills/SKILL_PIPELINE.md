@@ -121,6 +121,20 @@ empirica skill-fetch --name "my-skill" --url https://example.com/skill.md
 empirica skill-fetch --name "my-skill" --file ./downloaded.skill --tags "empirica,workflow"
 ```
 
+With `--cortex`, it reads what Cortex serves this seat instead, using the sign-in from `empirica auth login`, and writes nothing.
+A harness can call it from its session-start hook and cache by `sha256` and `version`:
+
+```bash
+# The catalogue: skills with their fetch path, prompt layers with version and sha256
+empirica skill-fetch --cortex --harness ecodex --output json
+
+# One skill's SKILL.md, or one prompt layer's markdown with its version
+empirica skill-fetch --cortex --name cortex --output json
+```
+
+When the seat is signed out or Cortex cannot answer, it prints `{"ok": false, "error": "<reason>"}` and exits 1, so the caller
+can fall back to its cache.
+
 ### 5. Skill Suggestion (`skill-suggest`)
 
 Lists available skills:
