@@ -46,7 +46,7 @@ dependencies = [
     "requests>=2.33.0",         # Security: CVE-2026-25645 fix
 
     # Security and cryptography
-    "cryptography>=50.0.0,<51", # Security: CVE-2026-69247 is fixed ONLY in 50.0.0, and the old
+    "cryptography>=50.0.0,<52", # Security: CVE-2026-69247 is fixed ONLY in 50.0.0, and the old
                                 # `<50` cap excluded the fix — CI resolved 49.0.0 and the CVE gate
                                 # blocked the 1.13.3 release. 48.x additionally carries
                                 # CVE-2026-69248 and CVE-2026-69249, so 50.0.0 is the first version
