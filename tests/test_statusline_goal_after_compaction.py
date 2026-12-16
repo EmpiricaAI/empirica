@@ -61,3 +61,15 @@ def test_this_sessions_own_measurement_wins_once_it_has_one(tmp_path):
         assert _statusline().get_active_goal(db, "after")["completion"] == 0.1
     finally:
         db.close()
+
+
+def test_a_goal_opened_in_this_session_does_not_borrow_another_sessions_completion(tmp_path):
+    """The first fallback took the practice's latest reflex, so a fresh goal showed whatever another goal or another AI
+    last reported (1.19.1 sweep)."""
+    db = _store(tmp_path)
+    try:
+        db.conn.execute("UPDATE goals SET session_id = 'after' WHERE id = 'g'")
+        db.conn.commit()
+        assert _statusline().get_active_goal(db, "after")["completion"] == 0.0
+    finally:
+        db.close()

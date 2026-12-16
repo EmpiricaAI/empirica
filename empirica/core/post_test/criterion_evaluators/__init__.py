@@ -45,8 +45,8 @@ def evaluate_goal_criteria(
     is_met flag back to the database. Returns a structured block suitable for
     inclusion in the POSTFLIGHT response.
 
-    Failures are logged and absorbed — never raised. Goal criteria are
-    advisory checks, not hard blockers.
+    A criterion that fails to evaluate is logged and skipped. An unreadable criteria store raises, so POSTFLIGHT
+    reports it as a warning rather than as 'no criteria'. Goal criteria are advisory checks, not hard blockers.
     """
     block: dict[str, Any] = {
         "evaluated": 0,

@@ -57,7 +57,8 @@ def _print_human(result, source, target, apply) -> None:
         print(
             f"   ⚠️  {n} rows in this practice still carry the old project_id {source['project_id']}: it was re-keyed over its"
             " old store, so they are kept and never get the new id. Start it on a fresh store (move"
-            " .empirica/sessions/sessions.db aside, `project-init --force --project-id <new id>`), then import again."
+            " .empirica/sessions/sessions.db aside, `project-init --force --project-id <new id>`), then import again. Work"
+            " already written under the new id stays in the store you moved aside: ask before moving it if there is any."
         )
     if result["kept_in_target"]:
         print(f"   kept (already in this practice, not overwritten): {sum(result['kept_in_target'].values())} rows")

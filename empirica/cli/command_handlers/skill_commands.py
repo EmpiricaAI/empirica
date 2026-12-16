@@ -344,6 +344,8 @@ def handle_skill_fetch_command(args):
 
         if getattr(args, "cortex", False):
             return _cortex_catalogue_read(args)
+        if getattr(args, "kind", None):
+            raise ValueError("--kind applies only with --cortex --name")
         name = args.name
         if not name:
             raise ValueError("--name is required with --url or --file")

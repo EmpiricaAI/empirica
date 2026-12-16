@@ -46,3 +46,10 @@ def test_the_install_error_carries_the_reason(host, monkeypatch):
     assert svc.backend == "unavailable"
     with pytest.raises(pl.ListenerServiceUnavailable, match="user manager"):
         svc.install("x")
+
+
+def test_an_unreadable_pid1_is_not_read_as_systemd_off(host):
+    """hidepid or a sandbox hides /proc/1; that must not turn a missing user bus into 'turn systemd on' (1.19.1 sweep)."""
+    host["pid1"] = ""
+    host["stderr"] = "Failed to connect to bus: No such file or directory"
+    assert "user manager" in pl.service_unavailable_reason()

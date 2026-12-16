@@ -148,3 +148,11 @@ def test_flags_that_do_not_apply_to_cortex_are_refused_not_ignored(cortex, capsy
     rc, out = _run(capsys, url="https://example.invalid/x.md")
     assert rc == 1 and "--url" in out["error"]
     assert cortex.seen == []
+
+
+def test_kind_without_cortex_is_refused(capsys):
+    args = SimpleNamespace(
+        cortex=False, name="x", url="https://example.invalid/x.md", kind="skill", output="json", verbose=False
+    )
+    sc.handle_skill_fetch_command(args)
+    assert "--kind applies only with --cortex" in capsys.readouterr().out

@@ -425,7 +425,8 @@ class GoalRepository:
         task created or completed since its PREFLIGHT (the Sentinel's rule). A goal opened before a compaction is in a
         new session, so the session clause alone stopped evaluating it (1.19, b7b089cf); every goal in progress in the
         practice was too wide, since this transaction's commits and test results say nothing about a goal it did not
-        touch (1.19 pre-publish sweep, f88852d2). A goal with N criteria yields N tuples.
+        touch (1.19 pre-publish sweep, f88852d2). A goal with N criteria yields N tuples. Raises when the store cannot
+        be read, so an unreadable store is not mistaken for 'no criteria'.
         """
         from .types import Goal
 
