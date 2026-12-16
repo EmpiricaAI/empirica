@@ -681,6 +681,15 @@ class CredentialsLoader:
         does not get it by configuration. No override, since an override would be the trivial way around it."""
         return is_empirica_cortex_url((self.get_cortex_config() or {}).get("url"))
 
+    def other_team_slots(self) -> list[str]:
+        """Teams this machine also holds a sign-in for, besides the default block: the `cortex.orgs` keys with a token."""
+        if not self.multi_team_allowed():
+            return []
+        orgs = self._cortex_block().get("orgs")
+        if not isinstance(orgs, dict):
+            return []
+        return sorted(k for k, v in orgs.items() if isinstance(v, dict) and v.get("access_token"))
+
     def cortex_oauth_org(self, slot: str | None) -> str | None:
         """The team a stored sign-in acts in, when its label still describes its tokens (see `effective_org`)."""
         if slot is None:

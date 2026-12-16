@@ -425,6 +425,15 @@ def handle_auth_token_command(args) -> int:
         else:
             sys.stderr.write(f"empirica auth token: {reason}; {hint}\n")
         return 1
+    others = [] if org else loader.other_team_slots()
+    if others:
+        # A default picked among several teams, said where a script can see it without breaking $(empirica auth token):
+        # a consulting seat's updater fetched another org's roster with the default (cortex, prop_7abmxk2jlzamravn77fs3dcqky).
+        default = loader.cortex_oauth_org(None) or "the default sign-in"
+        sys.stderr.write(
+            f"empirica auth token: no --org given; this is {default}'s token, and this machine also holds "
+            f"{', '.join(others)}. Pass --org <team> when the request is for a specific team.\n"
+        )
     if as_headers:
         print(json.dumps({"Authorization": f"Bearer {token}"}))
         return 0
@@ -438,6 +447,7 @@ def handle_auth_token_command(args) -> int:
                     "token_type": "Bearer",
                     "expires_at": fresh.get("expires_at"),
                     "url": (loader.get_cortex_config().get("url") or None),
+                    "other_teams": others,
                 }
             )
         )

@@ -264,3 +264,34 @@ def test_headers_with_json_output_still_prints_only_the_header_object(loader, ca
     assert auth_commands.handle_auth_token_command(types.SimpleNamespace(output="json", headers=True)) == 0
 
     assert list(json.loads(capsys.readouterr().out)) == ["Authorization"]
+
+
+def _two_teams(loader, monkeypatch):
+    monkeypatch.setattr(loader, "multi_team_allowed", lambda: True)  # several teams need Empirica Cortex
+    loader.save_cortex_oauth(access_token=_LIVE, refresh_token=_RT, expires_at=time.time() + 3600, org_id="org-a")
+    loader.save_cortex_oauth(slot="org-b", access_token=_NEW, refresh_token=_OLD, expires_at=time.time() + 3600)
+
+
+def test_a_default_picked_among_several_teams_is_said_on_stderr_only(loader, capsys, monkeypatch):
+    """A seat with two teams got the default team's token with no sign of a choice, so a consulting seat's updater fetched
+    another org's roster (cortex, prop_7abmxk2jlzamravn77fs3dcqky). stdout stays the bare token."""
+    _two_teams(loader, monkeypatch)
+    assert _run() == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == _LIVE
+    assert "--org" in captured.err and "org-b" in captured.err
+
+
+def test_json_names_the_teams_when_a_default_was_picked(loader, capsys, monkeypatch):
+    import json
+
+    _two_teams(loader, monkeypatch)
+    assert _run("json") == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["access_token"] == _LIVE and out["other_teams"] == ["org-b"]
+
+
+def test_one_team_says_nothing(loader, capsys):
+    loader.save_cortex_oauth(access_token=_LIVE, refresh_token=_RT, expires_at=time.time() + 3600, org_id="org-a")
+    assert _run() == 0
+    assert capsys.readouterr().err == ""
