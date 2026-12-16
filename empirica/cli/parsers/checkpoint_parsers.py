@@ -529,8 +529,9 @@ def add_checkpoint_parsers(subparsers):
             "If the local project_id has diverged from cortex's canonical id, "
             "rekey EVERY local store (sessions/artifacts DBs, workspace.db, "
             "registry.yaml, project.yaml) to the cortex id. Without this, a "
-            "divergence is only warned about. Run 'empirica rebuild --qdrant' "
-            "afterwards to re-point Qdrant collections."
+            "divergence is only warned about. Run 'empirica project-embed' "
+            "afterwards to re-embed this project under the new id (not 'rebuild "
+            "--qdrant', which imports git notes and reverts the rekey)."
         ),
     )
     project_register_parser.add_argument(

@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.1
-**Generated:** 2026-12-16 12:41:18 UTC
+**Generated:** 2026-12-16 16:05:47 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -5460,7 +5460,7 @@ Atomic single-project register: read .empirica/project.yaml at PATH, dual-write 
 - `--timeout` — optional · type=`float` · default=`10.0`
   Cortex POST timeout in seconds (default: 10)
 - `--reconcile` — optional · flag
-  If the local project_id has diverged from cortex's canonical id, rekey EVERY local store (sessions/artifacts DBs, workspace.db, registry.yaml, project.yaml) to the cortex id. Without this, a divergence is only warned about. Run 'empirica rebuild --qdrant' afterwards to re-point Qdrant collections.
+  If the local project_id has diverged from cortex's canonical id, rekey EVERY local store (sessions/artifacts DBs, workspace.db, registry.yaml, project.yaml) to the cortex id. Without this, a divergence is only warned about. Run 'empirica project-embed' afterwards to re-embed this project under the new id (not 'rebuild --qdrant', which imports git notes and reverts the rekey).
 - `--force` — optional · flag
   Bypass the open-transaction guard on --reconcile (only if you know no live session depends on the old id).
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`

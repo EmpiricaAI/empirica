@@ -436,9 +436,12 @@ def reconcile_project_identity(
       - ``~/.empirica/registry.yaml``
       - ``.empirica/project.yaml``
 
-    Qdrant collections are keyed by project_id but can't be renamed in place —
-    the caller must run ``empirica rebuild --qdrant`` after (flagged in the
-    return via ``qdrant_rebuild_needed``).
+    Qdrant collections are keyed by project_id but can't be renamed in place: the caller runs ``empirica project-embed``
+    after (flagged in the return via ``qdrant_rebuild_needed``), which re-embeds this project's docs, memory and eidetic
+    facts under the new id. NOT ``rebuild --qdrant``: it force-imports git notes into SQLite first, which reverts this
+    rekey, and walks every project in workspace.db. Collections under the old id (goals, decisions, assumptions,
+    episodic, calibration) are not moved and have no re-embed path. Git notes keep the old id; a later notes import
+    (``rebuild``, ``sync-pull --rebuild``) brings old-id rows back.
 
     Idempotent + a no-op when ``old_id == new_id``.
     """
