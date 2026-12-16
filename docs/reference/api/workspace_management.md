@@ -82,24 +82,17 @@ empirica workspace-list --parent abc123
 | `--tree` | No | `false` | Hierarchical tree view |
 | `--output` | No | `human` | Output format |
 
-**Project Types:**
-- `product` — Product/application projects
-- `application` — Standalone applications
-- `feature` — Feature branches/modules
-- `research` — Research and exploration
-- `documentation` — Documentation projects
-- `infrastructure` — Infrastructure/tooling
-- `operations` — Operations and DevOps
+**Project Types:** the list in [TAXONOMY.md](../TAXONOMY.md) (section 4.6), printed by `empirica project-init --help`.
 
 **Output (human):**
 ```
 📦 WORKSPACE: 5 projects
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  empirica          product     active   ⚡82%  🎯12  📝45
-  empirica-crm      product     active   ⚡75%  🎯3   📝12
-  empirica-web      feature     active   ⚡90%  🎯1   📝8
+  empirica          cli         active   ⚡82%  🎯12  📝45
+  empirica-crm      service     active   ⚡75%  🎯3   📝12
+  empirica-web      web-app     active   ⚡90%  🎯1   📝8
   research-ml       research    dormant  💫45%  🎯5   📝23
-  docs              documentation active ⚡88%  🎯2   📝15
+  docs              content     active ⚡88%  🎯2   📝15
 ```
 
 **Output (JSON):**
@@ -111,7 +104,7 @@ empirica workspace-list --parent abc123
       "id": "748a81a2-...",
       "name": "empirica",
       "trajectory_path": "/home/user/empirica",
-      "project_type": "product",
+      "project_type": "cli",
       "status": "active",
       "total_transactions": 156,
       "total_findings": 45,
@@ -216,7 +209,7 @@ research-ml
 {
   "ok": true,
   "nodes": [
-    {"id": "748a81a2-...", "name": "empirica", "type": "product"}
+    {"id": "748a81a2-...", "name": "empirica", "type": "cli"}
   ],
   "edges": [
     {

@@ -11,8 +11,8 @@ The software shapes come from the software-types 1.0.0 vocabulary (SoftwareUnder
 lack, browser-extension and infrastructure. The non-code types are the ones project-init already offered.
 
 A type left unset is stored as NULL, "unclassified": inventing `software` for a project nobody classified is what put 21 of 34 registry rows at
-`product`. LEGACY_TYPES exists only so rows written before this module stay readable until they are reclassified; it is rejected on input, and
-emptying it is the one-line step that removes the legacy values for good.
+`product`. The legacy values (software, product, application, feature, documentation) were retired by migration 086 (1.18.9) and stopped
+being types in 1.19.2 (LEGACY_TYPES is empty); LEGACY_SUCCESSOR still retires one held by a store or project.yaml that has not started since.
 """
 
 from __future__ import annotations
@@ -221,7 +221,7 @@ def artifact_emphasis(project_type: str | None) -> tuple[str, ...]:
 
 
 def accepted_types() -> tuple[str, ...]:
-    """The values a row may hold today: the list, then the legacy ones still readable."""
+    """The project types a row may hold (legacy values stopped being types in 1.19.2)."""
     return PROJECT_TYPES + tuple(sorted(LEGACY_TYPES))
 
 

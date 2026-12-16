@@ -295,3 +295,10 @@ def test_one_team_says_nothing(loader, capsys):
     loader.save_cortex_oauth(access_token=_LIVE, refresh_token=_RT, expires_at=time.time() + 3600, org_id="org-a")
     assert _run() == 0
     assert capsys.readouterr().err == ""
+
+
+def test_the_headers_helper_gets_no_warning(loader, capsys, monkeypatch):
+    """A headers helper runs on every request where nobody reads stderr (1.19.2 sweep)."""
+    _two_teams(loader, monkeypatch)
+    assert auth_commands.handle_auth_token_command(types.SimpleNamespace(output="human", headers=True)) == 0
+    assert capsys.readouterr().err == ""

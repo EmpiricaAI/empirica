@@ -425,7 +425,9 @@ def handle_auth_token_command(args) -> int:
         else:
             sys.stderr.write(f"empirica auth token: {reason}; {hint}\n")
         return 1
-    others = [] if org else loader.other_team_slots()
+    # Not for --headers: a headers helper runs on every request where nobody reads stderr (1.19.2 sweep); the connector
+    # should name its team instead (goal raised in the same sweep).
+    others = [] if (org or as_headers) else loader.other_team_slots()
     if others:
         # A default picked among several teams, said where a script can see it without breaking $(empirica auth token):
         # a consulting seat's updater fetched another org's roster with the default (cortex, prop_7abmxk2jlzamravn77fs3dcqky).

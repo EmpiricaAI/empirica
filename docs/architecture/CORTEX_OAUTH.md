@@ -116,7 +116,9 @@ block also records `org_id` and `org_name`, read from `/v1/users/me` at sign-in.
 - **Renewal.** A refresh writes back into the block it read. The `empirica serve` daemon renews every daemon-owned set,
   each on its own.
 - **Commands.** `auth login --org <org>` signs in to one team; `auth status` lists every team (`orgs`, the default
-  marked); `auth logout --org <org>` and `auth token --org <org>` act on one team.
+  marked); `auth logout --org <org>` and `auth token --org <org>` act on one team. `auth token` without `--org` on a
+  machine holding several teams says on stderr which team's token it printed and which others exist (since 1.19.2;
+  stdout stays the bare token, `--output json` carries `other_teams`, `--headers` stays silent).
 - **Empirica Cortex only.** Several teams are read and stored only when the configured Cortex is https on
   `getempirica.com` or a subdomain (`CredentialsLoader.multi_team_allowed`); elsewhere `cortex.orgs` is ignored and a
   second team's sign-in replaces the default, as before (and says so when the replaced sign-in recorded another team). A sign-in to a different Cortex than the configured one never stores beside the default and clears the other teams' sign-ins, which belong to the Cortex being left. There is no override. Core is open source, so this

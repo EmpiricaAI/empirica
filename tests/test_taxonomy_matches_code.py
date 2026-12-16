@@ -46,8 +46,9 @@ def test_no_row_names_a_project_type_the_code_does_not_have():
     assert listed == set(pt.PROJECT_TYPES)
 
 
-def test_the_legacy_values_named_in_the_doc_are_the_ones_the_code_still_reads():
-    for legacy in pt.LEGACY_TYPES:
+def test_the_legacy_values_named_in_the_doc_are_the_ones_the_code_still_retires():
+    assert pt.LEGACY_SUCCESSOR, "the retirement map is empty: this test would check nothing"
+    for legacy in pt.LEGACY_SUCCESSOR:
         assert f"`{legacy}`" in SECTION
 
 

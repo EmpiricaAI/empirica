@@ -78,7 +78,7 @@ def test_a_project_without_a_type_is_told_how_to_set_one(tmp_path):
     assert "empirica project-update --type" in note and "--help" in note
 
 
-@pytest.mark.parametrize("legacy", sorted(pt.LEGACY_TYPES))
+@pytest.mark.parametrize("legacy", sorted(pt.LEGACY_SUCCESSOR))
 def test_a_legacy_type_is_named_as_legacy(tmp_path, legacy):
     note = pt.classification_note(_project(tmp_path, f"type: {legacy}\n"))
     assert f"`{legacy}`" in note and "legacy" in note

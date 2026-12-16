@@ -2174,9 +2174,9 @@ def _reconcile_identity_if_diverged(args, project_path, local_id, cortex_outcome
             # it does not cover, because the old-id collections do not move and
             # nothing else is going to mention them.
             print("   ⚠ Run 'empirica project-embed' to populate Qdrant under the new id.")
-            print("     It covers docs/memory/eidetic. Collections still under the OLD id")
-            print("     (goals, decisions, assumptions, episodic, calibration) are NOT moved")
-            print("     and have no re-embed path — list them before deleting anything:")
+            print("     It re-embeds docs, memory, eidetic facts, decisions and assumptions under the new id.")
+            print("     Collections under the OLD id are NOT moved, and goals, episodic and calibration")
+            print("     have no re-embed path — list them before deleting anything:")
             print(f"       empirica qdrant-status | grep {local_id[:8]}")
     else:
         if output_format != "json":

@@ -841,7 +841,7 @@ def add_checkpoint_parsers(subparsers):
     workspace_list_parser.add_argument(
         "--type",
         choices=list(accepted_types()),
-        help="Filter by project type (legacy values are listed until their rows are reclassified)",
+        help="Filter by project type",
     )
     workspace_list_parser.add_argument("--tags", help="Filter by tags (comma-separated, matches any)")
     workspace_list_parser.add_argument("--parent", help="Show only children of this project ID")

@@ -40,7 +40,11 @@ class ProjectConfig:
         # A missing type is unclassified (None), not software. A type this code does not recognise is KEPT as written (with a warning): erasing
         # what we do not understand made project-update write NULL into the databases while the yaml still said `outreach`.
         raw_type = config_data.get("type")
-        if isinstance(raw_type, str) and raw_type not in self.VALID_TYPES:
+        if isinstance(raw_type, str) and raw_type in _project_types.LEGACY_SUCCESSOR:
+            # A legacy value (no longer a type since 1.19.2) is kept as written; the session notice names it and how to set a
+            # type, so it is not 'unrecognised' here on every load (1.19.2 sweep).
+            logger.debug(f"legacy project type '{raw_type}' kept as written")
+        elif isinstance(raw_type, str) and raw_type not in self.VALID_TYPES:
             logger.warning(
                 f"Unrecognised project type '{raw_type}' kept as written; reclassify it with project-update --type"
             )

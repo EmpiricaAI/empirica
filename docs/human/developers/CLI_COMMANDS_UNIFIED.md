@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.1
-**Generated:** 2026-12-16 16:05:47 UTC
+**Generated:** 2026-12-16 18:53:44 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1865,8 +1865,8 @@ List projects with types, tags, and hierarchical relationships
 
 **Arguments:**
 
-- `--type` — optional · type=`choice` · choices={web-app, service, cli, library, desktop-app, mobile-app, browser-extension, infrastructure, content, research, data, design, operations, strategic, engagement, legal, application, documentation, feature, product, software}
-  Filter by project type (legacy values are listed until their rows are reclassified)
+- `--type` — optional · type=`choice` · choices={web-app, service, cli, library, desktop-app, mobile-app, browser-extension, infrastructure, content, research, data, design, operations, strategic, engagement, legal}
+  Filter by project type
 - `--tags` — optional
   Filter by tags (comma-separated, matches any)
 - `--parent` — optional

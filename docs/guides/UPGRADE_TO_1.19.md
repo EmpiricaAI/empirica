@@ -45,6 +45,17 @@ It used to answer `has_session: true` for any id it was given. A short id or an 
 empty, so the practice-wide reads above could not see it. A goal created `planned` or `blocked` now records that as its
 first status.
 
+### In 1.19.2
+
+**Legacy project types are no longer types.** `software`, `product`, `application`, `feature` and `documentation` stopped
+being accepted or read as types: `workspace-list --type software` is refused, and a leftover value calibrates as `default`. A
+store or `project.yaml` still holding one is retired on first use (`documentation` becomes `content`, the others
+unclassified with a `legacy-type:<name>` tag); set a type with `empirica project-update --type <type>`.
+
+**`auth token` says when it picked a default team.** With several teams signed in and no `--org`, it names on stderr the team
+it chose and the others; stdout stays the bare token, and `--output json` gains `other_teams`. Pass `--org` when a request is
+for a specific team.
+
 ## New
 
 **Goal status history.** Every creation, status change and archive of a goal is recorded in `goal_status_events`,
