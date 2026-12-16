@@ -312,10 +312,10 @@ class PersistentServeService:
         the unit and restarts the service.
         """
         if self.backend == "unavailable":
+            from .persistent_listener import service_unavailable_reason
+
             raise ServeServiceUnavailable(
-                "No supported persistent-service backend on this host. "
-                "Linux/WSL2 needs systemd-user (systemctl --user is-system-running). "
-                "macOS needs launchctl. Windows-native is not supported in v1 — use WSL2."
+                f"No persistent serve daemon can be installed here: {service_unavailable_reason()}"
             )
         root = working_directory_for(project_root)
         log_path = self.log_path()

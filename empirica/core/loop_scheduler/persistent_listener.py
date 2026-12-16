@@ -32,6 +32,7 @@ Public API:
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -136,6 +137,48 @@ def is_systemd_available() -> bool:
         return "Failed to connect to bus" not in (r.stderr or "")
     except Exception:
         return False
+
+
+def _pid1_name() -> str:
+    """The name of PID 1 ('systemd' when systemd is the init), or '' when it cannot be read."""
+    try:
+        return Path("/proc/1/comm").read_text().strip()
+    except OSError:
+        return ""
+
+
+def service_unavailable_reason() -> str:
+    """Why no persistent service can be installed on this host, in words that say what to do.
+
+    'Linux/WSL2 needs systemd-user' read as 'turn systemd on' to a WSL2 user whose systemd was already running: there the
+    user manager can lack its bus because WSLg holds /run/user/<uid> (mesh-support prop_aej3z5fgu5at5j47bpzmoghrom).
+    """
+    if sys.platform == "darwin":
+        return "macOS needs launchctl on PATH."
+    if sys.platform.startswith("win"):
+        return "Windows-native is not supported: use WSL2 with systemd on."
+    if shutil.which("systemctl") is None:
+        return "systemctl was not found: Linux needs systemd (on WSL2, set [boot] systemd=true in /etc/wsl.conf)."
+    if _pid1_name() != "systemd":
+        return (
+            "systemd is not running as init. On WSL2, set [boot] systemd=true in /etc/wsl.conf, then run `wsl --shutdown` "
+            "from Windows and reopen the distro."
+        )
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "is-system-running"], capture_output=True, text=True, timeout=2, check=False
+        )
+        err = (r.stderr or "").strip()
+    except Exception as e:
+        err = f"{type(e).__name__}: {e}"
+    if "Failed to connect to bus" in err:
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        return (
+            f"systemd is running, but your user manager has no bus ({runtime}/bus is missing), so `systemctl --user` "
+            "cannot reach it. On WSL2 this happens when WSLg holds that directory. Until it is repaired, the listener runs "
+            "only while a Claude Code session is open (its Monitor)."
+        )
+    return f"`systemctl --user` did not answer: {err or 'no output'}."
 
 
 def is_launchd_available() -> bool:
@@ -369,9 +412,7 @@ class PersistentListenerService:
         """
         if self.backend == "unavailable":
             raise ListenerServiceUnavailable(
-                "No supported persistent-service backend on this host. "
-                "Linux/WSL2 needs systemd-user (systemctl --user is-system-running). "
-                "macOS needs launchctl. Windows-native is not supported in v1 — use WSL2."
+                f"No persistent listener can be installed here: {service_unavailable_reason()}"
             )
         log_path = self.log_path(ai_id)
 

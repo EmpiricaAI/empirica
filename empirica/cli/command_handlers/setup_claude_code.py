@@ -2386,11 +2386,9 @@ def _install_listener_service(args, output_format: str, skip: bool = False) -> d
     service = PersistentListenerService()
     if service.backend == "unavailable":
         if output_format != "json":
-            print(
-                f"   ⏭  listener service: backend unavailable on this host "
-                f"({sys.platform}) — Linux/WSL2 needs systemd-user, "
-                f"macOS needs launchctl"
-            )
+            from empirica.core.loop_scheduler.persistent_listener import service_unavailable_reason
+
+            print(f"   ⏭  listener service: none can be installed here: {service_unavailable_reason()}")
         return {"backend": "unavailable"}
 
     try:

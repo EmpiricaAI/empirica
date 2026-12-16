@@ -48,6 +48,12 @@ class Check:
 # ─── Helpers ────────────────────────────────────────────────────────────
 
 
+def _service_unavailable_reason() -> str:
+    from empirica.core.loop_scheduler.persistent_listener import service_unavailable_reason
+
+    return service_unavailable_reason()
+
+
 def _which(cmd: str, path: str | None = None) -> str | None:
     """`shutil.which`, optionally against an explicit PATH rather than ours.
 
@@ -2325,7 +2331,7 @@ def check_listener_service(cwd: Path | None = None) -> Check:
             "listener service installed",
             WARN,
             "no supported backend on this host (systemd-user / launchd)",
-            "Linux/WSL2 needs systemd-user; macOS needs launchctl",
+            _service_unavailable_reason(),
             data={"backend": "unavailable", "ai_id": ai_id},
         )
     if not status.installed:

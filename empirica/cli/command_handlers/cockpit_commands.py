@@ -1280,10 +1280,9 @@ def handle_loop_listen_status_command(args) -> int:
         "log_path": status.log_path,
     }
     if status.backend == "unavailable":
-        summary = (
-            f"Listener service: unavailable on this host ({sys.platform}). "
-            f"Linux/WSL2 needs systemd-user, macOS needs launchctl."
-        )
+        from empirica.core.loop_scheduler.persistent_listener import service_unavailable_reason
+
+        summary = f"Listener service: unavailable on this host. {service_unavailable_reason()}"
     elif not status.installed:
         summary = f"Listener service ({status.backend}) for {ai_id}: NOT installed"
     else:

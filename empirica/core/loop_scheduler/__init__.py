@@ -59,12 +59,9 @@ def get_loop_scheduler(empirica_bin: str = "empirica"):
             return LaunchdLoopScheduler(empirica_bin)
     elif is_systemd_available():
         return SystemdLoopScheduler(empirica_bin)
-    raise LoopSchedulerUnavailable(
-        "No supported scheduler on this host. Linux/WSL2 needs systemd-user "
-        "(check `systemctl --user is-system-running`). macOS needs launchctl "
-        "(should be present by default). Windows-native is Phase 3 — use WSL2 "
-        "in the meantime."
-    )
+    from .persistent_listener import service_unavailable_reason
+
+    raise LoopSchedulerUnavailable(f"No supported scheduler on this host: {service_unavailable_reason()}")
 
 
 __all__ = [
