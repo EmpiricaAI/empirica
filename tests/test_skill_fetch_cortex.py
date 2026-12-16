@@ -104,3 +104,27 @@ def test_a_cortex_that_does_not_serve_the_catalogue_exits_1_naming_the_status(co
 def test_a_name_not_in_the_catalogue_exits_1(cortex, capsys):
     rc, out = _run(capsys, name="nope")
     assert rc == 1 and out["ok"] is False and "nope" in out["error"]
+
+
+def test_a_catalogue_of_the_wrong_shape_is_a_json_failure(cortex, capsys):
+    """A 200 whose body is a list made the reader raise into the generic error handler, which prints a line that is not
+    JSON: a hook that parses before it checks the exit code broke (1.19 pre-publish sweep)."""
+    cortex.routes["/v1/catalogue?harness=ecodex"] = (200, json.dumps(["not", "a", "catalogue"]), {})
+    rc, out = _run(capsys)
+    assert rc == 1 and out["ok"] is False and out["error"]
+
+
+def test_a_sign_in_store_that_raises_is_a_json_failure(cortex, capsys):
+    def broken():
+        raise RuntimeError("credentials unreadable")
+
+    cortex.monkeypatch.setattr("empirica.config.credentials_loader.get_credentials_loader", broken)
+    rc, out = _run(capsys)
+    assert rc == 1 and out["ok"] is False and "credentials unreadable" in out["error"]
+
+
+def test_an_empty_body_is_a_failure_not_an_empty_skill(cortex, capsys):
+    """An ok:true with empty content would let a hook overwrite its cache with nothing."""
+    cortex.routes["/v1/skills/demo?format=md"] = (200, "", {})
+    rc, out = _run(capsys, name="demo")
+    assert rc == 1 and out["ok"] is False and "empty" in out["error"]

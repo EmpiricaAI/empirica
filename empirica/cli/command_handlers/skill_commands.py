@@ -216,11 +216,60 @@ def _print_catalogue(base_url: str, harness: str | None, skills: list[dict], pro
         print(f"  {p['name']}  v{p['version']}  {str(p.get('sha256') or '')[:12]}")
 
 
+def _cortex_print_entry(base_url, token, name, skills, prompts, output, fail) -> int:
+    """Print one skill's SKILL.md or one prompt layer's markdown from the catalogue, with its sha256 (and version)."""
+    import hashlib
+    from urllib.parse import quote
+
+    layer = next((p for p in prompts if p.get("name") == name), None)
+    skill = next((s for s in skills if s.get("name") == name), None)
+    if layer is None and skill is None:
+        return fail(f"'{name}' is neither a skill nor a prompt layer in this seat's catalogue")
+    kind = "prompt" if layer is not None else "skill"
+    entry = layer if layer is not None else skill
+    path = entry.get("fetch") or (
+        f"/v1/prompts/{quote(name)}" if kind == "prompt" else f"/v1/skills/{quote(name)}?format=md"
+    )
+    try:
+        status, content, headers = _cortex_get(base_url, path, token)
+    except Exception as e:
+        return fail(f"Cortex at {base_url} could not be reached: {e}")
+    if status != 200:
+        return fail(f"Cortex at {base_url} answered {status} for {path}")
+    if not content.strip():
+        return fail(f"Cortex at {base_url} returned an empty body for {path}")
+    sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    result = {"ok": True, "kind": kind, "name": name, "sha256": sha, "content": content}
+    if kind == "prompt":
+        version = headers.get("x-prompt-version")
+        result["version"] = int(version) if version and version.isdigit() else (version or layer.get("version"))
+        result["catalogue_sha256"] = layer.get("sha256")
+    if output == "json":
+        print(json.dumps(result))
+    else:
+        sys.stdout.write(content)
+    return 0
+
+
 def _cortex_catalogue_read(args) -> int:
+    """skill-fetch --cortex, with every failure answered in its JSON shape: an exception anywhere (an unreadable
+    sign-in store, a catalogue of the wrong shape) reached the generic error handler, which prints a line that is not
+    JSON (1.19 pre-publish sweep, f88852d2)."""
+    try:
+        return _cortex_catalogue_read_inner(args)
+    except Exception as e:
+        reason = f"skill-fetch --cortex failed: {e}"
+        if getattr(args, "output", "json") == "json":
+            print(json.dumps({"ok": False, "error": reason}))
+        else:
+            sys.stderr.write(reason + "\n")
+        return 1
+
+
+def _cortex_catalogue_read_inner(args) -> int:
     """skill-fetch --cortex: the catalogue Cortex serves this seat, or one skill or prompt layer from it (ecodex,
     prop_w2kqkzeijnak7njnby5ugcm2sa). Read-only. Every failure is ok:false with a one-line reason and exit 1, never a
     partial answer, so a harness's session-start hook can fall back to its cache."""
-    import hashlib
     from urllib.parse import quote
 
     from empirica.config.credentials_loader import get_credentials_loader
@@ -254,6 +303,8 @@ def _cortex_catalogue_read(args) -> int:
         catalogue = json.loads(body)
     except ValueError:
         return fail(f"Cortex at {base_url} returned a catalogue that is not JSON")
+    if not isinstance(catalogue, dict):
+        return fail(f"Cortex at {base_url} returned a catalogue of the wrong shape ({type(catalogue).__name__})")
     skills = [{"name": s.get("name"), "fetch": s.get("fetch")} for s in catalogue.get("skills") or []]
     prompts = [
         {k: p.get(k) for k in ("name", "layer", "version", "sha256", "fetch")} for p in catalogue.get("prompts") or []
@@ -267,32 +318,7 @@ def _cortex_catalogue_read(args) -> int:
             _print_catalogue(base_url, harness, skills, prompts)
         return 0
 
-    layer = next((p for p in prompts if p.get("name") == name), None)
-    skill = next((s for s in skills if s.get("name") == name), None)
-    if layer is None and skill is None:
-        return fail(f"'{name}' is neither a skill nor a prompt layer in this seat's catalogue")
-    kind = "prompt" if layer is not None else "skill"
-    entry = layer if layer is not None else skill
-    path = entry.get("fetch") or (
-        f"/v1/prompts/{quote(name)}" if kind == "prompt" else f"/v1/skills/{quote(name)}?format=md"
-    )
-    try:
-        status, content, headers = _cortex_get(base_url, path, token)
-    except Exception as e:
-        return fail(f"Cortex at {base_url} could not be reached: {e}")
-    if status != 200:
-        return fail(f"Cortex at {base_url} answered {status} for {path}")
-    sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
-    result = {"ok": True, "kind": kind, "name": name, "sha256": sha, "content": content}
-    if kind == "prompt":
-        version = headers.get("x-prompt-version")
-        result["version"] = int(version) if version and version.isdigit() else (version or layer.get("version"))
-        result["catalogue_sha256"] = layer.get("sha256")
-    if output == "json":
-        print(json.dumps(result))
-    else:
-        sys.stdout.write(content)
-    return 0
+    return _cortex_print_entry(base_url, token, name, skills, prompts, output, fail)
 
 
 def handle_skill_fetch_command(args):
