@@ -400,11 +400,11 @@ items:
 
   - id: transactions-over-sessions
     title: The transaction, not the session, is the unit of work
-    prediction: "1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, a goal's status changes are kept as history, and one command creates a project."
+    prediction: "1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, and a goal's status changes are kept as history."
     confidence: 0.5
     evidence: reviewed
-    basis: "Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a history table and the merge of the two project-creation commands are designed but not built. A minor release is reserved for a change in how Empirica works, which this is."
-    falsifier: "In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice;."
+    basis: "Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a status history table is designed but not built. A minor release is reserved for a change in how Empirica works, which this is."
+    falsifier: "In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice; or a goal's status change made by a goal command leaves no row in its status history."
     horizon: "1.19.0"
     steered: true
     status: predicted
@@ -414,6 +414,10 @@ items:
         from: 0.5
         to: 0.5
         reason: "Scope narrowed, confidence unchanged: the one project-creation command this item also predicted shipped in 1.18.9 (legacy types retired, one creation path), so it leaves the 1.19.0 prediction and its falsifier. 1.19.0 keeps lifecycle across sessions and goal status history; planned on David's go the same day."
+      - "on": "2026-12-16"
+        from: 0.5
+        to: 0.5
+        reason: "Text brought in line with the 2026-12-15 revision, which removed the project-creation clause but left it in the prediction and basis; the falsifier now also tests the status-history claim it guards (1.19 pre-publish sweep)."
 
   - id: security-seat
     title: A security seat clients install
