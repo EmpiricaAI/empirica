@@ -13,6 +13,32 @@ from pathlib import Path
 from typing import Any
 
 
+def _seat_command(project_root: Path, action: str, output_format: str) -> int:
+    """security-audit --seat on|off|status (goal 60433401)."""
+    from empirica.core.security import seat
+    from empirica.core.security.install_gate import practice_root
+
+    root = practice_root(project_root)
+    if root is None:
+        msg = f"{project_root} is not inside an Empirica practice (no .empirica/ folder)"
+        print(json.dumps({"ok": False, "error": msg}) if output_format == "json" else f"security seat: {msg}")
+        return 1
+    try:
+        result = seat.status(root) if action == "status" else seat.set_seat(root, action == "on")
+    except (ValueError, OSError) as e:
+        print(json.dumps({"ok": False, "error": str(e)}) if output_format == "json" else f"security seat: {e}")
+        return 1
+    if output_format == "json":
+        print(json.dumps({"ok": True, **result}))
+    else:
+        print(
+            f"Security seat: {result['seat']} ({root.name}); install gate hook: {'on' if result['install_gate_hook'] else 'off'}"
+        )
+        if result.get("warning"):
+            print(f"  warning: {result['warning']}")
+    return 0
+
+
 def handle_security_audit_command(args) -> None:
     """Run security-audit and emit text or JSON report."""
     from empirica.core.security import run_security_audit
@@ -20,6 +46,8 @@ def handle_security_audit_command(args) -> None:
     project_root = Path(getattr(args, "project_root", ".") or ".").resolve()
     refresh = bool(getattr(args, "refresh_feeds", False))
     output_format = getattr(args, "output", "text")
+    if getattr(args, "seat", None):
+        sys.exit(_seat_command(project_root, args.seat, output_format))
 
     report = run_security_audit(project_root, refresh_feeds=refresh)
 

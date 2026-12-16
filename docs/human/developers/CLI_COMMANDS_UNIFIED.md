@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-16 19:00:49 UTC
+**Generated:** 2026-12-16 22:58:04 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -5623,6 +5623,8 @@ Supply-chain security audit (pip-audit + CISA KEV)
   Force re-download of CISA KEV feed (otherwise cached for 24h)
 - `--output` — optional · type=`choice` · choices={text, json} · default=`text`
   Output format (default: text)
+- `--seat` — optional · type=`choice` · choices={on, off, status}
+  Turn this practice's security seat on or off, or show it. On, installing a package the repo does not already depend on asks first (a hook in .claude/settings.local.json; nothing runs while the seat is off). Runs no audit
 
 #### `empirica services-audit`
 

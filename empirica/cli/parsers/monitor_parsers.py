@@ -301,6 +301,14 @@ Maps to: EU AI Act Art. 15(5), ISO 42001 8.4, GDPR Art. 32.
     security_audit_parser.add_argument(
         "--output", choices=["text", "json"], default="text", help="Output format (default: text)"
     )
+    security_audit_parser.add_argument(
+        "--seat",
+        choices=["on", "off", "status"],
+        help=(
+            "Turn this practice's security seat on or off, or show it. On, installing a package the repo does not already "
+            "depend on asks first (a hook in .claude/settings.local.json; nothing runs while the seat is off). Runs no audit"
+        ),
+    )
 
     # Noetic batch — single-call investigation primitive
     nb_parser = subparsers.add_parser(
