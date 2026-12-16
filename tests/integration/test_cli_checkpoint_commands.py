@@ -168,11 +168,13 @@ def test_checkpoint_list_command(git_repo):
 def test_efficiency_report_command(git_repo):
     """Test generating efficiency report via CLI (integration test)"""
 
-    result = run_cli_command(["efficiency-report", "--session-id", "test-efficiency", "--format", "json"])
+    result = run_cli_command(["efficiency-report", "--days", "1", "--output", "json"])
 
-    # Should execute without import errors
+    # The usage census (--session-id was removed in 1.19.0): it runs and answers JSON.
     assert "ImportError" not in result.stderr
     assert "ModuleNotFoundError" not in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().startswith("{")
 
     print("✅ efficiency-report command executes")
 

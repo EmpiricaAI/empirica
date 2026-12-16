@@ -413,13 +413,14 @@ def _assess_fresh_vectors(empirica_session):
         if assess_result.returncode == 0:
             assess_data = json.loads(assess_result.stdout)
             return assess_data.get("state", {}).get("vectors", {}), None
-        # assess-state's JSON failure is on stdout; stderr alone lost the reason (1.19 pre-publish sweep, f88852d2).
-        reason = (assess_result.stderr or "").strip()
-        if not reason:
-            try:
-                reason = json.loads(assess_result.stdout or "{}").get("error") or ""
-            except (ValueError, AttributeError):
-                reason = (assess_result.stdout or "").strip()[:200]
+        # assess-state's JSON failure on stdout is the reason; stderr can carry an unrelated warning (the session
+        # resolver's 'passing through' note), so it is only the fallback (1.19 pre-publish sweep, f88852d2).
+        reason = ""
+        try:
+            reason = json.loads(assess_result.stdout or "{}").get("error") or ""
+        except (ValueError, AttributeError):
+            reason = ""
+        reason = reason or (assess_result.stderr or "").strip()[:200] or (assess_result.stdout or "").strip()[:200]
         return {}, reason or f"assess-state exited {assess_result.returncode}"
     except subprocess.TimeoutExpired:
         return {}, "assess-state timed out (>10s)"

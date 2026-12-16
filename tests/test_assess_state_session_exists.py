@@ -61,3 +61,24 @@ def test_pre_compact_keeps_the_reason_assess_state_printed(monkeypatch):
     monkeypatch.setattr(mod.subprocess, "run", fake_run)
     vectors, error = mod._assess_fresh_vectors("abc")
     assert vectors == {} and "not found" in error
+
+
+def test_pre_compact_prefers_the_json_reason_over_a_stderr_warning(monkeypatch):
+    """The session resolver warns on stderr for a well-formed unknown id; that warning hid the not-found reason."""
+    import importlib.util
+    import subprocess
+    from pathlib import Path
+
+    hook = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/pre-compact.py"
+    spec = importlib.util.spec_from_file_location("pre_compact_probe2", hook)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def fake_run(*a, **k):
+        return subprocess.CompletedProcess(
+            a, 1, stdout='{"ok": false, "error": "session abc not found"}', stderr="session_id abc passing through"
+        )
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    _, error = mod._assess_fresh_vectors("abc")
+    assert error == "session abc not found"
