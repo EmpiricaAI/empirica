@@ -31,6 +31,11 @@ def add_skill_parsers(subparsers):
     skill_fetch_parser.add_argument(
         "--harness", help="With --cortex: the harness whose catalogue to read (e.g. ecodex)"
     )
+    skill_fetch_parser.add_argument(
+        "--kind",
+        choices=["skill", "prompt"],
+        help="With --cortex and --name: which entry to print when the name is both a skill and a prompt layer",
+    )
     skill_fetch_parser.add_argument("--url", help="URL to fetch skill from (markdown)")
     skill_fetch_parser.add_argument("--file", help="Local .skill archive file to load")
     skill_fetch_parser.add_argument("--tags", help="Comma-separated tags for the skill")

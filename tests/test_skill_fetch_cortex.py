@@ -128,3 +128,23 @@ def test_an_empty_body_is_a_failure_not_an_empty_skill(cortex, capsys):
     cortex.routes["/v1/skills/demo?format=md"] = (200, "", {})
     rc, out = _run(capsys, name="demo")
     assert rc == 1 and out["ok"] is False and "empty" in out["error"]
+
+
+def test_a_name_that_is_both_a_skill_and_a_layer_must_be_told_which(cortex, capsys):
+    """The prompt layer silently won, so the skill of the same name could not be fetched (1.19.0 sweep leftover)."""
+    cat = json.loads(cortex.routes["/v1/catalogue?harness=ecodex"][1])
+    cat["skills"].append({"name": "cortex", "fetch": "/v1/skills/cortex?format=md"})
+    cortex.routes["/v1/catalogue?harness=ecodex"] = (200, json.dumps(cat), {})
+    cortex.routes["/v1/skills/cortex?format=md"] = (200, SKILL, {})
+    rc, out = _run(capsys, name="cortex")
+    assert rc == 1 and "--kind" in out["error"]
+    rc, out = _run(capsys, name="cortex", kind="skill")
+    assert rc == 0 and out["kind"] == "skill" and out["content"] == SKILL
+    rc, out = _run(capsys, name="cortex", kind="prompt")
+    assert rc == 0 and out["kind"] == "prompt"
+
+
+def test_flags_that_do_not_apply_to_cortex_are_refused_not_ignored(cortex, capsys):
+    rc, out = _run(capsys, url="https://example.invalid/x.md")
+    assert rc == 1 and "--url" in out["error"]
+    assert cortex.seen == []

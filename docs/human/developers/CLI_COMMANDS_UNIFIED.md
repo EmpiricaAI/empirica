@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.0
-**Generated:** 2026-12-16 01:28:58 UTC
+**Generated:** 2026-12-16 11:44:32 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -4134,6 +4134,8 @@ Fetch and normalize a skill; with --cortex, read the skills and prompt layers Co
   Read from Cortex with this seat's sign-in, writing nothing: without --name, list the catalogue (skills with their fetch path, prompt layers with version and sha256); with --name, print that skill's SKILL.md or that prompt layer's markdown with its version. Exits 1 with a one-line reason when signed out or Cortex cannot answer, so a caller can fall back to its cache
 - `--harness` — optional
   With --cortex: the harness whose catalogue to read (e.g. ecodex)
+- `--kind` — optional · type=`choice` · choices={skill, prompt}
+  With --cortex and --name: which entry to print when the name is both a skill and a prompt layer
 - `--url` — optional
   URL to fetch skill from (markdown)
 - `--file` — optional

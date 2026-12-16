@@ -216,15 +216,23 @@ def _print_catalogue(base_url: str, harness: str | None, skills: list[dict], pro
         print(f"  {p['name']}  v{p['version']}  {str(p.get('sha256') or '')[:12]}")
 
 
-def _cortex_print_entry(base_url, token, name, skills, prompts, output, fail) -> int:
+def _cortex_print_entry(base_url, token, name, skills, prompts, output, fail, kind=None) -> int:
     """Print one skill's SKILL.md or one prompt layer's markdown from the catalogue, with its sha256 (and version)."""
     import hashlib
     from urllib.parse import quote
 
-    layer = next((p for p in prompts if p.get("name") == name), None)
-    skill = next((s for s in skills if s.get("name") == name), None)
+    layer = next((p for p in prompts if p.get("name") == name), None) if kind != "skill" else None
+    skill = next((s for s in skills if s.get("name") == name), None) if kind != "prompt" else None
     if layer is None and skill is None:
-        return fail(f"'{name}' is neither a skill nor a prompt layer in this seat's catalogue")
+        what = {"skill": "a skill", "prompt": "a prompt layer"}.get(kind or "", "a skill nor a prompt layer")
+        return fail(
+            f"'{name}' is not {what} in this seat's catalogue".replace("not a skill nor", "neither a skill nor")
+        )
+    if layer is not None and skill is not None:
+        # The prompt layer silently won, so the skill of the same name could not be fetched (1.19.0 sweep leftover).
+        return fail(
+            f"'{name}' is both a skill and a prompt layer in this seat's catalogue; pass --kind skill or --kind prompt"
+        )
     kind = "prompt" if layer is not None else "skill"
     entry = layer if layer is not None else skill
     path = entry.get("fetch") or (
@@ -286,6 +294,14 @@ def _cortex_catalogue_read_inner(args) -> int:
             sys.stderr.write(f"skill-fetch --cortex: {reason}\n")
         return 1
 
+    stray = [
+        flag for flag, attr in (("--url", "url"), ("--file", "file"), ("--tags", "tags")) if getattr(args, attr, None)
+    ]
+    if stray:
+        return fail(
+            f"{', '.join(stray)} {'does' if len(stray) == 1 else 'do'} not apply with --cortex, which reads from Cortex; "
+            "drop it or drop --cortex"
+        )
     loader = get_credentials_loader()
     base_url, _ = cortex_oauth.resolve_cortex_url(loader)
     token, reason = _cortex_seat_token(loader)
@@ -318,7 +334,7 @@ def _cortex_catalogue_read_inner(args) -> int:
             _print_catalogue(base_url, harness, skills, prompts)
         return 0
 
-    return _cortex_print_entry(base_url, token, name, skills, prompts, output, fail)
+    return _cortex_print_entry(base_url, token, name, skills, prompts, output, fail, kind=getattr(args, "kind", None))
 
 
 def handle_skill_fetch_command(args):
