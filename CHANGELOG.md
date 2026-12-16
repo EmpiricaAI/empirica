@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `goals-create --project-id` keeps the target practice on the goal, so the practice-wide reads see it; a goal created
   `planned` or `blocked` records that as its first status.
 
+### Removed
+
+- `efficiency-report --session-id`, deprecated in 1.18.0: its token-savings report had no writer since then.
+  `efficiency-report` is the usage census.
+
 ## [1.18.10] - 2026-12-15
 
 ### Highlights

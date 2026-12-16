@@ -57,6 +57,8 @@ removed:
   - {name: "check --remaining-unknowns", removed_in: "1.18.0", replaced_by: "check --unknowns", allowed_in: []}
   - {name: "postflight-submit --changes", removed_in: "1.18.0", replaced_by: "postflight-submit --reasoning", allowed_in: []}
   - {name: "checkpoint-load --format", removed_in: "1.18.0", replaced_by: "checkpoint-load --output", allowed_in: []}
+  - {name: "efficiency-report --session-id", removed_in: "1.19.0", replaced_by: null,
+     allowed_in: ["docs/guides/UPGRADE_TO_1.18.md", "empirica/cli/command_handlers/checkpoint_commands.py"]}
   - {name: "delete-artifacts --dry-run", removed_in: "1.18.0", replaced_by: "nothing: preview is the default", allowed_in: []}
   - {name: "search_trajectories", removed_in: "1.18.0", replaced_by: "empirica project-search", allowed_in: []}
   - {name: "skills/message-cleanup", removed_in: "1.18.0", replaced_by: "the message-cleanup command; its opt-in loop runs it",

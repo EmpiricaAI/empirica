@@ -34,49 +34,22 @@ def _print_usage_census(out: dict) -> None:
 
 
 def handle_efficiency_report(args):
-    """The usage census (goal cfc94d52), or with --session-id a session's token-savings report."""
+    """The usage census (goal cfc94d52): commands run, skills loaded and artifacts logged over a window."""
+    from empirica.core.usage_census import census
     from empirica.data.session_database import SessionDatabase
 
-    if not getattr(args, "session_id", None):
-        from empirica.core.usage_census import census
-
+    conn = None
+    try:
+        conn = SessionDatabase().conn
+    except Exception:  # outside a practice: the census still reads the transcripts
         conn = None
-        try:
-            conn = SessionDatabase().conn
-        except Exception:  # outside a practice: the census still reads the transcripts
-            conn = None
-        days = getattr(args, "days", None)
-        out = census(days=30 if days is None else max(1, days), conn=conn)
-        if args.output == "json":
-            print(json.dumps(out, indent=2))
-        else:
-            _print_usage_census(out)
-        return 0
-
-    db = SessionDatabase()
-    savings = db.get_session_token_savings(args.session_id)
-
+    days = getattr(args, "days", None)
+    out = census(days=30 if days is None else max(1, days), conn=conn)
     if args.output == "json":
-        print(json.dumps(savings, indent=2))
+        print(json.dumps(out, indent=2))
     else:
-        print("\n📊 Token Efficiency Report")
-        print("━" * 60)
-        print(f"✅ Tokens Saved This Session:     {savings['total_tokens_saved']:,} tokens")
-        print(f"💰 Cost Saved:                    ${savings['cost_saved_usd']:.4f} USD")
-
-        if savings["breakdown"]:
-            print("\nBreakdown:")
-            for saving_type, data in savings["breakdown"].items():
-                type_label = saving_type.replace("_", " ").title()
-                print(f"  {type_label:.<30} {data['tokens']:,} tokens ({data['count']}x)")
-        else:
-            print(
-                "\n  (Token savings are no longer recorded: their logger was removed in 1.18.0. This report goes in 1.19.0.)"
-            )
-
-        print("━" * 60)
-
-    db.close()
+        _print_usage_census(out)
+    return 0
 
 
 def handle_qdrant_cleanup_command(args):
