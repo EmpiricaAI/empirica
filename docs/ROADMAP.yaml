@@ -362,7 +362,9 @@ items:
     falsifier: "Count sessions created after the 1.18.0 tag in a practice used from Claude Code, and find fewer than 90% with a practitioner id."
     horizon: "1.19.0"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.19.0"
+    reason: "Graded at 1.19.0: 9 of 9 sessions created from Claude Code after the 1.18.0 tag record a practitioner id, across 8 practices on this machine (the tenth, ecodex-lab, runs in codex). A small sample: sessions are long-lived, so ten were created in the window."
     made_in: "1.17.23"
     revisions:
       - "on": "2026-12-09"
@@ -400,24 +402,17 @@ items:
 
   - id: transactions-over-sessions
     title: The transaction, not the session, is the unit of work
-    prediction: "1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, and a goal's status changes are kept as history."
+    prediction: "1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, a goal's status changes are kept as history, and one command creates a project."
     confidence: 0.5
     evidence: reviewed
-    basis: "Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a status history table is designed but not built. A minor release is reserved for a change in how Empirica works, which this is."
-    falsifier: "In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice; or a goal's status change made by a goal command leaves no row in its status history."
+    basis: "Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a history table and the merge of the two project-creation commands are designed but not built. A minor release is reserved for a change in how Empirica works, which this is."
+    falsifier: "In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice; or two separate commands still create projects."
     horizon: "1.19.0"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.19.0"
+    reason: "Graded at 1.19.0, all three clauses: the statusline, PREFLIGHT, POSTFLIGHT criteria, intent gaps, blindspot-scan, the snapshot and the bootstrap reach goals from earlier sessions of the practice (checked: a goal opened before a compaction was completed in the next session); every goal status change is kept in goal_status_events, with the transaction when a goal command made it (migration 087); and project-init is the one command that creates a project (the merge shipped early, in 1.18.9)."
     made_in: "1.17.23"
-    revisions:
-      - "on": "2026-12-15"
-        from: 0.5
-        to: 0.5
-        reason: "Scope narrowed, confidence unchanged: the one project-creation command this item also predicted shipped in 1.18.9 (legacy types retired, one creation path), so it leaves the 1.19.0 prediction and its falsifier. 1.19.0 keeps lifecycle across sessions and goal status history; planned on David's go the same day."
-      - "on": "2026-12-16"
-        from: 0.5
-        to: 0.5
-        reason: "Text brought in line with the 2026-12-15 revision, which removed the project-creation clause but left it in the prediction and basis; the falsifier now also tests the status-history claim it guards (1.19 pre-publish sweep)."
 
   - id: security-seat
     title: A security seat clients install

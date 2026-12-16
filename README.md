@@ -449,16 +449,17 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.18.10
+## What's New in 1.19.0
 
-- **`goals-ready` answers what to do next, out of the box.** Plain `goals-ready` now shows the ranked workload; the optional beads view moves behind `--beads`.
+- **Work survives a compaction.** A session is a compaction boundary, not a unit of work. The statusline's goal, PREFLIGHT's look back at the previous transaction, POSTFLIGHT's goal criteria, intent gaps, `blindspot-scan`, the snapshot and the bootstrap's open work now reach the practice's work from earlier sessions.
+- **Goals keep their history.** Every creation, status change and archive of a goal is recorded, whoever makes it, with the transaction that made it when a goal command did.
 
-All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 7 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.18.10** — `goals-ready` answers what to do next, out of the box. Plain `goals-ready` now shows the ranked workload; the optional beads view moves behind `--beads`.
 - **1.18.9** — The old project types are retired. Projects still typed `software`, `product`, `application` or `feature` become unclassified and keep the old name as a ta…
-- **1.18.8** — A check that did not run no longer reads as a pass. Security scans, the dependency audit and a dozen quieter places that used to turn a failure into a clea…
 
 ## What's Coming
 
@@ -466,13 +467,11 @@ Empirica's own forecast, made in 1.17.23 from its open work, the demand it has m
 
 | Direction | Confidence | Why we expect it | What would change our mind |
 |---|---|---|---|
-| **Sessions say which conversation they belong to**: At least 9 in 10 sessions created in Claude Code under a 1.18 release record the conversation they belong to, so the per-practitioner statusline counts are real. | 75% (measured, planned) | Measured on this practice before 1.17.23: 0 of 868 sessions recorded it, because the id came only from a terminal file that was stale. 1.17.23 reads the conversation's own environment variable inside its process tree; checked live in a shell, a sandbox and an inherited terminal pane. | Count sessions created after the 1.18.0 tag in a practice used from Claude Code, and find fewer than 90% with a practitioner id. |
-| **The transaction, not the session, is the unit of work**: 1.19.0 makes the transaction the unit of lifecycle: closing, gardening and status commands reach work opened in earlier sessions of the same practice, a goal's status changes are kept as history, and one command creates a project. | 50% (reviewed, planned) | Sessions are compaction boundaries, not units of work, yet several lifecycle commands still scope by session; goals already carry their transaction, and a history table and the merge of the two project-creation commands are designed but not built. A minor release is reserved for a change in how Empirica works, which this is. | In 1.19.0, a command that closes or lists open work, run in a new session, cannot see a goal or unknown opened in an earlier session of the same practice;. |
 | **A security seat clients install**: By 1.20.0, a practice can turn on a security seat that asks before installing a package absent from its lock file and refuses a silent change to an MCP tool definition it approved. | 45% (reviewed, planned) | Designed in core's planned goals (install gate, MCP definition pinning, the seat design); waits on research's input on predictive name analysis, so the timing is the weak part. | At the 1.20.0 tag, installing a package missing from the lock file in a practice with the seat on proceeds without a question, or a changed MCP tool definition is used without a refusal. |
 | **Practices waiting on each other are noticed**: By 1.20.0, when two practices each wait on a reply from the other, the workload of both says so instead of each showing a message awaiting the other. | 40% (reported, planned) | Planned with cortex after 1.19.0; matching needs cortex's per-proposal waiting time, which cortex has said it will expose but has not yet shipped. | At the 1.20.0 tag, two practices with open proposals awaiting each other show no mutual-wait item in goals-ready. |
 | **Windows through WSL2, and a design for a native cockpit**: By 1.20.0, Empirica documents and tests a WSL2 install on Windows 11 (core, hooks, Sentinel, listener, cockpit), and a design note exists for a Rex cockpit surface that keeps today's tmux cockpits working. | 35% (reviewed, planned) | Asked by mesh-support for David; depends on a Windows 11 VM they are building and on research's verdict on Rex, neither in core's hands. | At the 1.20.0 tag, no tested WSL2 install path is documented, or no Rex surface design note exists. |
 
-Forecast record: 17 shipped (0 of them not on the plan when predicted), 3 dropped, 0 retracted, 0 superseded so far.
+Forecast record: 19 shipped (0 of them not on the plan when predicted), 3 dropped, 0 retracted, 0 superseded so far.
 
 ## Privacy & Data
 
