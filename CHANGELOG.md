@@ -12,9 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The API reference cannot drift again.** Its "Verified API surface" said it was generated from source, but the
   generator had run once and never again, so 1.19.0 shipped `save_goal` without the two parameters it had gained.
   `release.py --docs` now regenerates it every release, and the release refuses a surface that differs from source.
-- **WSL2 says what is wrong with the listener.** Where systemd runs but the user manager has no bus (WSLg holds
-  `/run/user/<uid>`), core named it "Linux/WSL2 needs systemd-user", which reads as "turn systemd on". It now says
-  which of the three cases it is.
+- **WSL2 says what is wrong with the listener.** Where systemd runs but its user bus is not reachable from the session
+  (WSLg can mount over `/run/user/<uid>`, in an ssh session for example), core said "Linux/WSL2 needs systemd-user",
+  which reads as "turn systemd on". It now says which of the three cases it is, and not to restart the user manager.
 
 ### Fixed
 

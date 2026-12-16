@@ -177,9 +177,10 @@ def service_unavailable_reason() -> str:
     if "Failed to connect to bus" in err:
         runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
         return (
-            f"systemd is running, but your user manager has no bus ({runtime}/bus is missing), so `systemctl --user` "
-            "cannot reach it. On WSL2 this happens when WSLg holds that directory. Until it is repaired, the listener runs "
-            "only while a Claude Code session is open (its Monitor)."
+            f"systemd is running, but `systemctl --user` cannot reach your user manager's bus from this session ({runtime}/bus "
+            "is not visible here). On WSL2, WSLg can mount over that directory in some sessions (an ssh or sudo session, for "
+            "example) while the manager runs: try from the person's own terminal before repairing anything, and do not restart "
+            "user@<uid>, which stops the services it runs. Until then the listener runs only while a Claude Code session is open."
         )
     return f"`systemctl --user` did not answer: {err or 'no output'}."
 
