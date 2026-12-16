@@ -144,7 +144,7 @@ Nudges are informational. They ride `additionalContext` on allowed calls, becaus
 
 | Nudge | Trigger |
 |---|---|
-| Autonomy | Tool count against `avg_turns`, the mean tool-call count of the last 20 POSTFLIGHTs in the session (no nudge until there is history). At 1.0x "past average", at 1.5x "consider POSTFLIGHT soon", at 2.0x "strongly recommended" |
+| Autonomy | Tool count against `avg_turns`, the mean tool-call count of the practice's last 20 POSTFLIGHTs, across sessions since 1.19 (this session's when it has no practice; no nudge until there is history). At 1.0x "past average", at 1.5x "consider POSTFLIGHT soon", at 2.0x "strongly recommended" |
 | Goalless work | 5 gated calls in this transaction with no goal in play (a goal created in it, a task created or completed since PREFLIGHT, or a finding logged against a goal); stronger at 10 |
 | Work type | PREFLIGHT omitted `work_type`; once per transaction |
 | File relevance | An `Edit`/`Write` target is mentioned by existing artifacts |

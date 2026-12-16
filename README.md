@@ -416,7 +416,7 @@ rather say so than let you find out mid-project.
 | **[Architecture](docs/architecture/)** | Technical reference for contributors |
 | **[Claude Code Setup](docs/human/developers/CLAUDE_CODE_SETUP.md)** | Install + system prompt + plugin wiring |
 | **[Changelog](CHANGELOG.md)** | Full release history — every version since 1.0 |
-| **[Upgrade to 1.18](docs/guides/UPGRADE_TO_1.18.md)** | Migration guide for the 1.17.x → 1.18 jump: deprecated aliases, commands, flags and two skills are removed, each with its replacement. Older guides (1.10, 1.11, 1.13, 1.14) live in [docs/guides/](docs/guides/) |
+| **[Upgrade to 1.19](docs/guides/UPGRADE_TO_1.19.md)** | Migration guide for the 1.18.x → 1.19 jump: lifecycle reads reach work from earlier sessions, goals keep a status history, two automatic migrations, one removed flag. Older guides (1.18, and 1.10 to 1.14) live in [docs/guides/](docs/guides/) |
 
 ---
 
@@ -454,7 +454,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 - **Work survives a compaction.** A session is a compaction boundary, not a unit of work. The statusline's goal, PREFLIGHT's look back at the previous transaction, POSTFLIGHT's goal criteria, intent gaps, `blindspot-scan`, the snapshot and the bootstrap's open work now reach the practice's work from earlier sessions.
 - **Goals keep their history.** Every creation, status change and archive of a goal is recorded, whoever makes it, with the transaction that made it when a goal command did.
 
-All 7 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 8 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 

@@ -51,7 +51,7 @@ docs/
 | [Working Together](human/end-users/WORKING_TOGETHER.md) | How to talk with the AI: think problems through together, as pair programmers |
 | [Epistemic Vectors](human/end-users/05_EPISTEMIC_VECTORS_EXPLAINED.md) | Understanding the 13 vectors |
 | [Claude Code Setup](human/developers/CLAUDE_CODE_SETUP.md) | Developer integration |
-| [Upgrading to 1.18](guides/UPGRADE_TO_1.18.md) | What 1.18 removed and what to use instead (older upgrade guides: [guides](guides/README.md#upgrading)) |
+| [Upgrading to 1.19](guides/UPGRADE_TO_1.19.md) | What 1.19 changes: work from earlier sessions stays in view, goal status history, one removed flag (older upgrade guides: [guides](guides/README.md#upgrading)) |
 
 ### For AI Systems
 

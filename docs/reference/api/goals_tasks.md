@@ -144,13 +144,14 @@ goal_repo.add_success_criterion(
 Get the complete goal tree for a session, with all tasks and dependencies.
 
 > Defined on `SessionDatabase`, not on `GoalRepository`, and it takes a
-> **`session_id`** — the tree is the goals belonging to a session, not the
-> descendants of one goal. There is no goal-rooted variant.
+> **`session_id`**: the tree is that session's goals plus, since 1.19, the
+> practice's goals in progress from earlier sessions (a compaction starts a new
+> session). It is not the descendants of one goal; there is no goal-rooted variant.
 
 **Parameters:**
 - `session_id: str` - Session identifier
 
-**Returns:** `Dict` - Tree structure with the session's goals and their tasks
+**Returns:** `Dict` - Tree structure with the session's goals, the practice's goals in progress, and their tasks
 
 **Example:**
 ```python
@@ -431,7 +432,7 @@ Generated from source. Every entry below exists; the signatures are the real one
 - `get_session_goals(self, session_id: str) -> list[Goal]` — Retrieve all goals for a session
 - `get_transaction_goals(self, transaction_id: str) -> list[Goal]` — Retrieve all goals for an epistemic transaction.
 - `query_goals_by_transaction(self, transaction_id: str, is_completed: bool | None=None, project_id: str | None=None) -> list[Goal]` — Query goals filtered by transaction with optional secondary filters.
-- `list_active_criteria_for_session(self, session_id: str)` — Return (Goal, SuccessCriterion) pairs for active goals in a session.
+- `list_active_criteria_for_session(self, session_id: str, transaction_id: str | None = None)` — Return (Goal, SuccessCriterion) pairs for the session's active goals and, with a transaction, the practice's goals in progress that are in play in it (named in its PREFLIGHT `goal_ids`, created in it, or with a task touched since its PREFLIGHT).
 - `add_success_criterion(self, goal_id: str, validation_method: str, description: str, threshold: float | None=None, is_required: bool=True) -> str | None` — Add a SuccessCriterion to an existing goal. Returns the new criterion ID.
 - `update_is_met(self, criterion_id: str, is_met: bool) -> bool` — Update is_met on a SuccessCriterion. Best-effort, no raise.
 - `update_goal_completion(self, goal_id: str, is_completed: bool=True) -> bool` — Update goal completion status
