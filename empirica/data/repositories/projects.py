@@ -57,7 +57,7 @@ class ProjectRepository(BaseRepository):
         # A type nobody set stays unclassified (NULL) instead of becoming `software`; an unknown one is refused with the list. A legacy value
         # from a project.yaml written before the list was cleaned is retired as migration 086 does (a repaired store ran 086 on an
         # empty table, so storing it as given kept it legacy: 1.18.9 second pass).
-        if project_type in _project_types.LEGACY_TYPES:
+        if project_type in _project_types.LEGACY_SUCCESSOR:
             project_type, project_tags = _project_types.normalized_type_and_tags(project_type, project_tags)
         else:
             project_type = _project_types.validate_input(project_type)

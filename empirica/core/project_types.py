@@ -70,8 +70,10 @@ def type_list_text(indent: str = "  ") -> str:
     return "\n".join(f"{indent}{name.ljust(width)}  {TYPE_MEANINGS[name]}" for name in PROJECT_TYPES)
 
 
-#: Values rows written before this module may still hold. Readable, never accepted as input. Empty this to remove them.
-LEGACY_TYPES: frozenset[str] = frozenset({"software", "product", "application", "feature", "documentation"})
+#: Values rows written before this module may still hold, while they were still read as current. Emptied in 1.19.2, one release
+#: after migration 086 (1.18.9) retired them (goal 5bcddeba): a stored legacy value is no longer accepted or read as a type.
+#: LEGACY_SUCCESSOR below stays: it is how a store that has not started since, or an old project.yaml, is still retired.
+LEGACY_TYPES: frozenset[str] = frozenset()
 
 #: What a legacy value becomes when retired (David, 2026-12-13): `documentation` has one clear successor; the other four map to
 #: several software types, so they become unclassified (None) and the old name is kept as a `legacy-type:<name>` tag.
@@ -146,13 +148,9 @@ _CALIBRATION_DOMAIN: dict[str, str] = {
     "engagement": "consulting",
     "legal": "operations",
 }
-_LEGACY_CALIBRATION_DOMAIN: dict[str, str] = {
-    "software": "software",
-    "product": "software",
-    "application": "software",
-    "feature": "software",
-    "documentation": "consulting",
-}
+_LEGACY_CALIBRATION_DOMAIN: dict[
+    str, str
+] = {}  # emptied with LEGACY_TYPES (1.19.2): a legacy value calibrates as default
 
 #: Type -> (compliance domain, criticality) a transaction starts from when it declares none. Only where the domain's own description matches
 #: (empirica/config/domains); security is a flag on a change, never a project default.
@@ -233,7 +231,7 @@ def validate_input(value: str | None) -> str | None:
         return None
     if value in PROJECT_TYPES:
         return value
-    hint = " (a legacy value: choose the shape that fits the project)" if value in LEGACY_TYPES else ""
+    hint = " (a legacy value: choose the shape that fits the project)" if value in LEGACY_SUCCESSOR else ""
     raise ValueError(f"Unknown project type {value!r}{hint}. Valid types:\n{type_list_text()}")
 
 
@@ -286,7 +284,7 @@ def classification_note(project_path) -> str:
     set_type = "Set it with `empirica project-update --type <type>` (`empirica project-update --help` lists the types)."
     if project_type is None:
         parts.append(f"This project has no project type. {set_type}")
-    elif project_type in LEGACY_TYPES:
+    elif project_type in LEGACY_SUCCESSOR:
         parts.append(f"This project's type `{project_type}` is a legacy value. {set_type}")
     elif project_type not in PROJECT_TYPES:
         parts.append(f"This project's type `{project_type}` is not a project type. {set_type}")

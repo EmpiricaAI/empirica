@@ -41,10 +41,12 @@ def test_an_unknown_type_or_domain_falls_back_rather_than_failing():
 
 
 def test_legacy_types_read_as_current_ones():
-    from empirica.core.project_types import LEGACY_TYPES
+    from empirica.core.project_types import LEGACY_SUCCESSOR
 
+    # Every value a not-yet-started store may still hold (the retirement map, which outlives LEGACY_TYPES) reads as a
+    # current type for harvesting.
     legacy = hs.catalog()["legacy_types"]
-    assert set(legacy) == set(LEGACY_TYPES) and set(legacy.values()) <= set(PROJECT_TYPES)
+    assert set(legacy) == set(LEGACY_SUCCESSOR) and set(legacy.values()) <= set(PROJECT_TYPES)
     assert [k.name for k in hs.sources_for("software", None).primary] == [
         k.name for k in hs.sources_for("service", None).primary
     ]

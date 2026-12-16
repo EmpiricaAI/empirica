@@ -54,9 +54,13 @@ def test_input_validation_accepts_the_list_and_none_and_refuses_everything_else_
         pt.validate_input("gizmo")
 
 
-def test_a_stored_legacy_value_is_still_readable_and_an_unknown_one_is_not():
-    assert all(pt.is_readable(v) for v in (None, "cli", "product", "software"))
-    assert not pt.is_readable("gizmo")
+def test_legacy_values_are_no_longer_read_as_types_but_are_still_retired():
+    """LEGACY_TYPES was emptied in 1.19.2, one release after migration 086 (goal 5bcddeba): a legacy value is not a type
+    any more, but LEGACY_SUCCESSOR still retires one held by a store that has not started since."""
+    assert all(pt.is_readable(v) for v in (None, "cli"))
+    assert not any(pt.is_readable(v) for v in ("gizmo", "product", "software"))
+    assert pt.retire_legacy_type("documentation", None) == ("content", None)
+    assert pt.retire_legacy_type("software", None)[0] is None
 
 
 # ── what a type implies ──────────────────────────────────────────────────────────────────────────────────────────
@@ -71,7 +75,6 @@ def test_every_calibration_domain_a_type_maps_to_has_weights_in_the_yaml():
 
 def test_software_shapes_use_the_software_calibration_domain_and_the_old_bug_is_gone():
     """POSTFLIGHT's map had no `software` key: type software resolved to `default` there."""
-    assert pt.calibration_domain("software") == "software"
     assert all(pt.calibration_domain(t) == "software" for t in pt.SOFTWARE_TYPES if t != "infrastructure")
     assert pt.calibration_domain("infrastructure") == "operations"
 
