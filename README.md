@@ -449,17 +449,17 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.19.1
+## What's New in 1.19.2
 
-- **The API reference cannot drift again.** Its "Verified API surface" said it was generated from source, but the generator had run once and never again, so 1.19.0 shipped `save_goal` without the two parameters it had gained. `release.py --docs` now regenerates it every release, and the release refuses a surface that differs from source.
-- **WSL2 says what is wrong with the listener.** Where systemd runs but its user bus is not reachable from the session (WSLg can mount over `/run/user/<uid>`, in an ssh session for example), core said "Linux/WSL2 needs systemd-user", which reads as "turn systemd on". It now says which of the three cases it is, and not to restart the user manager.
+- **`auth token` says which team it picked.** On a machine signed in to several teams, `auth token` with no `--org` now names on stderr the team whose token it printed and the others it holds. A consulting seat's updater had fetched another org's roster this way and shipped it without any failure. stdout is still the bare token.
+- **The legacy project types are retired for good.** `software`, `product`, `application`, `feature` and `documentation` are no longer types, one release after migration 086 converted them. A store or `project.yaml` that still holds one is converted the first time it is used.
 
-All 6 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.19.1** — The API reference cannot drift again. Its "Verified API surface" said it was generated from source, but the generator had run once and never again, so 1.19…
 - **1.19.0** — Work survives a compaction. A session is a compaction boundary, not a unit of work.
-- **1.18.10** — `goals-ready` answers what to do next, out of the box. Plain `goals-ready` now shows the ranked workload; the optional beads view moves behind `--beads`.
 
 ## What's Coming
 
