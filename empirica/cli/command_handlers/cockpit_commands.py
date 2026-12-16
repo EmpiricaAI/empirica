@@ -1282,7 +1282,8 @@ def handle_loop_listen_status_command(args) -> int:
     if status.backend == "unavailable":
         from empirica.core.loop_scheduler.persistent_listener import service_unavailable_reason
 
-        summary = f"Listener service: unavailable on this host. {service_unavailable_reason()}"
+        payload["reason"] = service_unavailable_reason()  # JSON callers get the cause too (1.19.1 third pass)
+        summary = f"Listener service: unavailable on this host. {payload['reason']}"
     elif not status.installed:
         summary = f"Listener service ({status.backend}) for {ai_id}: NOT installed"
     else:
