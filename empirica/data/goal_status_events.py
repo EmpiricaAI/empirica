@@ -22,11 +22,18 @@ def event_mark(conn: sqlite3.Connection) -> int | None:
         return None
 
 
-def stamp(conn: sqlite3.Connection, goal_id: str, mark: int | None, transaction_id: str | None = None) -> int:
+def stamp(
+    conn: sqlite3.Connection,
+    goal_id: str,
+    mark: int | None,
+    transaction_id: str | None = None,
+    to_status: str | None = None,
+) -> int:
     """Stamp ``transaction_id`` (the open transaction when None) onto ``goal_id``'s unstamped events after ``mark``.
 
-    Returns the rows stamped: 0 with no transaction or no events table. Never raises: stamping must not fail the change
-    it describes. The caller commits.
+    ``to_status`` narrows it to the transition the caller made: the mark is taken outside the write lock, so another
+    writer's change to the same goal can land after it. Returns the rows stamped: 0 with no transaction or no events
+    table. Never raises: stamping must not fail the change it describes. The caller commits.
     """
     if mark is None:
         return 0
@@ -40,10 +47,12 @@ def stamp(conn: sqlite3.Connection, goal_id: str, mark: int | None, transaction_
     if not transaction_id:
         return 0
     try:
-        cur = conn.execute(
-            "UPDATE goal_status_events SET transaction_id = ? WHERE goal_id = ? AND transaction_id IS NULL AND id > ?",
-            (transaction_id, goal_id, mark),
-        )
+        sql = "UPDATE goal_status_events SET transaction_id = ? WHERE goal_id = ? AND transaction_id IS NULL AND id > ?"
+        params: tuple = (transaction_id, goal_id, mark)
+        if to_status:
+            sql += " AND to_status = ?"
+            params += (to_status,)
+        cur = conn.execute(sql, params)
         return cur.rowcount or 0
     except Exception as e:
         logger.warning(f"goal status events not stamped with the transaction: {e}")

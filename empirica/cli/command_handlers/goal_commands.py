@@ -2252,7 +2252,7 @@ def handle_goals_mark_stale_command(args):
             _mark = _gse.event_mark(db.conn)
             ok = db.goals.abandon_goal(goal_id, reason)
             if ok:
-                _stamp_status_events(db.conn, goal_id, _mark)
+                _stamp_status_events(db.conn, goal_id, _mark, to_status="abandoned")
             db.close()
             result = (
                 {
@@ -2391,7 +2391,7 @@ def handle_goals_activate_command(args):
         _mark = _gse.event_mark(db.conn)
         activated = repo.activate_goal(goal_id, transaction_id=transaction_id)
         if activated:
-            _stamp_status_events(db.conn, goal_id, _mark, transaction_id)
+            _stamp_status_events(db.conn, goal_id, _mark, transaction_id, to_status="in_progress")
         current_status = None if activated else repo.goal_status(goal_id)
         db.close()
 
@@ -2482,7 +2482,7 @@ def handle_goals_reopen_command(args):
         _mark = _gse.event_mark(db.conn)
         reopened = repo.reopen_goal(goal_id, reason=reason, transaction_id=transaction_id)
         if reopened:
-            _stamp_status_events(db.conn, goal_id, _mark, transaction_id)
+            _stamp_status_events(db.conn, goal_id, _mark, transaction_id, to_status="in_progress")
         db.close()
 
         if reopened:
@@ -3144,11 +3144,11 @@ def _gc_resolve_goal(goal_id, output_format):
     return goal, goal_id, beads_issue_id
 
 
-def _stamp_status_events(conn, goal_id, mark, transaction_id=None) -> None:
+def _stamp_status_events(conn, goal_id, mark, transaction_id=None, to_status=None) -> None:
     """Stamp this transaction onto the goal_status_events rows written since ``mark`` (migration 087). Best-effort:
     stamping must never fail the verb that changed the goal."""
     try:
-        if _gse.stamp(conn, goal_id, mark, transaction_id):
+        if _gse.stamp(conn, goal_id, mark, transaction_id, to_status=to_status):
             conn.commit()
     except Exception as e:
         logger.warning(f"goal status event not stamped: {e}")
@@ -3204,7 +3204,7 @@ def _gc_mark_completed(goal_id, close_reason=None):
             (time.time(), goal_id),
         )
     db2.conn.commit()
-    _stamp_status_events(db2.conn, goal_id, _mark)
+    _stamp_status_events(db2.conn, goal_id, _mark, to_status="completed")
     # The note is the canonical log: a rebuild must be able to tell this goal was completed, and why.
     from empirica.core.canonical.empirica_git.goal_note_state import restamp_goal_note
 

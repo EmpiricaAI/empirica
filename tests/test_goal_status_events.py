@@ -104,3 +104,17 @@ def test_a_goal_saved_into_another_practice_keeps_that_practice(tmp_path):
     goal = Goal.create(objective="o", success_criteria=[_criterion()])
     assert repo.save_goal(goal, "cross-project", project_id="P")
     assert repo.db.conn.execute("SELECT project_id FROM goals WHERE id = ?", (goal.id,)).fetchone()[0] == "P"
+
+
+def test_a_concurrent_change_after_the_mark_keeps_its_own_transaction(db):
+    """The mark is taken outside the write lock, so another writer's change to the same goal could land between the mark
+    and this verb's change; the stamp takes only the transition this verb made (1.19.0 sweep leftover, cd279a45)."""
+    _insert(db, "g", "in_progress")
+    mark = gse.event_mark(db.conn)
+    db.conn.execute("UPDATE goals SET status = 'blocked' WHERE id = 'g'")  # another process, inside the window
+    db.conn.execute("UPDATE goals SET status = 'completed' WHERE id = 'g'")  # this verb's change
+    assert gse.stamp(db.conn, "g", mark, "tx-mine", to_status="completed") == 1
+    assert _events(db.conn, "g")[1:] == [
+        ("status", "in_progress", "blocked", None),
+        ("status", "blocked", "completed", "tx-mine"),
+    ]

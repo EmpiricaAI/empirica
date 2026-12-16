@@ -1769,7 +1769,7 @@ def handle_resolve_artifacts_command(args):  # noqa: C901 — batch dispatcher f
                             resolved_goal_ids.append(artifact_id)
                             # The transaction onto the completion the trigger recorded (migration 087); committed with
                             # the batch.
-                            _gse.stamp(cursor.connection, artifact_id, _mark)
+                            _gse.stamp(cursor.connection, artifact_id, _mark, to_status="completed")
                         else:
                             resolution_errors.append(f"Goal '{artifact_id}' update failed")
 
