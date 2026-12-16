@@ -452,7 +452,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 ## What's New in 1.19.2
 
 - **`auth token` says which team it picked.** On a machine signed in to several teams, `auth token` with no `--org` now names on stderr the team whose token it printed and the others it holds. A consulting seat's updater had fetched another org's roster this way and shipped it without any failure. stdout is still the bare token.
-- **The legacy project types are retired for good.** `software`, `product`, `application`, `feature` and `documentation` are no longer types, one release after migration 086 converted them. A store or `project.yaml` that still holds one is converted the first time it is used.
+- **The legacy project types are retired for good.** `software`, `product`, `application`, `feature` and `documentation` are no longer types, one release after migration 086 converted them. A store or `project.yaml` that still holds one is converted when next opened; a `project.yaml` keeps its value until `project-update --type` sets one.
 
 All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 

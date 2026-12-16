@@ -12,7 +12,7 @@ lack, browser-extension and infrastructure. The non-code types are the ones proj
 
 A type left unset is stored as NULL, "unclassified": inventing `software` for a project nobody classified is what put 21 of 34 registry rows at
 `product`. The legacy values (software, product, application, feature, documentation) were retired by migration 086 (1.18.9) and stopped
-being types in 1.19.2 (LEGACY_TYPES is empty); LEGACY_SUCCESSOR still retires one held by a store or project.yaml that has not started since.
+being types in 1.19.2 (LEGACY_TYPES is empty); LEGACY_SUCCESSOR still retires one held by a store not opened since; a project.yaml keeps it until project-update.
 """
 
 from __future__ import annotations

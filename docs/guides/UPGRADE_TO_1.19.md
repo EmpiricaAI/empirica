@@ -49,8 +49,8 @@ first status.
 
 **Legacy project types are no longer types.** `software`, `product`, `application`, `feature` and `documentation` stopped
 being accepted or read as types: `workspace-list --type software` is refused, and a leftover value calibrates as `default`. A
-store or `project.yaml` still holding one is retired on first use (`documentation` becomes `content`, the others
-unclassified with a `legacy-type:<name>` tag); set a type with `empirica project-update --type <type>`.
+store still holding one is retired when next opened (`documentation` becomes `content`, the others unclassified with a
+`legacy-type:<name>` tag); a `project.yaml` keeps its value until you set a type with `empirica project-update --type <type>`.
 
 **`auth token` says when it picked a default team.** With several teams signed in and no `--org`, it names on stderr the team
 it chose and the others; stdout stays the bare token, and `--output json` gains `other_teams`. Pass `--org` when a request is

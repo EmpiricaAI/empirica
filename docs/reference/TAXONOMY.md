@@ -319,7 +319,7 @@ A **practice** is a project that a practitioner inhabits: it has an `ai_id`, its
 | `engagement` | Work delivered for one client | consulting | consulting, medium |
 | `legal` | Contracts, compliance and legal material | operations | default, medium |
 
-The older values `software`, `product`, `application`, `feature` and `documentation` are no longer project types (since 1.19.2). A store or `project.yaml` that still holds one is retired on first use: `documentation` becomes `content`; the others become unclassified, with the old name kept as a `legacy-type:<name>` tag.
+The older values `software`, `product`, `application`, `feature` and `documentation` are no longer project types (since 1.19.2). A store that still holds one is retired when it is next opened: `documentation` becomes `content`; the others become unclassified, with the old name kept as a `legacy-type:<name>` tag. A `project.yaml` keeps its value until `empirica project-update --type <type>` (the session notice asks for it).
 
 **How the project type is used.** When PREFLIGHT declares no domain or criticality, the criticality starts from the type's default in the last column, and so does the domain unless the project names one. The calibration domain is not a label anyone sets: it follows from the type, selects the category weights used in calibration scoring, and is written into the project's `calibration_weights` when `project-init` runs. POSTFLIGHT reads the project type from the project's own `project.yaml` to pick the calibration domain (since 1.17.9).
 
