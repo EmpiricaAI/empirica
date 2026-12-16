@@ -308,6 +308,25 @@ def _backup(target_db: Path) -> Path:
 BUSY_TIMEOUT_MS = 10_000
 
 
+def _rows_under_old_project(conn: sqlite3.Connection, old_pid: str, new_pid: str) -> dict[str, int]:
+    """Per artifact table, rows the TARGET still holds under the old project_id. Non-empty means the target was re-keyed in
+    place over its old store: those rows are kept rather than copied, so they never get the new id (goal 1ae58241)."""
+    if not old_pid or old_pid == new_pid:
+        return {}
+    out: dict[str, int] = {}
+    for table in ARTIFACT_TABLES.values():
+        try:
+            cols = {r[1] for r in conn.execute(f"PRAGMA main.table_info({table})")}
+            if "project_id" not in cols:
+                continue
+            n = conn.execute(f"SELECT COUNT(*) FROM main.{table} WHERE project_id = ?", (old_pid,)).fetchone()[0]
+        except sqlite3.Error:
+            continue
+        if n:
+            out[table] = n
+    return out
+
+
 def copy_history(
     source_db: str | Path,
     target_db: str | Path,
@@ -360,6 +379,7 @@ def copy_history(
         except Exception:
             conn.execute("ROLLBACK")
             raise
+        under_old = _rows_under_old_project(conn, old_project_id, new_project_id)
         conn.execute("DETACH DATABASE src")
     finally:
         conn.close()
@@ -371,6 +391,7 @@ def copy_history(
         "calibration": include_calibration,
         "tables": counts,
         "kept_in_target": kept,
+        "under_old_project_id": under_old,
         "not_copied": not_copied,
         "columns_not_in_target": plan["columns_not_in_target"],
         "left_behind": plan["left_behind"],

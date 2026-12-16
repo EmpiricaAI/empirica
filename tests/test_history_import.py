@@ -447,3 +447,22 @@ def test_the_row_by_row_check_is_not_quadratic(tmp_path):
     t0 = _t.time()
     plan = _copy(src, dst, apply=True)
     assert plan["tables"]["reflexes"] == 10_000 and _t.time() - t0 < 10
+
+
+def test_rows_still_under_the_old_project_id_in_the_target_are_reported(stores):
+    """A practice re-keyed in place (project.yaml edited, old store kept) already holds the source's rows under the OLD
+    project_id: they are kept, nothing is rewritten, and the move looked done (mesh-support's tenant move, goal 1ae58241).
+    The result names them so the caller can start the target on a fresh store."""
+    src, dst = stores
+    conn = sqlite3.connect(str(dst))
+    conn.execute("INSERT INTO project_findings VALUES ('f1', ?, 's1', 'his finding')", (OLD_PID,))
+    conn.execute("INSERT INTO goals VALUES ('g1', ?, 's1', ?, 'his goal')", (OLD_PID, OLD_AI))
+    conn.commit()
+    conn.close()
+    result = _copy(src, dst, apply=False)
+    assert result["under_old_project_id"] == {"goals": 1, "project_findings": 1}
+
+
+def test_a_clean_target_reports_nothing_under_the_old_id(stores):
+    src, dst = stores
+    assert _copy(src, dst, apply=True)["under_old_project_id"] == {}

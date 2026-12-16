@@ -41,6 +41,44 @@ def _practice(path: Path) -> dict[str, Any]:
     raise ValueError(f"no Empirica practice at or above {path} (no .empirica/project.yaml)")
 
 
+def _print_human(result, source, target, apply) -> None:
+    total = sum(result["tables"].values())
+    verb = "Copied" if apply else "Would copy"
+    print(f"{verb} {total} rows from {source['ai_id']} ({source['root']}) into {target['ai_id']} ({target['root']})")
+    print(
+        f"   artifacts of project {source['project_id']} (types: {result['types']}); "
+        + (f"calibration of {source['ai_id']}'s own sessions" if result["calibration"] else "no calibration")
+    )
+    for name, n in sorted(result["tables"].items(), key=lambda kv: -kv[1]):
+        if n:
+            print(f"   {name}: {n}")
+    if result.get("under_old_project_id"):
+        n = sum(result["under_old_project_id"].values())
+        print(
+            f"   ⚠️  {n} rows in this practice still carry the old project_id {source['project_id']}: it was re-keyed over its"
+            " old store, so they are kept and never get the new id. Start it on a fresh store (move"
+            " .empirica/sessions/sessions.db aside, `project-init --force --project-id <new id>`), then import again."
+        )
+    if result["kept_in_target"]:
+        print(f"   kept (already in this practice, not overwritten): {sum(result['kept_in_target'].values())} rows")
+    if result["left_behind"]:
+        print("   left behind (other projects, other practitioners, types not chosen, derived models):")
+        for name, n in sorted(result["left_behind"].items(), key=lambda kv: -kv[1]):
+            print(f"      {name}: {n}")
+    if result["not_copied"]:
+        print(f"   ⚠️  not copied, refused by this practice's schema (constraint or clash): {result['not_copied']}")
+    if result["columns_not_in_target"]:
+        print(
+            f"   ⚠️  columns this practice's store lacks (their values are not copied): {result['columns_not_in_target']}"
+        )
+    if result["missing_in_target"]:
+        print(f"   ⚠️  not copied, this practice has no such table: {result['missing_in_target']}")
+    if result.get("backup"):
+        print(f"   backup of this practice's store: {result['backup']}")
+    for step in result["next"]:
+        print(f"→ {step}")
+
+
 def handle_history_import_command(args) -> int:
     from empirica.core.history_import import copy_history
 
@@ -79,38 +117,19 @@ def handle_history_import_command(args) -> int:
                 if apply
                 else ["re-run with --apply to copy"]
             )
-            + ["git notes were not copied: the old repo keeps them"],
+            + ["git notes were not copied: the old repo keeps them"]
+            + (
+                [
+                    "rows here still carry the old project_id (re-keyed over the old store): move .empirica/sessions/"
+                    "sessions.db aside, run project-init --force --project-id <new id>, then import again"
+                ]
+                if result.get("under_old_project_id")
+                else []
+            ),
         }
     )
     if output == "json":
         print(json.dumps(result, indent=2, default=str))
         return 0
-    total = sum(result["tables"].values())
-    verb = "Copied" if apply else "Would copy"
-    print(f"{verb} {total} rows from {source['ai_id']} ({source['root']}) into {target['ai_id']} ({target['root']})")
-    print(
-        f"   artifacts of project {source['project_id']} (types: {result['types']}); "
-        + (f"calibration of {source['ai_id']}'s own sessions" if result["calibration"] else "no calibration")
-    )
-    for name, n in sorted(result["tables"].items(), key=lambda kv: -kv[1]):
-        if n:
-            print(f"   {name}: {n}")
-    if result["kept_in_target"]:
-        print(f"   kept (already in this practice, not overwritten): {sum(result['kept_in_target'].values())} rows")
-    if result["left_behind"]:
-        print("   left behind (other projects, other practitioners, types not chosen, derived models):")
-        for name, n in sorted(result["left_behind"].items(), key=lambda kv: -kv[1]):
-            print(f"      {name}: {n}")
-    if result["not_copied"]:
-        print(f"   ⚠️  not copied, refused by this practice's schema (constraint or clash): {result['not_copied']}")
-    if result["columns_not_in_target"]:
-        print(
-            f"   ⚠️  columns this practice's store lacks (their values are not copied): {result['columns_not_in_target']}"
-        )
-    if result["missing_in_target"]:
-        print(f"   ⚠️  not copied, this practice has no such table: {result['missing_in_target']}")
-    if result.get("backup"):
-        print(f"   backup of this practice's store: {result['backup']}")
-    for step in result["next"]:
-        print(f"→ {step}")
+    _print_human(result, source, target, apply)
     return 0
