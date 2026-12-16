@@ -225,28 +225,6 @@ class GoalDataRepository(BaseRepository):
 
         self.commit()
 
-    def stamp_status_events(self, goal_id: str, since: float, transaction_id: str | None = None) -> int:
-        """Stamp the open transaction onto the status events the goals triggers wrote for ``goal_id`` since ``since``
-        (migration 087). The trigger records every change but cannot know the transaction; the verb that made the change
-        does. Returns rows stamped; 0 when there is no transaction or no events table."""
-        if transaction_id is None:
-            from empirica.utils.session_resolver import read_active_transaction
-
-            transaction_id = read_active_transaction()
-        if not transaction_id:
-            return 0
-        try:
-            cursor = self._execute(
-                "UPDATE goal_status_events SET transaction_id = ? "
-                "WHERE goal_id = ? AND transaction_id IS NULL AND at >= ?",
-                (transaction_id, goal_id, since - 1.0),
-            )
-            self.commit()
-            return cursor.rowcount or 0
-        except Exception as e:
-            logger.warning(f"goal status events not stamped with the transaction: {e}")
-            return 0
-
     def get_goal_tree(self, session_id: str) -> list[dict]:
         """Get complete goal tree for a session
 

@@ -64,7 +64,14 @@ class GoalRepository:
             logger.error(f"Error creating goal tables: {e}")
             raise
 
-    def save_goal(self, goal: Goal, session_id: str | None = None, transaction_id: str | None = None) -> bool:
+    def save_goal(
+        self,
+        goal: Goal,
+        session_id: str | None = None,
+        transaction_id: str | None = None,
+        project_id: str | None = None,
+        status: str = "in_progress",
+    ) -> bool:
         """
         Save goal to database
 
@@ -80,9 +87,10 @@ class GoalRepository:
             # Serialize full goal as JSON for easy retrieval
             goal_data = json.dumps(goal.to_dict())
 
-            # Resolve project_id from session (goals inherit project scope)
-            project_id = None
-            if session_id:
+            # The practice: given by a cross-project save (its session id has no row in the target store, so the lookup
+            # below left it NULL and practice-wide reads never saw the goal; 1.19 pre-publish sweep, f88852d2), else
+            # inherited from the session.
+            if not project_id and session_id:
                 row = self.db.conn.execute(
                     "SELECT project_id FROM sessions WHERE session_id = ?", (session_id,)
                 ).fetchone()
@@ -95,14 +103,18 @@ class GoalRepository:
                 if applies:
                     project_id = own
 
-            # Insert main goal record
+            from empirica.data import goal_status_events
+
+            mark = goal_status_events.event_mark(self.db.conn)
+            # Insert main goal record, with its starting status: written after, the history recorded a state the goal
+            # never held (created in_progress, then planned).
             self.db.conn.execute(
                 """
                 INSERT OR REPLACE INTO goals
                 (id, session_id, objective, description, scope, estimated_complexity,
                  created_timestamp, completed_timestamp, is_completed, goal_data, project_id, transaction_id,
-                 engagement_id, visibility)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')
+                 engagement_id, visibility, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local', ?)
             """,
                 (
                     goal.id,
@@ -118,8 +130,11 @@ class GoalRepository:
                     project_id,
                     transaction_id,
                     goal.engagement_id,
+                    status,
                 ),
             )
+            if transaction_id:
+                goal_status_events.stamp(self.db.conn, goal.id, mark, transaction_id)
 
             # Insert success criteria (delete old ones first)
             self.db.conn.execute("DELETE FROM success_criteria WHERE goal_id = ?", (goal.id,))

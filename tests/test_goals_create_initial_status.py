@@ -6,12 +6,17 @@ Found by the 1.17.20 review: with a config file or stdin the flag was never read
 
 from __future__ import annotations
 
-import sqlite3
 import types
 
 import pytest
 
 from empirica.cli.command_handlers import goal_commands as gc
+
+
+def _criterion():
+    from empirica.cli.command_handlers.goal_commands import _parse_criterion_entry
+
+    return _parse_criterion_entry("done")
 
 
 @pytest.mark.parametrize(
@@ -36,12 +41,14 @@ def test_an_unknown_config_status_is_refused():
 
 
 @pytest.mark.parametrize("status", ["planned", "blocked"])
-def test_a_non_default_status_is_written(status):
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE goals (id TEXT PRIMARY KEY, status TEXT)")
-    conn.execute("INSERT INTO goals VALUES ('g1', 'in_progress')")
-    gc._apply_initial_status(conn, "g1", status)
-    assert conn.execute("SELECT status FROM goals").fetchone()[0] == status
+def test_a_non_default_status_is_written(status, tmp_path):
+    from empirica.core.goals.repository import GoalRepository
+    from empirica.core.goals.types import Goal
+
+    repo = GoalRepository(db_path=str(tmp_path / "s.db"))
+    goal = Goal.create(objective="o", success_criteria=[_criterion()])
+    assert repo.save_goal(goal, "s", status=status)
+    assert repo.db.conn.execute("SELECT status FROM goals WHERE id = ?", (goal.id,)).fetchone()[0] == status
 
 
 def test_the_parser_leaves_status_unset_when_not_given():

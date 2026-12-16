@@ -21,6 +21,7 @@ import subprocess
 import sys
 import time
 
+from empirica.data import goal_status_events as _gse
 from empirica.utils.session_resolver import InstanceResolver as R
 
 from ..cli_utils import handle_cli_error, parse_json_safely, printed
@@ -313,13 +314,6 @@ def _initial_status(args, config_data: dict | None) -> str:
     return status
 
 
-def _apply_initial_status(conn, goal_id: str, status: str) -> None:
-    """Write a starting status other than the default (only 'planned' was written before, so blocked was dropped)."""
-    if status != "in_progress":
-        conn.execute("UPDATE goals SET status = ? WHERE id = ?", (status, goal_id))
-        conn.commit()
-
-
 def _parse_goal_config(args):
     """Parse goal config from file/stdin or legacy CLI flags.
 
@@ -610,10 +604,13 @@ def _build_and_save_goal(
     except Exception:
         pass
 
-    success = goal_repo.save_goal(goal, session_id, transaction_id=transaction_id)
-
-    if success:
-        _apply_initial_status(goal_repo.db.conn, goal.id, initial_status)
+    success = goal_repo.save_goal(
+        goal,
+        session_id,
+        transaction_id=transaction_id,
+        project_id=target_project_id if is_cross_project else None,
+        status=initial_status,
+    )
 
     return goal, goal_repo, success_criteria_objects, scope, success, target_project_id
 
@@ -2252,10 +2249,10 @@ def handle_goals_mark_stale_command(args):
             from empirica.data.session_database import SessionDatabase
 
             db = SessionDatabase()
-            _t0 = time.time()
+            _mark = _gse.event_mark(db.conn)
             ok = db.goals.abandon_goal(goal_id, reason)
             if ok:
-                _stamp_status_events(db.goals, goal_id, _t0)
+                _stamp_status_events(db.conn, goal_id, _mark)
             db.close()
             result = (
                 {
@@ -2391,10 +2388,10 @@ def handle_goals_activate_command(args):
 
         db = SessionDatabase()
         repo = GoalDataRepository(db.conn)
-        _t0 = time.time()
+        _mark = _gse.event_mark(db.conn)
         activated = repo.activate_goal(goal_id, transaction_id=transaction_id)
         if activated:
-            _stamp_status_events(repo, goal_id, _t0, transaction_id)
+            _stamp_status_events(db.conn, goal_id, _mark, transaction_id)
         current_status = None if activated else repo.goal_status(goal_id)
         db.close()
 
@@ -2482,10 +2479,10 @@ def handle_goals_reopen_command(args):
 
         db = SessionDatabase()
         repo = GoalDataRepository(db.conn)
-        _t0 = time.time()
+        _mark = _gse.event_mark(db.conn)
         reopened = repo.reopen_goal(goal_id, reason=reason, transaction_id=transaction_id)
         if reopened:
-            _stamp_status_events(repo, goal_id, _t0, transaction_id)
+            _stamp_status_events(db.conn, goal_id, _mark, transaction_id)
         db.close()
 
         if reopened:
@@ -3147,14 +3144,12 @@ def _gc_resolve_goal(goal_id, output_format):
     return goal, goal_id, beads_issue_id
 
 
-def _stamp_status_events(repo, goal_id, since, transaction_id=None) -> None:
-    """Stamp this transaction onto the goal_status_events rows the triggers just wrote (migration 087). Best-effort:
+def _stamp_status_events(conn, goal_id, mark, transaction_id=None) -> None:
+    """Stamp this transaction onto the goal_status_events rows written since ``mark`` (migration 087). Best-effort:
     stamping must never fail the verb that changed the goal."""
-    stamp = getattr(repo, "stamp_status_events", None)
-    if stamp is None:
-        return
     try:
-        stamp(goal_id, since, transaction_id)
+        if _gse.stamp(conn, goal_id, mark, transaction_id):
+            conn.commit()
     except Exception as e:
         logger.warning(f"goal status event not stamped: {e}")
 
@@ -3188,7 +3183,7 @@ def _gc_mark_completed(goal_id, close_reason=None):
     from empirica.data.session_database import SessionDatabase
 
     db2 = SessionDatabase()
-    _t0 = time.time()
+    _mark = _gse.event_mark(db2.conn)
     reason_stored = False
     has_column = False
     try:
@@ -3209,7 +3204,7 @@ def _gc_mark_completed(goal_id, close_reason=None):
             (time.time(), goal_id),
         )
     db2.conn.commit()
-    _stamp_status_events(db2.goals, goal_id, _t0)
+    _stamp_status_events(db2.conn, goal_id, _mark)
     # The note is the canonical log: a rebuild must be able to tell this goal was completed, and why.
     from empirica.core.canonical.empirica_git.goal_note_state import restamp_goal_note
 

@@ -1756,6 +1756,9 @@ def handle_resolve_artifacts_command(args):  # noqa: C901 — batch dispatcher f
                         except (json.JSONDecodeError, TypeError):
                             gd = {}
                         gd["completed_reason"] = reason
+                        from empirica.data import goal_status_events as _gse
+
+                        _mark = _gse.event_mark(cursor.connection)
                         cursor.execute(
                             "UPDATE goals SET is_completed = 1, status = 'completed', "
                             "completed_timestamp = ?, goal_data = ? WHERE id = ?",
@@ -1764,6 +1767,9 @@ def handle_resolve_artifacts_command(args):  # noqa: C901 — batch dispatcher f
                         if cursor.rowcount > 0:
                             resolved_count += 1
                             resolved_goal_ids.append(artifact_id)
+                            # The transaction onto the completion the trigger recorded (migration 087); committed with
+                            # the batch.
+                            _gse.stamp(cursor.connection, artifact_id, _mark)
                         else:
                             resolution_errors.append(f"Goal '{artifact_id}' update failed")
 
