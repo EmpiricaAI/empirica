@@ -5,6 +5,35 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.1] - 2026-12-16
+
+### Highlights
+
+- **The API reference cannot drift again.** Its "Verified API surface" said it was generated from source, but the
+  generator had run once and never again, so 1.19.0 shipped `save_goal` without the two parameters it had gained.
+  `release.py --docs` now regenerates it every release, and the release refuses a surface that differs from source.
+- **WSL2 says what is wrong with the listener.** Where systemd runs but the user manager has no bus (WSLg holds
+  `/run/user/<uid>`), core named it "Linux/WSL2 needs systemd-user", which reads as "turn systemd on". It now says
+  which of the three cases it is.
+
+### Fixed
+
+- `history-import` reports rows a practice still holds under the old project id (a practice re-keyed in place over its
+  old store): they were kept rather than copied, so a move looked done while all its history stayed on the old id. The
+  warning says how to start on a fresh store.
+- POSTFLIGHT: an unreadable goal-criteria store raises a warning instead of reading as "no criteria".
+- `skill-fetch --cortex`: a name that is both a skill and a prompt layer needs `--kind skill|prompt` (the layer silently
+  won); `--url`, `--file` and `--tags` are refused with `--cortex` and `--kind` without it, instead of being ignored.
+- Goal status history: a goal command stamps its transaction only on the status change it made, so another process
+  changing the same goal at the same moment keeps its own.
+- Statusline: right after a compaction, a goal carried over from the earlier session shows the completion last measured
+  there instead of 0.0.
+
+### Changed
+
+- The pre-publish skill's docs step is a docs review with its own reviewer: the code's docs for what changed, then a
+  search of docs, skills and prompts for the old behaviour's words, revising or archiving what the release made wrong.
+
 ## [1.19.0] - 2026-12-16
 
 ### Highlights
