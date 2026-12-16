@@ -60,7 +60,8 @@ empirica skill-fetch --cortex --harness <name> --output json     # the catalogue
 empirica skill-fetch --cortex --name <skill or layer> --output json
 ```
 
-Any failure prints `{"ok": false, "error": ...}` and exits 1.
+Any failure prints `{"ok": false, "error": ...}` and exits 1. Since 1.19.1, a name that is both a skill and a prompt layer
+needs `--kind skill` or `--kind prompt`, and `--url`, `--file` and `--tags` are refused with `--cortex` rather than ignored.
 
 ## Removed
 

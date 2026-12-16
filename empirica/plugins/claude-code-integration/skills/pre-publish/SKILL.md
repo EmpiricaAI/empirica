@@ -81,5 +81,5 @@ that, because the defect was an absence.
 
 ## Report
 
-Done / Next / Waiting, with the counts from step 4 and the commit the release was cut from. Anything you left open is named, not
-implied.
+Done / Next / Waiting, with the counts from step 4 (step 6's docs findings counted with them, and the docs searched and found
+clean listed apart) and the commit the release was cut from. Anything you left open is named, not implied.

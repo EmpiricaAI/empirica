@@ -133,7 +133,9 @@ empirica skill-fetch --cortex --name cortex --output json
 ```
 
 When the seat is signed out or Cortex cannot answer, it prints `{"ok": false, "error": "<reason>"}` and exits 1, so the caller
-can fall back to its cache.
+can fall back to its cache. A name that is both a skill and a prompt layer is refused until `--kind skill` or
+`--kind prompt` says which (as `cortex` would be, were a skill of that name published); `--url`, `--file` and `--tags` do
+not apply with `--cortex` and are refused.
 
 ### 5. Skill Suggestion (`skill-suggest`)
 

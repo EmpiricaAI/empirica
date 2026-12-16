@@ -429,7 +429,9 @@ def _add_history_import_parser(subparsers) -> None:
             "for the old practitioner's own sessions, so other practitioners who wrote into the same store keep "
             "theirs. project_id and ai_id are rewritten to this practice's. Ids are kept; a row already here is kept, "
             "not overwritten; a re-run adds nothing. The old store is opened read-only. Previews unless --apply, which "
-            "backs up this practice's store first. Derived models (code, concept graph) and git notes are not copied."
+            "backs up this practice's store first. Derived models (code, concept graph) and git notes are not copied. "
+            "Import into a practice that starts on a fresh store: one re-keyed in place over its old store keeps those rows "
+            "under the old project_id, which the result reports (under_old_project_id)."
         ),
     )
     hist.add_argument("--from", dest="from_path", required=True, help="The old practice's directory")

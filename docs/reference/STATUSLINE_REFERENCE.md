@@ -149,7 +149,7 @@ full      [empirica:claude-code@3d0f] │ auth-fix-t.. ██░░░░ 40% (2
 ```
 
 - `learning` spells the phase out and shows `K` know, `U` uncertainty, `C` context, `L` clarity, `✓` completion.
-- `full` shows `[project:ai_id@first 4 characters of the session id]`, the active goal (name cut to 12 characters, a progress bar, `done/total` tasks, or a grey `no goal`), the phase spelled out, and seven vectors: the five above plus `E` engagement and `I` impact. It has no confidence glyph.
+- `full` shows `[project:ai_id@first 4 characters of the session id]`, the active goal (name cut to 12 characters, a progress bar, `done/total` tasks, or a grey `no goal`; since 1.19 the practice's goal in progress, and right after a compaction, before this session has measured anything, the bar shows the completion last measured in the session the goal came from), the phase spelled out, and seven vectors: the five above plus `E` engagement and `I` impact. It has no confidence glyph.
 
 ---
 

@@ -1,6 +1,6 @@
 # CLI Command Aliases
 
-**Generated:** 2026-02-08 | **Updated:** 2026-12-06
+**Written:** 2026-02-08 (by hand; no script generates it) | **Updated:** 2026-12-06
 **Purpose:** Quick shortcuts for common Empirica commands
 
 ---

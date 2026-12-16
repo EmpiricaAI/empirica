@@ -462,7 +462,9 @@ the minimum new-user path so the same headache doesn't repeat.
 **Pre-reqs:**
 - empirica installed (`pip install empirica` or editable dev install)
 - A Claude Code session running in the project root
-- For Linux: systemd-user available (`systemctl --user is-system-running`).
+- For Linux: systemd-user available (`systemctl --user is-system-running`). On WSL2, systemd can be on
+  while the user manager has no bus (WSLg holds `/run/user/<uid>`): `empirica mesh status` and `doctor` name that case
+  (1.19.1), and until it is repaired the listener runs only while a Claude Code session is open.
   Optional — listener works without systemd (push-only mode); systemd is
   the catch-up safety net.
 
