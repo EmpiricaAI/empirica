@@ -120,6 +120,15 @@ def handle_assess_state_command(args):
 
         # A session id names a session that must exist: has_session was 'an id was given', so a made-up id read as a live
         # session (ecodex, prop_v27nhldr7jhgfad4mmrol4vbqe). An unknown id answers not found, as sessions-show does.
+        if session_id:
+            # A prefix or an alias resolves as sessions-show resolves it; the raw argument compared to session_id refused
+            # both (1.19 pre-publish sweep, f88852d2).
+            from empirica.utils.session_resolver import InstanceResolver
+
+            try:
+                session_id = InstanceResolver.resolve_session(session_id)
+            except Exception:
+                pass
         if session_id and not _session_exists(session_id):
             error = f"session {session_id} not found"
             if output_format == "json":
