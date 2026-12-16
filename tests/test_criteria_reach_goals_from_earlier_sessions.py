@@ -83,3 +83,16 @@ def test_a_goal_from_an_earlier_session_is_evaluated_only_when_in_play_this_tran
     path = _store(tmp_path, monkeypatch)
     pairs = GoalRepository(db_path=path).list_active_criteria_for_session("after", transaction_id="tx")
     assert sorted(g.id for g, _ in pairs) == ["g-created-here", "g-named", "g-task-touched"]
+
+
+def test_an_unreadable_criteria_store_raises_instead_of_reading_as_no_criteria(tmp_path):
+    """The lookup logged and returned [], so the evaluator's raise (an unreadable store must not look like 'no criteria',
+    1.17.9 sweep) never fired and POSTFLIGHT reported nothing evaluated (1.19.0 sweep leftover, goal cd279a45)."""
+    import sqlite3
+
+    import pytest
+
+    repo = GoalRepository(db_path=str(tmp_path / "s.db"))
+    repo.db.conn.execute("DROP TABLE goals")
+    with pytest.raises(sqlite3.OperationalError):
+        repo.list_active_criteria_for_session("s", transaction_id="tx")

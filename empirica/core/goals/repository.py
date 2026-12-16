@@ -460,8 +460,10 @@ class GoalRepository:
             )
             rows = cursor.fetchall()
         except Exception as e:
+            # Raised, not []: an unreadable store must not read as 'no criteria'. The evaluator re-raises and POSTFLIGHT's
+            # goal-criteria stage turns it into a warning (1.19.0 sweep leftover, cd279a45).
             logger.error(f"Error listing active criteria for session {session_id}: {e}")
-            return []
+            raise
 
         pairs = []
         for row in rows:
