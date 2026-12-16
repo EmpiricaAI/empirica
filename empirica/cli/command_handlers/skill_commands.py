@@ -297,6 +297,8 @@ def _cortex_catalogue_read_inner(args) -> int:
     stray = [
         flag for flag, attr in (("--url", "url"), ("--file", "file"), ("--tags", "tags")) if getattr(args, attr, None)
     ]
+    if getattr(args, "kind", None) and not getattr(args, "name", None):
+        return fail("--kind picks between a skill and a prompt layer of one --name; the catalogue listing takes none")
     if stray:
         return fail(
             f"{', '.join(stray)} {'does' if len(stray) == 1 else 'do'} not apply with --cortex, which reads from Cortex; "

@@ -109,10 +109,10 @@ def _section_bounds(text: str) -> tuple[int, int] | None:
     lines = text.splitlines(keepends=True)
     offset, start, fenced = 0, None, False
     for line in lines:
-        stripped = line.rstrip("\n")
+        stripped = line.rstrip("\r\n")  # CRLF docs (an autocrlf checkout) were skipped silently (1.19.1 second pass)
         if stripped.lstrip().startswith("```"):
             fenced = not fenced
-        elif start is None and stripped == HEADING:
+        elif start is None and not fenced and stripped == HEADING:
             start = offset
         elif start is not None and not fenced and stripped.startswith("## "):
             return start, offset

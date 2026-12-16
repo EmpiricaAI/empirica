@@ -159,8 +159,7 @@ def service_unavailable_reason() -> str:
         return "Windows-native is not supported: use WSL2 with systemd on."
     if shutil.which("systemctl") is None:
         return "systemctl was not found: Linux needs systemd (on WSL2, set [boot] systemd=true in /etc/wsl.conf)."
-    # The bus probe first: a hidden or namespaced /proc/1 (hidepid, a sandbox) makes PID 1 unreadable, and reading that
-    # as 'systemd is off' gave wrong advice on hosts where systemd runs (1.19.1 sweep).
+    # An unreadable /proc/1 (hidepid, a sandbox) is not 'systemd is off': that gave wrong advice where systemd runs.
     try:
         r = subprocess.run(
             ["systemctl", "--user", "is-system-running"], capture_output=True, text=True, timeout=2, check=False
@@ -169,7 +168,8 @@ def service_unavailable_reason() -> str:
     except Exception as e:
         err = f"{type(e).__name__}: {e}"
     pid1 = _pid1_name()
-    if pid1 and pid1 != "systemd":
+    # PID 1 when it can be read; when it cannot (hidepid, a sandbox), systemctl's own words decide (1.19.1 second pass).
+    if (pid1 and pid1 != "systemd") or (not pid1 and "has not been booted with systemd" in err):
         return (
             "systemd is not running as init. On WSL2, set [boot] systemd=true in /etc/wsl.conf, then run `wsl --shutdown` "
             "from Windows and reopen the distro."

@@ -73,3 +73,39 @@ def test_a_goal_opened_in_this_session_does_not_borrow_another_sessions_completi
         assert _statusline().get_active_goal(db, "after")["completion"] == 0.0
     finally:
         db.close()
+
+
+def test_after_a_second_compaction_the_latest_measurement_wins(tmp_path):
+    """The goal was opened in 'before' at 0.6 and measured at 0.9 in a middle session; a second compaction must show 0.9,
+    not the opening session's 0.6 (1.19.1 second pass)."""
+    db = _store(tmp_path)
+    try:
+        db.conn.execute(
+            "INSERT INTO sessions (session_id, ai_id, start_time, components_loaded, project_id) VALUES ('middle', 'x', ?, 0, 'P')",
+            (time.time(),),
+        )
+        db.conn.execute(
+            "INSERT INTO reflexes (session_id, phase, timestamp, completion, project_id) VALUES ('middle', 'POSTFLIGHT', ?, 0.9, 'P')",
+            (time.time() - 10,),
+        )
+        db.conn.commit()
+        assert _statusline().get_active_goal(db, "after")["completion"] == 0.9
+    finally:
+        db.close()
+
+
+def test_another_ais_measurement_is_not_shown(tmp_path):
+    db = _store(tmp_path)
+    try:
+        db.conn.execute(
+            "INSERT INTO sessions (session_id, ai_id, start_time, components_loaded, project_id) VALUES ('other', 'y', ?, 0, 'P')",
+            (time.time(),),
+        )
+        db.conn.execute(
+            "INSERT INTO reflexes (session_id, phase, timestamp, completion, project_id) VALUES ('other', 'CHECK', ?, 1.0, 'P')",
+            (time.time(),),
+        )
+        db.conn.commit()
+        assert _statusline().get_active_goal(db, "after")["completion"] == 0.6
+    finally:
+        db.close()

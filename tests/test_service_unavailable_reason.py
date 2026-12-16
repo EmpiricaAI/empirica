@@ -53,3 +53,11 @@ def test_an_unreadable_pid1_is_not_read_as_systemd_off(host):
     host["pid1"] = ""
     host["stderr"] = "Failed to connect to bus: No such file or directory"
     assert "user manager" in pl.service_unavailable_reason()
+
+
+def test_an_unreadable_pid1_on_a_host_without_systemd_says_turn_it_on(host):
+    host["pid1"] = ""
+    host["stderr"] = (
+        "System has not been booted with systemd as init system (PID 1). Can't operate.\nFailed to connect to bus: Host is down"
+    )
+    assert "systemd=true" in pl.service_unavailable_reason()

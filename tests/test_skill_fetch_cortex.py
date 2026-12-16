@@ -156,3 +156,8 @@ def test_kind_without_cortex_is_refused(capsys):
     )
     sc.handle_skill_fetch_command(args)
     assert "--kind applies only with --cortex" in capsys.readouterr().out
+
+
+def test_kind_with_the_catalogue_listing_is_refused(cortex, capsys):
+    rc, out = _run(capsys, kind="skill")
+    assert rc == 1 and "--kind" in out["error"]

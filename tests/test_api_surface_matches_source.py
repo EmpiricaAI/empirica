@@ -56,3 +56,13 @@ def test_a_missing_module_or_class_is_named_not_a_traceback(gen):
 
 def test_a_default_with_a_backtick_keeps_the_code_span_whole(gen):
     assert gen._code("f(x='`t`')") == "`` f(x='`t`') ``"
+
+
+def test_a_heading_inside_a_fence_does_not_start_the_section(gen):
+    doc = "# T\n\n```\n## Verified API surface\n```\n\nprose after the fence\n"
+    assert gen.render_doc(doc) == doc
+
+
+def test_a_crlf_doc_is_still_found(gen):
+    doc = "# T\r\n\r\n## Verified API surface\r\n\r\n### `empirica/data/goal_status_events.py`\r\n"
+    assert gen._section_bounds(doc) is not None

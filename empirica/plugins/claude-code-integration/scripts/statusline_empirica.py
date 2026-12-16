@@ -365,12 +365,22 @@ def get_active_goal(db: SessionDatabase, session_id: str) -> dict | None:
     )
     reflex_row = cursor.fetchone()
     if reflex_row is None and goal_session and goal_session != session_id:
-        # Right after a compaction this session has no measurement yet while its goal was carried over from the session it
-        # was opened in: take that session's latest completion (one AI's, one goal's work), not 0.0. A goal opened in this
-        # session with nothing measured yet stays at 0.0 (1.19.0 sweep leftover, cd279a45; narrowed in the 1.19.1 sweep).
+        # Right after a compaction this session has no measurement yet while its goal was carried over: show this AI's
+        # latest completion in the practice, the same thing a normal render shows, not 0.0. Not the goal's opening session
+        # (goals.session_id never moves, so a second compaction showed a stale value), not the practice's latest (another
+        # AI's). A goal opened in this session with nothing measured stays at 0.0 (1.19.0 leftover cd279a45, 1.19.1 sweep).
         cursor.execute(
-            "SELECT completion FROM reflexes WHERE session_id = ? AND completion IS NOT NULL ORDER BY timestamp DESC LIMIT 1",
-            (goal_session,),
+            """
+            SELECT completion FROM reflexes WHERE rowid = (
+                SELECT rowid FROM reflexes WHERE completion IS NOT NULL AND session_id IN (
+                    SELECT s2.session_id FROM sessions s1
+                    JOIN sessions s2 ON s2.ai_id = s1.ai_id AND s2.project_id = s1.project_id
+                    WHERE s1.session_id = ? AND s1.project_id IS NOT NULL
+                )
+                ORDER BY timestamp DESC LIMIT 1
+            )
+        """,
+            (session_id,),
         )
         reflex_row = cursor.fetchone()
     completion = reflex_row[0] if reflex_row and reflex_row[0] is not None else 0.0
