@@ -449,17 +449,17 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.19.0
+## What's New in 1.19.1
 
-- **Work survives a compaction.** A session is a compaction boundary, not a unit of work. The statusline's goal, PREFLIGHT's look back at the previous transaction, POSTFLIGHT's goal criteria, intent gaps, `blindspot-scan`, the snapshot and the bootstrap's open work now reach the practice's work from earlier sessions.
-- **Goals keep their history.** Every creation, status change and archive of a goal is recorded, whoever makes it, with the transaction that made it when a goal command did.
+- **The API reference cannot drift again.** Its "Verified API surface" said it was generated from source, but the generator had run once and never again, so 1.19.0 shipped `save_goal` without the two parameters it had gained. `release.py --docs` now regenerates it every release, and the release refuses a surface that differs from source.
+- **WSL2 says what is wrong with the listener.** Where systemd runs but the user manager has no bus (WSLg holds `/run/user/<uid>`), core named it "Linux/WSL2 needs systemd-user", which reads as "turn systemd on". It now says which of the three cases it is.
 
-All 8 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 6 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.19.0** — Work survives a compaction. A session is a compaction boundary, not a unit of work.
 - **1.18.10** — `goals-ready` answers what to do next, out of the box. Plain `goals-ready` now shows the ranked workload; the optional beads view moves behind `--beads`.
-- **1.18.9** — The old project types are retired. Projects still typed `software`, `product`, `application` or `feature` become unclassified and keep the old name as a ta…
 
 ## What's Coming
 
