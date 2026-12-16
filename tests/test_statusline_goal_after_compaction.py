@@ -1,0 +1,63 @@
+"""The statusline's goal and its completion come from the same work right after a compaction (1.19.0 sweep leftover,
+goal cd279a45): the goal came from the earlier session but the completion from this new session's reflexes, of which
+there were none, so the bar showed the old goal at 0.0."""
+
+from __future__ import annotations
+
+import importlib.util
+import time
+from pathlib import Path
+
+from empirica.data.session_database import SessionDatabase
+
+SCRIPT = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/scripts/statusline_empirica.py"
+
+
+def _statusline():
+    spec = importlib.util.spec_from_file_location("statusline_probe", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _store(tmp_path):
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    now = time.time()
+    for sid in ("before", "after"):
+        db.conn.execute(
+            "INSERT INTO sessions (session_id, ai_id, start_time, components_loaded, project_id) VALUES (?, 'x', ?, 0, 'P')",
+            (sid, now),
+        )
+    db.conn.execute(
+        "INSERT INTO goals (id, session_id, objective, scope, created_timestamp, goal_data, status, project_id)"
+        " VALUES ('g', 'before', 'the goal', '{}', ?, '{}', 'in_progress', 'P')",
+        (now,),
+    )
+    db.conn.execute(
+        "INSERT INTO reflexes (session_id, phase, timestamp, completion, project_id) VALUES ('before', 'CHECK', ?, 0.6, 'P')",
+        (now - 60,),
+    )
+    db.conn.commit()
+    return db
+
+
+def test_right_after_a_compaction_the_goal_keeps_its_completion(tmp_path):
+    db = _store(tmp_path)
+    try:
+        goal = _statusline().get_active_goal(db, "after")
+        assert goal["objective"] == "the goal" and goal["completion"] == 0.6
+    finally:
+        db.close()
+
+
+def test_this_sessions_own_measurement_wins_once_it_has_one(tmp_path):
+    db = _store(tmp_path)
+    try:
+        db.conn.execute(
+            "INSERT INTO reflexes (session_id, phase, timestamp, completion, project_id) VALUES ('after', 'PREFLIGHT', ?, 0.1, 'P')",
+            (time.time(),),
+        )
+        db.conn.commit()
+        assert _statusline().get_active_goal(db, "after")["completion"] == 0.1
+    finally:
+        db.close()

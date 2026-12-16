@@ -364,6 +364,21 @@ def get_active_goal(db: SessionDatabase, session_id: str) -> dict | None:
         (session_id,),
     )
     reflex_row = cursor.fetchone()
+    if reflex_row is None and project_id:
+        # Right after a compaction this session has no measurement yet, while the goal may come from the earlier session:
+        # take the practice's latest one, one indexed lookup per phase (migration 088), so the bar does not show the
+        # carried-over goal at 0.0 (1.19.0 sweep leftover, cd279a45). Only on this fallback, never on a normal render.
+        latest = None
+        for phase in ("PREFLIGHT", "CHECK", "POSTFLIGHT"):
+            cursor.execute(
+                "SELECT timestamp, completion FROM reflexes WHERE project_id = ? AND phase = ? AND completion IS NOT NULL "
+                "ORDER BY timestamp DESC LIMIT 1",
+                (project_id, phase),
+            )
+            row_p = cursor.fetchone()
+            if row_p and (latest is None or row_p[0] > latest[0]):
+                latest = row_p
+        reflex_row = (latest[1],) if latest else None
     completion = reflex_row[0] if reflex_row and reflex_row[0] is not None else 0.0
 
     # Get subtask progress (for reference, not primary measure)
