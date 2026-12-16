@@ -6,7 +6,10 @@ order with their real signatures and the first line of their docstrings. The mod
 own headers, so a doc chooses what it covers and this script keeps the entries true. It was generated once by hand on
 2026-08-01 (4354f80c5) and never again, so signatures drifted (goal 208c6d8e).
 
-    python scripts/gen_api_surface.py          # rewrite the sections in place
+The whole section is generated: anything written inside it by hand is replaced. It starts at a line that is exactly
+``## Verified API surface`` and ends at the next ``## `` heading outside a code fence, or at the end of the file.
+
+    python scripts/gen_api_surface.py          # rewrite the sections in place (all rendered before any is written)
     python scripts/gen_api_surface.py --check  # exit 1 and name the files whose section differs from source
 """
 
@@ -21,8 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 API_DOCS = ROOT / "docs" / "reference" / "api"
 HEADING = "## Verified API surface"
 INTRO = "Generated from source. Every entry below exists; the signatures are the real ones."
-MODULE_RE = re.compile(r"^### `([^`]+\.py)`\s*$", re.M)
-CLASS_RE = re.compile(r"^#### class `([A-Za-z_][A-Za-z_0-9]*)`\s*$", re.M)
+MODULE_RE = re.compile(r"^### `([^`]+\.py)`\s*$")
+CLASS_RE = re.compile(r"^#### class `([A-Za-z_][A-Za-z_0-9]*)`\s*$")
+_MARKED_DECORATORS = ("property", "staticmethod", "classmethod")
+
+
+class SurfaceError(Exception):
+    """A section names a module or class that does not exist."""
 
 
 def _targets(section: str) -> list[tuple[str, list[str]]]:
@@ -39,16 +47,38 @@ def _targets(section: str) -> list[tuple[str, list[str]]]:
     return out
 
 
+def _code(text: str) -> str:
+    """``text`` as an inline code span, with a fence longer than any backtick run inside it."""
+    run = max((len(r) for r in re.findall(r"`+", text)), default=0)
+    fence = "`" * (run + 1)
+    pad = " " if run else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
+
+
+def _decorators(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
+    marks = []
+    for d in fn.decorator_list:
+        name = ast.unparse(d)
+        if name in _MARKED_DECORATORS or name.endswith((".setter", ".deleter")):
+            marks.append(f"@{name}")
+    return marks
+
+
 def _entry(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
-    sig = f"{fn.name}({ast.unparse(fn.args)})"
+    prefix = "async " if isinstance(fn, ast.AsyncFunctionDef) else ""
+    sig = f"{prefix}{fn.name}({ast.unparse(fn.args)})"
     if fn.returns is not None:
         sig += f" -> {ast.unparse(fn.returns)}"
-    doc = ast.get_docstring(fn) or ""
-    summary = doc.strip().splitlines()[0].strip() if doc.strip() else ""
-    return f"- `{sig}`" + (f" — {summary}" if summary else "")
+    marks = _decorators(fn)
+    doc = (ast.get_docstring(fn) or "").strip()
+    summary = doc.splitlines()[0].strip() if doc else ""
+    return "- " + (" ".join(marks) + " " if marks else "") + _code(sig) + (f" — {summary}" if summary else "")
 
 
-def _class_entries(module: Path, class_name: str) -> list[str]:
+def _class_entries(path: str, class_name: str) -> list[str]:
+    module = ROOT / path
+    if not module.is_file():
+        raise SurfaceError(f"module {path} does not exist")
     tree = ast.parse(module.read_text())
     for node in tree.body:
         if isinstance(node, ast.ClassDef) and node.name == class_name:
@@ -57,46 +87,61 @@ def _class_entries(module: Path, class_name: str) -> list[str]:
                 for f in node.body
                 if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and not f.name.startswith("_")
             ]
-    raise LookupError(f"class {class_name} not found in {module.relative_to(ROOT)}")
+    raise SurfaceError(f"class {class_name} not found in {path}")
 
 
 def render_section(section: str) -> str:
     """The section rebuilt from source, keeping its modules and classes."""
     parts = [HEADING, "", INTRO, "", ""]
     for path, classes in _targets(section):
-        module = ROOT / path
+        if not classes and not (ROOT / path).is_file():
+            raise SurfaceError(f"module {path} does not exist")
         parts += [f"### `{path}`", "", ""]
         for name in classes:
             parts += [f"#### class `{name}`", ""]
-            parts += _class_entries(module, name)
+            parts += _class_entries(path, name)
             parts += ["", ""]
     return "\n".join(parts).rstrip() + "\n"
 
 
+def _section_bounds(text: str) -> tuple[int, int] | None:
+    """(start, end) character offsets of the section, or None when the doc has none."""
+    lines = text.splitlines(keepends=True)
+    offset, start, fenced = 0, None, False
+    for line in lines:
+        stripped = line.rstrip("\n")
+        if stripped.lstrip().startswith("```"):
+            fenced = not fenced
+        elif start is None and stripped == HEADING:
+            start = offset
+        elif start is not None and not fenced and stripped.startswith("## "):
+            return start, offset
+        offset += len(line)
+    return (start, len(text)) if start is not None else None
+
+
 def render_doc(text: str) -> str:
-    i = text.find(HEADING)
-    if i < 0:
+    bounds = _section_bounds(text)
+    if bounds is None:
         return text
-    # The section runs to the end of the file (it is appended last); keep anything after a later top-level heading.
-    rest = text[i:]
-    m = re.search(r"^## (?!Verified API surface)", rest[len(HEADING) :], re.M)
-    end = i + len(HEADING) + m.start() if m else len(text)
+    start, end = bounds
     tail = text[end:]
-    return text[:i] + render_section(text[i:end]) + (("\n" + tail) if tail else "")
+    return text[:start] + render_section(text[start:end]) + (("\n" + tail) if tail else "")
 
 
 def main(argv: list[str]) -> int:
     check = "--check" in argv
-    stale = []
-    for doc in sorted(API_DOCS.glob("*.md")):
-        text = doc.read_text()
-        if HEADING not in text:
-            continue
-        new = render_doc(text)
-        if new != text:
-            stale.append(doc.relative_to(ROOT))
-            if not check:
-                doc.write_text(new)
+    rendered: list[tuple[Path, str]] = []
+    try:
+        for doc in sorted(API_DOCS.glob("*.md")):
+            text = doc.read_text()
+            new = render_doc(text)
+            if new != text:
+                rendered.append((doc, new))
+    except SurfaceError as e:
+        print(f"API surface cannot be generated: {e}")
+        return 2
+    stale = [doc.relative_to(ROOT) for doc, _ in rendered]
     if check:
         if stale:
             print("API surface differs from source in: " + ", ".join(map(str, stale)))
@@ -104,6 +149,8 @@ def main(argv: list[str]) -> int:
             return 1
         print("API surface sections match source")
         return 0
+    for doc, new in rendered:  # written only after every doc rendered: a failure leaves none half-done
+        doc.write_text(new)
     print(f"API surface sections regenerated: {len(stale)} changed")
     return 0
 
