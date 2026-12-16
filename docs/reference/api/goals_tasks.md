@@ -427,12 +427,12 @@ Generated from source. Every entry below exists; the signatures are the real one
 
 #### class `GoalRepository`
 
-- `save_goal(self, goal: Goal, session_id: str | None=None, transaction_id: str | None=None) -> bool` — Save goal to database
+- `save_goal(self, goal: Goal, session_id: str | None=None, transaction_id: str | None=None, project_id: str | None=None, status: str='in_progress') -> bool` — Save goal to database
 - `get_goal(self, goal_id: str) -> Goal | None` — Retrieve goal by ID (supports short ID prefix matching)
 - `get_session_goals(self, session_id: str) -> list[Goal]` — Retrieve all goals for a session
 - `get_transaction_goals(self, transaction_id: str) -> list[Goal]` — Retrieve all goals for an epistemic transaction.
 - `query_goals_by_transaction(self, transaction_id: str, is_completed: bool | None=None, project_id: str | None=None) -> list[Goal]` — Query goals filtered by transaction with optional secondary filters.
-- `list_active_criteria_for_session(self, session_id: str, transaction_id: str | None = None)` — Return (Goal, SuccessCriterion) pairs for the session's active goals and, with a transaction, the practice's goals in progress that are in play in it (named in its PREFLIGHT `goal_ids`, created in it, or with a task touched since its PREFLIGHT).
+- `list_active_criteria_for_session(self, session_id: str, transaction_id: str | None=None)` — Return (Goal, SuccessCriterion) pairs for the goals this POSTFLIGHT's evidence is about.
 - `add_success_criterion(self, goal_id: str, validation_method: str, description: str, threshold: float | None=None, is_required: bool=True) -> str | None` — Add a SuccessCriterion to an existing goal. Returns the new criterion ID.
 - `update_is_met(self, criterion_id: str, is_met: bool) -> bool` — Update is_met on a SuccessCriterion. Best-effort, no raise.
 - `update_goal_completion(self, goal_id: str, is_completed: bool=True) -> bool` — Update goal completion status
@@ -454,4 +454,3 @@ Generated from source. Every entry below exists; the signatures are the real one
 - `get_decomposition(self, goal_id: str) -> TaskDecomposition | None` — Retrieve task decomposition for a goal
 - `query_subtasks(self, goal_id: str | None=None, status: TaskStatus | None=None, epistemic_importance: EpistemicImportance | None=None) -> list[SubTask]` — Query subtasks with filters
 - `close(self)` — Close database connection
-

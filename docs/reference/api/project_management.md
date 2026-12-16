@@ -506,4 +506,3 @@ Generated from source. Every entry below exists; the signatures are the real one
 - `create_project_handoff(self, project_id: str, project_summary: str, key_decisions: list[str] | None=None, patterns_discovered: list[str] | None=None, remaining_work: list[str] | None=None) -> str` — Create project-level handoff report by aggregating session handoffs.
 - `get_latest_project_handoff(self, project_id: str) -> dict | None` — Get the most recent project handoff
 - `get_ai_epistemic_handoff(self, project_id: str, ai_id: str) -> dict | None` — Get latest epistemic handoff (POSTFLIGHT checkpoint) for a specific AI in this project.
-

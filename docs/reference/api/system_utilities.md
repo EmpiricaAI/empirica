@@ -531,4 +531,4 @@ Generated from source. Every entry below exists; the signatures are the real one
 - `mark_as_run(self, migration_id: str, description: str='')` — Mark a migration as executed
 - `run_migration(self, migration_id: str, description: str, migration_func: Callable)` — Run a migration if it hasn't been executed yet
 - `run_all(self, migrations: list[tuple[str, str, Callable]])` — Run all pending migrations
-
+- `schema_ahead_of_code(self, migrations: list[tuple[str, str, Callable]]) -> list[str]` — Migration ids numbered BEYOND anything the running code ships.

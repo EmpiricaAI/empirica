@@ -1210,6 +1210,29 @@ class ReleaseManager:
         except Exception as exc:
             warning(f"CLI docs regen failed: {exc}")
 
+    def regenerate_api_surface(self):
+        """Regenerate the Verified API surface sections of docs/reference/api from source (goal 208c6d8e).
+
+        Generated once by hand in 4354f80c5 and never again, the signatures drifted; --docs reruns it every release and
+        the publish gate refuses a section that differs from source.
+        """
+        log("\n" + "=" * 60)
+        log("📚 Regenerating the API reference surface")
+        log("=" * 60)
+        if self.dry_run:
+            info("[DRY RUN] Would run: python scripts/gen_api_surface.py")
+            return
+        result = subprocess.run(
+            [sys.executable, str(self.repo_root / "scripts" / "gen_api_surface.py")],
+            cwd=str(self.repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            error(f"API surface regen failed: {(result.stderr or result.stdout).strip()[:300]}")
+        success(result.stdout.strip() or "API reference surface regenerated")
+
     def verify_docs_ready(self):
         """Gate: the release-facing docs are already authored, on this branch.
 
@@ -1260,6 +1283,21 @@ class ReleaseManager:
                 "   Run `python scripts/release.py --docs` on develop and commit the regenerated file."
             )
         success("CLI reference is current")
+
+        api_check = subprocess.run(
+            [sys.executable, str(self.repo_root / "scripts" / "gen_api_surface.py"), "--check"],
+            cwd=str(self.repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if api_check.returncode != 0:
+            error(
+                "docs/reference/api: the Verified API surface differs from source.\n"
+                f"   {api_check.stdout.strip()}\n"
+                "   Run `python scripts/release.py --docs` on develop and commit the regenerated sections."
+            )
+        success("API reference surface is current")
 
         # The version sweep is deterministic, but it is still a WRITE, so it moved
         # to --docs with the rest. Verify it landed rather than re-running it here:
@@ -1487,7 +1525,9 @@ class ReleaseManager:
         # message literally said "check the formula version", i.e. it deferred
         # the only question that mattered. It passed on 1.13.7 while the tap
         # served no empirica formula at all.
-        tap_code, tap_raw = _status(f"https://raw.githubusercontent.com/EmpiricaAI/homebrew-tap/HEAD/{self.TAP_FORMULA_RELPATH}")
+        tap_code, tap_raw = _status(
+            f"https://raw.githubusercontent.com/EmpiricaAI/homebrew-tap/HEAD/{self.TAP_FORMULA_RELPATH}"
+        )
         tap_ok = bool(tap_raw and v in tap_raw)
         if tap_code is None:
             unknown = True
@@ -1502,7 +1542,9 @@ class ReleaseManager:
 
         # Install check: verify what a user RECEIVES (`pip install -U empirica` in a clean venv), not what was uploaded. Best-effort: a
         # venv/network failure is a WARN (the per-channel checks stand); a wrong RESOLVED version is a hard miss.
-        if simple_missed:  # the index still lacks it after its window: pip cannot resolve it either, so one try, not a second window
+        if (
+            simple_missed
+        ):  # the index still lacks it after its window: pip cannot resolve it either, so one try, not a second window
             closure_ok, closure_detail = self._verify_install_closure(v)
             closure_waited = 0
         else:
@@ -1606,6 +1648,7 @@ class ReleaseManager:
         self.update_version_strings()
         self.sync_readme_whats_new()
         self.regenerate_cli_docs()
+        self.regenerate_api_surface()
 
         log("\n" + "=" * 60)
         success(f"Docs authored for {self.version} — NOT committed")
