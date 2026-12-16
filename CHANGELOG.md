@@ -5,6 +5,44 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] - 2026-12-16
+
+### Highlights
+
+- **Work survives a compaction.** A session is a compaction boundary, not a unit of work. The statusline's goal,
+  PREFLIGHT's look back at the previous transaction, POSTFLIGHT's goal criteria, intent gaps, `blindspot-scan`, the
+  snapshot and the bootstrap's open work now reach the practice's work from earlier sessions.
+- **Goals keep their history.** Every creation, status change and archive of a goal is recorded, whoever makes it, with
+  the transaction that made it when a goal command did.
+
+### Added
+
+- **`skill-fetch --cortex`** reads what Cortex serves this seat, with the sign-in from `auth login`, and writes nothing:
+  without `--name`, the catalogue (skills with their fetch path, prompt layers with version and sha256, `--harness` to
+  pick a harness's catalogue); with `--name`, one skill's SKILL.md or one prompt layer's markdown with its version. Any
+  failure prints `{"ok": false, "error": ...}` and exits 1, so a harness can fall back to its cache.
+- **Goal status history** (migration 087): a `goal_status_events` table written by triggers on `goals`. `goals-complete`,
+  `goals-mark-stale`, `goals-activate`, `goals-reopen`, `goals-create` and `resolve-artifacts` stamp the transaction onto
+  exactly the rows their change wrote; a change from any other writer keeps no transaction rather than a guessed one.
+  History starts at the upgrade: none is invented for existing goals.
+
+### Changed
+
+- **POSTFLIGHT scores the success criteria of the goals in play.** This session's goals, plus the practice's goals in
+  progress that the transaction named in PREFLIGHT's `goal_ids`, created, or worked a task on. A transaction's commits
+  and test results no longer mark criteria on goals it did not touch.
+- **PREFLIGHT's look back stays fast on a long history** (migration 088 adds two indexes on `reflexes`): on a store
+  with 4,000 POSTFLIGHTs the turn average went from 43 ms to under 1 ms.
+
+### Fixed
+
+- `goals-complete --create-handoff` failed on every call; it now writes the handoff for the current session.
+  `--run-postflight` says what to run instead of failing silently.
+- `assess-state --session-id` answers not found (exit 1) for a session that does not exist, instead of
+  `has_session: true`; a short id or an alias resolves as it does for `sessions-show`.
+- `goals-create --project-id` keeps the target practice on the goal, so the practice-wide reads see it; a goal created
+  `planned` or `blocked` records that as its first status.
+
 ## [1.18.10] - 2026-12-15
 
 ### Highlights
