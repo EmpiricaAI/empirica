@@ -441,7 +441,7 @@ def reconcile_project_identity(
     facts under the new id. NOT ``rebuild --qdrant``: it force-imports git notes into SQLite first, which reverts this
     rekey, and walks every project in workspace.db. Collections under the old id are not moved; project-embed rebuilds
     docs, memory, eidetic facts, decisions and assumptions under the new one (``goals-search --sync`` re-embeds goals),
-    while episodic and calibration have no re-embed path. Git notes keep the old id; a later notes import
+    while episodic, epistemics and calibration have no re-embed path. Git notes keep the old id; a later notes import
     (``rebuild``, ``sync-pull --rebuild``) brings old-id rows back.
 
     Idempotent + a no-op when ``old_id == new_id``.

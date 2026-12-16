@@ -2176,7 +2176,9 @@ def _reconcile_identity_if_diverged(args, project_path, local_id, cortex_outcome
             print("   ⚠ Run 'empirica project-embed' to populate Qdrant under the new id.")
             print("     It re-embeds docs, memory, eidetic facts, decisions and assumptions under the new id;")
             print("     'empirica goals-search --sync' re-embeds goals. Collections under the OLD id are NOT moved,")
-            print("     and episodic and calibration have no re-embed path — list them before deleting anything:")
+            print(
+                "     and episodic, epistemics and calibration have no re-embed path — list them before deleting anything:"
+            )
             print(f"       empirica qdrant-status | grep {local_id[:8]}")
     else:
         if output_format != "json":
