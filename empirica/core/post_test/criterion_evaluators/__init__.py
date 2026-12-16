@@ -61,7 +61,7 @@ def evaluate_goal_criteria(
         from empirica.core.goals.repository import GoalRepository
 
         repo = GoalRepository(db_path=db_path)
-        pairs = repo.list_active_criteria_for_session(session_id)
+        pairs = repo.list_active_criteria_for_session(session_id, transaction_id=transaction_id)
     except Exception as e:
         # Raised: its one caller (POSTFLIGHT's goal-criteria stage) turns it into a warning. Returning the empty block made
         # an unreadable criteria store look like "no criteria" (1.17.9 sweep).

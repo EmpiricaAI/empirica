@@ -402,29 +402,46 @@ class GoalRepository:
             logger.error(f"Error querying transaction goals: {e}")
             return []
 
-    def list_active_criteria_for_session(self, session_id: str):
-        """Return (Goal, SuccessCriterion) pairs for active goals in a session.
+    def list_active_criteria_for_session(self, session_id: str, transaction_id: str | None = None):
+        """Return (Goal, SuccessCriterion) pairs for the goals this POSTFLIGHT's evidence is about.
 
-        Active = not is_completed AND status != 'planned'. A goal with N
-        criteria yields N tuples. Used by the POSTFLIGHT criterion-evaluator
-        bridge to find which criteria need evaluation.
+        This session's active goals (not completed, not planned or abandoned), and, when a transaction is given, the
+        practice's goals in progress that are in play in it: named in its PREFLIGHT goal_ids, created in it, or with a
+        task created or completed since its PREFLIGHT (the Sentinel's rule). A goal opened before a compaction is in a
+        new session, so the session clause alone stopped evaluating it (1.19, b7b089cf); every goal in progress in the
+        practice was too wide, since this transaction's commits and test results say nothing about a goal it did not
+        touch (1.19 pre-publish sweep, f88852d2). A goal with N criteria yields N tuples.
         """
         from .types import Goal
 
         try:
-            # This session's active goals, and the practice's goals in progress: a goal opened before a compaction (a new
-            # session) had its criteria never evaluated at POSTFLIGHT again (1.19, goal b7b089cf).
+            params: list = [session_id]
+            in_play = ""
+            if transaction_id:
+                in_play = """
+                    OR (status = 'in_progress' AND project_id IS NOT NULL
+                        AND project_id = (SELECT project_id FROM sessions WHERE session_id = ?)
+                        AND (transaction_id = ?
+                             OR id IN (SELECT j.value FROM reflexes r, json_each(r.reflex_data, '$.goal_ids') j
+                                       WHERE r.transaction_id = ? AND r.phase = 'PREFLIGHT'
+                                         AND json_valid(r.reflex_data))
+                             OR id IN (SELECT s.goal_id FROM subtasks s, reflexes r
+                                       WHERE r.transaction_id = ? AND r.phase = 'PREFLIGHT'
+                                         AND ((typeof(s.created_timestamp) IN ('real', 'integer')
+                                               AND s.created_timestamp >= r.timestamp)
+                                           OR (typeof(s.completed_timestamp) IN ('real', 'integer')
+                                               AND s.completed_timestamp >= r.timestamp)))))"""
+                params += [session_id, transaction_id, transaction_id, transaction_id]
             cursor = self.db.conn.execute(
-                """
+                f"""
                 SELECT goal_data FROM goals
                 WHERE is_completed = 0 AND (
                     (session_id = ? AND COALESCE(status, 'in_progress') NOT IN ('planned', 'abandoned'))
-                    OR (status = 'in_progress' AND project_id IS NOT NULL
-                        AND project_id = (SELECT project_id FROM sessions WHERE session_id = ?))
+                    {in_play}
                 )
                 ORDER BY created_timestamp
             """,
-                (session_id, session_id),
+                tuple(params),
             )
             rows = cursor.fetchall()
         except Exception as e:
