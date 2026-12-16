@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-HOOK_VINTAGE = "1.19.1"
+HOOK_VINTAGE = "1.19.2"
 
 
 def _parse(version: object) -> tuple[int, int, int] | None:

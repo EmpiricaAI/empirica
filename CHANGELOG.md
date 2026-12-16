@@ -5,6 +5,31 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.2] - 2026-12-16
+
+### Highlights
+
+- **`auth token` says which team it picked.** On a machine signed in to several teams, `auth token` with no `--org`
+  now names on stderr the team whose token it printed and the others it holds. A consulting seat's updater had fetched
+  another org's roster this way and shipped it without any failure. stdout is still the bare token.
+- **The legacy project types are retired for good.** `software`, `product`, `application`, `feature` and
+  `documentation` are no longer types, one release after migration 086 converted them. A store or `project.yaml` that
+  still holds one is converted the first time it is used.
+
+### Changed
+
+- `auth token` without `--org`, with several teams signed in: a note on stderr naming the team chosen and the others;
+  `--output json` carries `other_teams`. `--headers` stays silent.
+- Legacy project types are refused as input everywhere (including `workspace-list --type`) and calibrate as `default`.
+- The eat-the-broccoli skill gains an "Ambient principal" pattern: a request made for one identity but signed with the
+  default credential.
+
+### Fixed
+
+- `project-register --reconcile` now says to run `project-embed` afterwards, not `rebuild --qdrant`, which imported git
+  notes and reverted the re-key; it names what stays under the old id (goals, episodic, calibration).
+- The workspace API reference listed `product`, `application`, `feature` and `documentation` as current types.
+
 ## [1.19.1] - 2026-12-16
 
 ### Highlights
