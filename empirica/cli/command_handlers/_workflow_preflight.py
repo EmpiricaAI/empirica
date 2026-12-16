@@ -769,17 +769,25 @@ def _preflight_inject_avg_turns(session_id, resolved_project_path):
         avg_db = SessionDatabase()
         avg_cursor = avg_db.conn.cursor()
         # Query past POSTFLIGHT reflex_data for tool_call_count
+        # The practice's last 20, not only this session's (1.19, b7b089cf). The newest 60 POSTFLIGHT rows come off an index
+        # (migration 088) before any JSON is read: sorting every POSTFLIGHT the practice ever wrote, blob and all, cost
+        # 47 ms per PREFLIGHT on core's store and grew with history (1.19 pre-publish sweep, f88852d2).
+        row = avg_cursor.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+        project_id = row[0] if row else None
+        scope, key = ("project_id", project_id) if project_id else ("session_id", session_id)
         avg_cursor.execute(
-            """
+            f"""
             SELECT json_extract(reflex_data, '$.tool_call_count')
             FROM reflexes
-            WHERE phase = 'POSTFLIGHT'
-              AND (session_id = ? OR project_id = (SELECT project_id FROM sessions WHERE session_id = ?))
+            WHERE rowid IN (
+                SELECT rowid FROM reflexes WHERE {scope} = ? AND phase = 'POSTFLIGHT'
+                ORDER BY timestamp DESC LIMIT 60
+            )
               AND json_extract(reflex_data, '$.tool_call_count') IS NOT NULL
             ORDER BY timestamp DESC
             LIMIT 20
         """,
-            (session_id, session_id),  # the practice's last 20, not only this session's (1.19, b7b089cf)
+            (key,),
         )
         past_counts = [row[0] for row in avg_cursor.fetchall() if row[0] and row[0] > 0]
         avg_db.close()
@@ -895,18 +903,22 @@ def _feedback_extract_retrospective(cursor, session_id):
     """
     # The previous transaction may have closed in an earlier session (a compaction starts a new one): the latest POSTFLIGHT
     # by this AI in this practice, not only this session's, so its feedback and gate survive a compaction (1.19, b7b089cf).
+    # The newest row is picked from the covering (session_id, phase, timestamp) index before its JSON is read (migration
+    # 088). `+phase` keeps the planner off idx_reflexes_phase, which sorted every POSTFLIGHT in the store: 13 ms to 0.7 ms
+    # on core's store, same row (1.19 pre-publish sweep, f88852d2).
     cursor.execute(
         """
-        SELECT reflex_data FROM reflexes
-        WHERE phase = 'POSTFLIGHT' AND (
-            session_id = ?
-            OR session_id IN (
+        SELECT reflex_data FROM reflexes WHERE rowid = (
+            SELECT rowid FROM reflexes
+            WHERE +phase = 'POSTFLIGHT' AND session_id IN (
+                SELECT ?
+                UNION
                 SELECT s2.session_id FROM sessions s1
                 JOIN sessions s2 ON s2.ai_id = s1.ai_id AND s2.project_id = s1.project_id
                 WHERE s1.session_id = ? AND s1.project_id IS NOT NULL
             )
+            ORDER BY timestamp DESC LIMIT 1
         )
-        ORDER BY timestamp DESC LIMIT 1
     """,
         (session_id, session_id),
     )

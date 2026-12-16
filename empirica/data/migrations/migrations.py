@@ -1674,6 +1674,11 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Goal status history (1.19, goal d8b13f2f): a goal_status_events table, and triggers on goals that record every creation, status change and archive change, whoever writes it (repository methods, the REST API, session code). The goal verbs that know the current transaction stamp it onto the rows their change wrote; a change from any other writer keeps a NULL transaction rather than a guessed one. Going forward only: no history is invented for existing goals. Idempotent.",
         lambda cursor: migration_087_goal_status_events(cursor),
     ),
+    (
+        "088_reflexes_lookback_indexes",
+        "Indexes for PREFLIGHT's look back across a practice (1.19 pre-publish sweep, goal f88852d2): reflexes(project_id, phase, timestamp) and reflexes(session_id, phase, timestamp). Reading across sessions made the turn average sort every POSTFLIGHT the practice ever wrote, JSON included, on every PREFLIGHT; with these the newest rows come off the index and only they are read. Additive, idempotent.",
+        lambda cursor: migration_088_reflexes_lookback_indexes(cursor),
+    ),
 ]
 
 
@@ -3105,6 +3110,18 @@ def migration_079_due_at(cursor: sqlite3.Cursor):
     """A date on which an open goal, unknown or assumption comes back up. Nullable, not backfilled."""
     for table in ("goals", "project_unknowns", "assumptions"):
         add_column_if_missing(cursor, table, "due_at", "TEXT", "NULL")
+
+
+def migration_088_reflexes_lookback_indexes(cursor: sqlite3.Cursor):
+    """reflexes(project_id, phase, timestamp) and reflexes(session_id, phase, timestamp) (goal f88852d2). Each index only
+    where its columns exist: an old store's reflexes may lack project_id, and the readers fall back without it."""
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(reflexes)").fetchall()}
+    for name, columns in (
+        ("idx_reflexes_project_phase_ts", ("project_id", "phase", "timestamp")),
+        ("idx_reflexes_session_phase_ts", ("session_id", "phase", "timestamp")),
+    ):
+        if set(columns) <= cols:
+            cursor.execute(f"CREATE INDEX IF NOT EXISTS {name} ON reflexes({', '.join(columns)})")
 
 
 def migration_087_goal_status_events(cursor: sqlite3.Cursor):

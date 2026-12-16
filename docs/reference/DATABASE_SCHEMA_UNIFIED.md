@@ -185,7 +185,7 @@ projects (1) ──> (N) auto_captured_issues
 
 ## Table Inventory (generated)
 
-**66 tables** (+ 0 FTS5 shadow tables), **128 indexes**, **8 triggers** — the schema a fresh install materialises: `ALL_SCHEMAS` plus every migration in `empirica/data/migrations/migrations.py`, applied in order.
+**66 tables** (+ 0 FTS5 shadow tables), **130 indexes**, **8 triggers** — the schema a fresh install materialises: `ALL_SCHEMAS` plus every migration in `empirica/data/migrations/migrations.py`, applied in order.
 
 Regenerate with `python3 scripts/gen_schema_doc.py`; CI fails when this block is stale. A live database can hold tables outside this inventory (created lazily by code, or left behind by removed schemas): `python3 scripts/gen_schema_doc.py --diff-db <sessions.db>` lists them.
 
@@ -1109,7 +1109,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `evidence` TEXT
 - `project_id` TEXT
 - `transaction_id` TEXT
-- *indexes:* `idx_reflexes_project`, `idx_reflexes_transaction`
+- *indexes:* `idx_reflexes_project`, `idx_reflexes_project_phase_ts`, `idx_reflexes_session_phase_ts`, `idx_reflexes_transaction`
 
 #### `rollup_logs`
 **12 columns**
