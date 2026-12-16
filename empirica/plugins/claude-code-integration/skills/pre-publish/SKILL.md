@@ -35,14 +35,29 @@ that, because the defect was an absence.
    fuzzer wide: `EMPIRICA_FUZZ_COUNT=20000 EMPIRICA_FUZZ_SEED=<n> pytest tests/test_shell_classifier_fuzz.py -m integration`
    for three seeds (about 80 s each). `--prepare` runs it at 1,500 commands, a smoke check; its first wide run found a hidden
    `git push` three review passes had missed. Any miss blocks the cut: shrink it to an example test, then fix.
-6. **Gaps.** Code against docs: new verbs and flags documented, removed names still referenced anywhere (docs, prompts, skills,
-   scripts), the changelog's top entry is this release.
+6. **Docs review: the code's own docs, then the old docs the diff made wrong.** A read, not a skim, with one reviewer of its own
+   (the docs job in `references/sweep-brief.md`) and every finding traced by you, as in step 4.
+   - **Code docs for what changed.** Each changed public function's docstring says what it does now. The generated references are
+     regenerated (in empirica, `release.py --docs` rebuilds the CLI reference and the API surface, and the publish gate refuses
+     either when it differs from source). Every new verb, flag, table or behaviour is in the reference doc for its area, not only
+     the changelog. Removed names are gone from docs, prompts, skills and scripts.
+   - **Old docs the diff made wrong.** For each behaviour that changed, search docs, skills and prompts for the old behaviour's
+     words, not only the symbol's name (when reads went from session-wide to practice-wide, the stale text said "in the
+     session"). Revise what still applies; archive what no longer does rather than leave it to mislead. A minor release gets an
+     upgrade guide, linked from the README and the guides index.
+   - Report the docs changed and the docs searched and found clean, with the search you ran, so a clean pass can be told from
+     a skipped one. The changelog's top entry is this release.
 7. **Re-run on the exact commit you will release.** Green CI on a neighbouring commit is not green on this one.
 8. **Cut and verify** (`references/empirica-release.md`). Wait for the release run by its id; verify the artifacts, not the job
    status.
 
 ## Rules earned, each from an incident
 
+- **A doc that says it is generated is generated only if something regenerates it.** The API reference's "Verified API surface"
+  was built from the AST once (2026-08-01) by a script nobody committed, so 1.19.0 shipped `save_goal` without the two parameters
+  it had gained, under a header saying the signatures were real. In the same release three reference docs still described
+  session-only reads the release had made practice-wide, because no reviewer was asked to read them. A generated doc needs its
+  generator in the release's docs step and a gate on drift; until then treat it as hand-written.
 - **A green CI is not a green nightly.** The Nightly workflow was red every night for eight days (a test that needed a real systemd
   user manager, an install step without the MCP package) while four releases' CI was green, because `--prepare` trusted CI and skipped
   the suite. The nightly's two jobs now run inside `--prepare`; read the last scheduled run too (`gh run list --workflow nightly.yml`).

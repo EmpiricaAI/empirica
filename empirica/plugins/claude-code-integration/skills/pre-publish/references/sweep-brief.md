@@ -23,4 +23,10 @@ the diff adds or changes: name the text it should NOT fire on (a word containing
 keyword quoted in source or prose) and check a test holds that near miss beside the positive case. A matcher with only positive tests
 is a candidate; on one sweep, eight of twelve such matchers fired on their near misses.
 
+**The docs job runs on every release that changes behaviour**, as its own reviewer, with this addition to the brief: "List each
+behaviour the diff changes, in a sentence. For each, (1) read the docstrings and the reference doc that covers it and say whether
+they describe the new behaviour; (2) search docs/, the skills and the prompts for the OLD behaviour's words, not just the symbol,
+and list every passage that still describes it, with file:line; (3) name any reference that claims to be generated and check its
+generator runs in the release's docs step. Report the searches you ran and what each returned, including the clean ones."
+
 The reviewers' verdicts are uncalibrated. Their value is the candidates; the confirmation is yours.

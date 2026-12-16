@@ -6,7 +6,7 @@
 2. `python scripts/release.py --version-only --old-version <old> --commit` sweeps every other version string and commits an
    allowlisted set.
 3. Write a `## [<new>] - <date>` entry at the top of `CHANGELOG.md` (the README's What's New syncs from the top entry).
-4. `python scripts/release.py --docs`: regenerates the CLI reference and README section, does not commit. Review, then
+4. `python scripts/release.py --docs`: regenerates the CLI reference, the API reference's Verified API surface (`scripts/gen_api_surface.py`) and README section, does not commit. Review, then
    `git add -u && git commit`.
 5. Push; wait for CI on THAT commit by its full run id (`gh run list --branch develop`, `gh run view <id>`).
 6. `python scripts/release.py --prepare`: checks docs, merges to local `main`, builds, runs ruff, pyright, pip-audit and the import
