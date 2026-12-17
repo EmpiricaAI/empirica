@@ -309,6 +309,15 @@ Maps to: EU AI Act Art. 15(5), ISO 42001 8.4, GDPR Art. 32.
             "depend on asks first (a hook in .claude/settings.local.json; nothing runs while the seat is off). Runs no audit"
         ),
     )
+    security_audit_parser.add_argument(
+        "--mcp-pin",
+        nargs="*",
+        metavar="NAME",
+        help=(
+            "Approve (pin) the current registration of these MCP servers, or of all registered ones with no name. With the "
+            "seat on, a pinned server whose registration changes is refused until pinned again. Runs no audit"
+        ),
+    )
 
     # Noetic batch — single-call investigation primitive
     nb_parser = subparsers.add_parser(

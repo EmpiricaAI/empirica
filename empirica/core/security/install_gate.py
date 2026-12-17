@@ -375,10 +375,16 @@ def practice_root(cwd: Path) -> Path | None:
 
 
 def seat_on(root: Path | None) -> bool:
-    if root is None:
+    if root is None or not (root / SEAT_FILE).is_file():
         return False
-    text = _read(root / SEAT_FILE)
-    return bool(re.search(r"(?m)^seat:\s*(on|true|yes)\s*$", text))
+    try:
+        import yaml
+
+        state = yaml.safe_load(_read(root / SEAT_FILE)) or {}
+    except Exception:
+        return False
+    value = state.get("seat") if isinstance(state, dict) else None
+    return value is True or str(value).lower() in ("on", "true", "yes")
 
 
 def _log_error(exc: BaseException) -> None:

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 
-def _seat_command(project_root: Path, action: str, output_format: str) -> int:
+def _seat_command(project_root: Path, action: str, output_format: str, pin_names: list[str] | None = None) -> int:
     """security-audit --seat on|off|status (goal 60433401)."""
     from empirica.core.security import seat
     from empirica.core.security.install_gate import practice_root
@@ -24,7 +24,13 @@ def _seat_command(project_root: Path, action: str, output_format: str) -> int:
         print(json.dumps({"ok": False, "error": msg}) if output_format == "json" else f"security seat: {msg}")
         return 1
     try:
-        result = seat.status(root) if action == "status" else seat.set_seat(root, action == "on")
+        if action == "pin":
+            pinned = seat.pin_mcp(root, pin_names or None)
+            result = {**seat.status(root), "pinned_now": pinned}
+        elif action == "status":
+            result = seat.status(root)
+        else:
+            result = seat.set_seat(root, action == "on")
     except (ValueError, OSError) as e:
         print(json.dumps({"ok": False, "error": str(e)}) if output_format == "json" else f"security seat: {e}")
         return 1
@@ -32,7 +38,12 @@ def _seat_command(project_root: Path, action: str, output_format: str) -> int:
         print(json.dumps({"ok": True, **result}))
     else:
         print(
-            f"Security seat: {result['seat']} ({root.name}); install gate hook: {'on' if result['install_gate_hook'] else 'off'}"
+            f"Security seat: {result['seat']} ({root.name}); install gate hook: "
+            f"{'on' if result['install_gate_hook'] else 'off'}; MCP pin hook: {'on' if result['mcp_pin_hook'] else 'off'}"
+        )
+        print(
+            f"  MCP servers pinned: {len(result['mcp_pinned'])}; changed since pinned: {result['mcp_changed'] or 'none'}; "
+            f"not pinned: {result['mcp_unpinned'] or 'none'}"
         )
         if result.get("warning"):
             print(f"  warning: {result['warning']}")
@@ -46,8 +57,8 @@ def handle_security_audit_command(args) -> None:
     project_root = Path(getattr(args, "project_root", ".") or ".").resolve()
     refresh = bool(getattr(args, "refresh_feeds", False))
     output_format = getattr(args, "output", "text")
-    if getattr(args, "seat", None):
-        sys.exit(_seat_command(project_root, args.seat, output_format))
+    if getattr(args, "seat", None) or getattr(args, "mcp_pin", None) is not None:
+        sys.exit(_seat_command(project_root, args.seat or "pin", output_format, getattr(args, "mcp_pin", None)))
 
     report = run_security_audit(project_root, refresh_feeds=refresh)
 

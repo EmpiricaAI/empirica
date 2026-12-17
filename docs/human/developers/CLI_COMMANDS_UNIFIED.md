@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-16 22:58:04 UTC
+**Generated:** 2026-12-17 01:52:17 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -5625,6 +5625,8 @@ Supply-chain security audit (pip-audit + CISA KEV)
   Output format (default: text)
 - `--seat` — optional · type=`choice` · choices={on, off, status}
   Turn this practice's security seat on or off, or show it. On, installing a package the repo does not already depend on asks first (a hook in .claude/settings.local.json; nothing runs while the seat is off). Runs no audit
+- `--mcp-pin` — optional · type=`list`
+  Approve (pin) the current registration of these MCP servers, or of all registered ones with no name. With the seat on, a pinned server whose registration changes is refused until pinned again. Runs no audit
 
 #### `empirica services-audit`
 
