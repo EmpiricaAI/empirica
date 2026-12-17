@@ -105,6 +105,11 @@ def add_auth_parsers(subparsers) -> None:
     )
     connectors.add_argument("--name", action="append", default=[], help="Connector to switch (repeatable)")
     connectors.add_argument("--apply", action="store_true", help="Write the change (default: show the plan only)")
+    connectors.add_argument(
+        "--org",
+        help="The team the connector signs as: the helper becomes `auth token --headers --org <team>`. Needed when this "
+        "machine holds several teams; naming a connector already on the bare helper re-scopes it",
+    )
     connectors.add_argument("--output", choices=["human", "json"], default="human")
 
     logout = actions.add_parser(

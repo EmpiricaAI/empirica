@@ -27,6 +27,17 @@ from urllib.parse import urlparse
 
 HELPER_COMMAND = "empirica auth token --headers"
 OUR_DOMAIN = "getempirica.com"
+_ORG_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")  # it goes into a shell command: a plain id only
+
+
+def helper_command(org: str | None = None) -> str:
+    """The helper a connector runs. With several teams on the machine it names the team, so the connector does not sign as
+    whichever team is the default (the ambient-principal pattern, 29f5c58f3; goal b77f010f)."""
+    if org is None:
+        return HELPER_COMMAND
+    if not _ORG_ID.match(org):
+        raise ValueError(f"not a plain team id: {org!r}")
+    return f"{HELPER_COMMAND} --org {org}"
 
 
 def _host(url: object) -> str:
@@ -81,7 +92,12 @@ def has_static_authorization(cfg: object) -> bool:
 
 
 def plan_switches(
-    config: dict, names: list[str], token_valid: bool, cortex_url: str | None = None
+    config: dict,
+    names: list[str],
+    token_valid: bool,
+    cortex_url: str | None = None,
+    org: str | None = None,
+    several_teams: bool = False,
 ) -> list[dict[str, Any]]:
     """One row per user-scope connector that stores a static Authorization header.
 
@@ -92,6 +108,20 @@ def plan_switches(
     servers = config.get("mcpServers") if isinstance(config.get("mcpServers"), dict) else {}
     rows: list[dict[str, Any]] = []
     for name, cfg in servers.items():
+        bare_helper = isinstance(cfg, dict) and cfg.get("headersHelper") == HELPER_COMMAND
+        if bare_helper and several_teams:
+            # Already on the helper, but without --org: on this machine it signs as the default team.
+            row = {"name": name, "host": _host(cfg.get("url")) or None}
+            if name in names and org:
+                row.update(action="switch", why=None)
+            else:
+                row.update(
+                    action="leave",
+                    why="uses the helper without --org, so it signs as this machine's default team; name it with --org "
+                    "<team> to re-scope it",
+                )
+            rows.append(row)
+            continue
         if not has_static_authorization(cfg):
             continue
         host = _host(cfg.get("url"))
@@ -110,31 +140,40 @@ def plan_switches(
             row.update(action="leave", why="no valid OAuth token on this seat (run `empirica auth login`)")
         elif name not in names:
             row.update(action="leave", why="not named; pass --name to switch it")
+        elif several_teams and not org:
+            row.update(
+                action="leave",
+                why="this machine holds several teams; pass --org <team> so the connector signs as that team",
+            )
         else:
             row.update(action="switch", why=None)
         rows.append(row)
     return rows
 
 
-def apply_switches(config: dict, rows: list[dict[str, Any]]) -> int:
+def apply_switches(config: dict, rows: list[dict[str, Any]], org: str | None = None) -> int:
     """Rewrite ``config`` in place for every ``switch`` row; return how many connectors changed.
 
     The Authorization header is removed (other headers stay) and ``headersHelper`` is set. A connector
     that already has a ``headersHelper`` of its own is not overwritten.
     """
+    helper = helper_command(org)  # validates the team id before anything is written
     changed = 0
     servers = config.get("mcpServers", {})
     for row in rows:
         if row.get("action") != "switch":
             continue
         cfg = servers.get(row["name"])
-        if not isinstance(cfg, dict) or cfg.get("headersHelper"):
+        if not isinstance(cfg, dict):
             continue
-        headers = {k: v for k, v in cfg["headers"].items() if str(k).lower() != "authorization"}
-        if headers:
-            cfg["headers"] = headers
-        else:
-            del cfg["headers"]
-        cfg["headersHelper"] = HELPER_COMMAND
+        if cfg.get("headersHelper") and cfg["headersHelper"] != HELPER_COMMAND:
+            continue  # a helper of the connector's own is never overwritten; only our bare one is re-scoped
+        if isinstance(cfg.get("headers"), dict):
+            headers = {k: v for k, v in cfg["headers"].items() if str(k).lower() != "authorization"}
+            if headers:
+                cfg["headers"] = headers
+            else:
+                del cfg["headers"]
+        cfg["headersHelper"] = helper
         changed += 1
     return changed

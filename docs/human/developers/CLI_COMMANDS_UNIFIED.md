@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-17 11:21:53 UTC
+**Generated:** 2026-12-17 11:46:05 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -3897,6 +3897,8 @@ List MCP connectors in ~/.claude.json that store a static Authorization bearer a
   Connector to switch (repeatable)
 - `--apply` — optional · flag
   Write the change (default: show the plan only)
+- `--org` — optional
+  The team the connector signs as: the helper becomes `auth token --headers --org <team>`. Needed when this machine holds several teams; naming a connector already on the bare helper re-scopes it
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
 
 

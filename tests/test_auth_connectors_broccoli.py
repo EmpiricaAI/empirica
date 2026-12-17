@@ -94,8 +94,8 @@ def test_a_conflicting_apply_keeps_the_file_and_says_what_to_do(seat, monkeypatc
 
     real = cs.apply_switches
 
-    def apply_then_foreign_write(config, rows):
-        changed = real(config, rows)
+    def apply_then_foreign_write(config, rows, org=None):
+        changed = real(config, rows, org)
         seat.path.write_text(json.dumps({"mcpServers": {"crm": _cfg()}, "newProject": True}))
         return changed
 

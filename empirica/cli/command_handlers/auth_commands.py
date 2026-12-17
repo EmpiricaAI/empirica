@@ -502,7 +502,7 @@ def handle_auth_connectors_command(args) -> int:
         _write_json_file,
     )
     from empirica.config.credentials_loader import _as_epoch_seconds
-    from empirica.core.auth.connector_switch import apply_switches, plan_switches
+    from empirica.core.auth.connector_switch import apply_switches, helper_command, plan_switches
 
     output = getattr(args, "output", "human")
     names = list(getattr(args, "name", None) or [])
@@ -519,7 +519,9 @@ def handle_auth_connectors_command(args) -> int:
         return 1
 
     loader = _loader()
-    oauth = loader.get_cortex_oauth()
+    org = getattr(args, "org", None)
+    several_teams = bool(loader.other_team_slots())
+    oauth = _block_for(loader, org) if org else loader.get_cortex_oauth()
     try:
         # The loader's own normaliser: an extension bridge has stored expires_at in JS milliseconds,
         # which as seconds reads as year ~58,600, so a dead token looked valid here and the connector was
@@ -527,7 +529,12 @@ def handle_auth_connectors_command(args) -> int:
         valid = bool(oauth.get("access_token")) and float(_as_epoch_seconds(oauth.get("expires_at")) or 0) > time.time()
     except (TypeError, ValueError):
         valid = False
-    rows = plan_switches(config, names, valid, loader.get_cortex_config().get("url"))
+    try:
+        rows = plan_switches(config, names, valid, loader.get_cortex_config().get("url"), org, several_teams)
+        helper_command(org)  # a team id that is not plain is refused before anything is planned or written
+    except ValueError as exc:
+        sys.stderr.write(f"empirica auth connectors: {exc}; nothing changed\n")
+        return 1
     listed = {r["name"] for r in rows}
     unknown = [n for n in names if n not in listed]
     to_switch = [r for r in rows if r["action"] == "switch"]
@@ -552,7 +559,7 @@ def handle_auth_connectors_command(args) -> int:
             f"empirica auth connectors: could not write the backup ({type(exc).__name__}); nothing changed\n"
         )
         return 1
-    changed = apply_switches(config, rows)
+    changed = apply_switches(config, rows, org)
     try:
         _write_json_file(path, config, expect_stamp=stamp)
     except ConcurrentlyModified:

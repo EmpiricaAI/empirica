@@ -229,3 +229,45 @@ def test_a_symlinked_claude_json_is_written_through(seat, tmp_path):
 
     assert seat.path.is_symlink() and "headersHelper" in json.loads(real.read_text())["mcpServers"]["crm"]
     assert os.path.exists(real)
+
+
+# ── several teams on one machine (goal b77f010f) ──────────────────────────────────────────────────────────────────────
+
+
+def test_with_several_teams_a_switch_needs_org_and_the_helper_names_it():
+    """A user-scope connector serves every practice; on a machine with several teams the bare helper signed as the default
+    team (the ambient-principal row, 29f5c58f3), so the team must be named."""
+    config = {"mcpServers": {"crm": _cfg()}}
+    rows = plan_switches(config, ["crm"], True, None, several_teams=True)
+    assert rows[0]["action"] == "leave" and "--org" in rows[0]["why"]
+    rows = plan_switches(config, ["crm"], True, None, org="org-empirica-consulting", several_teams=True)
+    assert rows[0]["action"] == "switch"
+    apply_switches(config, rows, org="org-empirica-consulting")
+    assert config["mcpServers"]["crm"]["headersHelper"] == f"{HELPER_COMMAND} --org org-empirica-consulting"
+
+
+def test_a_connector_on_the_bare_helper_is_listed_and_can_be_rescoped():
+    config = {
+        "mcpServers": {
+            "crm": {"type": "http", "url": "https://crm.getempirica.com/mcp/", "headersHelper": HELPER_COMMAND}
+        }
+    }
+    rows = plan_switches(config, [], True, None, several_teams=True)
+    assert rows[0]["action"] == "leave" and "default team" in rows[0]["why"]
+    rows = plan_switches(config, ["crm"], True, None, org="org-a", several_teams=True)
+    assert apply_switches(config, rows, org="org-a") == 1
+    assert config["mcpServers"]["crm"]["headersHelper"] == f"{HELPER_COMMAND} --org org-a"
+
+
+def test_one_team_keeps_the_bare_helper_and_lists_nothing_extra():
+    config = {
+        "mcpServers": {
+            "crm": {"type": "http", "url": "https://crm.getempirica.com/mcp/", "headersHelper": HELPER_COMMAND}
+        }
+    }
+    assert plan_switches(config, [], True, None) == []
+
+
+def test_an_org_that_is_not_a_plain_id_is_refused():
+    with pytest.raises(ValueError):
+        apply_switches({"mcpServers": {}}, [], org="org; rm -rf ~")
