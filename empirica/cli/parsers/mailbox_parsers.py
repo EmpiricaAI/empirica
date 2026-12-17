@@ -165,7 +165,7 @@ def add_mailbox_parsers(subparsers):
             "investigation_request",
             "spec_updated",
         ],
-        help="Proposal type (default: collab_brief, a question or FYI)",
+        help='Proposal type (default: collab_brief, a question or FYI); investigation_request needs --payload with a "query"',
     )
     send.add_argument("--payload", help="Optional type-specific payload as a JSON string")
     send.add_argument("--source-claude", help="Your canonical address (default: resolved from .empirica/project.yaml)")

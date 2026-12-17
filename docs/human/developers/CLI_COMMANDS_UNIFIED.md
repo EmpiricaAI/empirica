@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-17 01:52:17 UTC
+**Generated:** 2026-12-17 11:21:53 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -3779,7 +3779,7 @@ Start a conversation: propose to one or more practices (canonical org.tenant.pra
 - `--summary` — **required**
   The message
 - `--type` — optional · type=`choice` · choices={architecture_decision, collab_brief, code_change_request, investigation_request, spec_updated} · default=`collab_brief`
-  Proposal type (default: collab_brief, a question or FYI)
+  Proposal type (default: collab_brief, a question or FYI); investigation_request needs --payload with a "query"
 - `--payload` — optional
   Optional type-specific payload as a JSON string
 - `--source-claude` — optional

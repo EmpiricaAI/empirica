@@ -150,3 +150,18 @@ def test_on_cortex_a_slug_only_match_is_not_taken():
     roster = {"self": {"tenant_slug": "david"}, "org": {"slug": "empirica", "tenants": [{"tenant_slug": "david",
               "projects": [{"slug": "my-project", "ai_id_mesh": "empirica.david.my-project"}]}]}}  # fmt: skip
     assert _resolve_canonical_ai_id("u", "k", "my_project", lambda url, key, t: (200, roster)) is None
+
+
+def test_in_json_mode_a_refused_send_answers_json_on_stdout(capsys):
+    """A refusal went to stderr only, so a caller parsing --output json saw an empty stdout, not a failure (2bd851d9)."""
+    _, post = _post_recorder([(400, {"error": "payload.query is required for type=investigation_request"})])
+    assert _run(_args(type="investigation_request"), post) == 1
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["ok"] is False and "payload.query" in out["error"] and out["status_code"] == 400
+    assert "payload.query" in captured.err  # the human line stays
+
+
+def test_in_json_mode_an_argument_error_answers_json_on_stdout(capsys):
+    assert _run(_args(payload="{not json"), _post_recorder()[1]) == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False

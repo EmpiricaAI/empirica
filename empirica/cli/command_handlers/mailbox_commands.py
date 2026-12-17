@@ -1236,6 +1236,19 @@ def handle_mailbox_archive_command(
     return 0
 
 
+def _send_failed(output: str, message: str, status: int | None = None) -> int:
+    """A send that did not happen: the line on stderr, and in json mode {ok: false, ...} on stdout, so a caller parsing the
+    JSON sees the failure instead of an empty stdout (2bd851d9)."""
+    message = message.rstrip("\n")
+    sys.stderr.write(message + "\n")
+    if output == "json":
+        body = {"ok": False, "error": message.removeprefix("mailbox send: ")}
+        if status is not None:
+            body["status_code"] = status
+        print(json.dumps(body))
+    return 1
+
+
 def handle_mailbox_send_command(
     args,
     *,
@@ -1256,36 +1269,31 @@ def handle_mailbox_send_command(
     targets = [t.strip() for raw in (getattr(args, "to", None) or []) for t in str(raw).split(",") if t.strip()]
     title, summary = (getattr(args, "title", None) or "").strip(), (getattr(args, "summary", None) or "").strip()
     if not targets or not title or not summary:
-        sys.stderr.write("mailbox send: --to, --title and --summary are required\n")
-        return 1
+        return _send_failed(output, "mailbox send: --to, --title and --summary are required\n")
     bare = [t for t in targets if t.count(".") < 2]
     if bare:
-        sys.stderr.write(
-            f"mailbox send: addresses must be the canonical 3-form org.tenant.practice, got {', '.join(bare)}\n"
+        return _send_failed(
+            output, f"mailbox send: addresses must be the canonical 3-form org.tenant.practice, got {', '.join(bare)}\n"
         )
-        return 1
     cortex_url, api_key = _resolve_cortex_creds()
     if not cortex_url or not api_key:
-        sys.stderr.write(
+        return _send_failed(
+            output,
             "mailbox send: no endpoint: configure Cortex (cortex.url + credentials), or run `empirica serve` so practices "
-            "on this machine use the local server.\n"
+            "on this machine use the local server.\n",
         )
-        return 1
     source = getattr(args, "source_claude", None) or _canonical(cortex_url, api_key, _resolve_ai_id(), _http_get)
     if not source:
-        sys.stderr.write(
-            "mailbox send: source unresolved: set --source-claude or add ai_id to .empirica/project.yaml\n"
+        return _send_failed(
+            output, "mailbox send: source unresolved: set --source-claude or add ai_id to .empirica/project.yaml\n"
         )
-        return 1
     proposal_type = getattr(args, "type", None) or "collab_brief"
     try:
         payload = json.loads(getattr(args, "payload", None) or "{}")
     except json.JSONDecodeError as e:
-        sys.stderr.write(f"mailbox send: --payload is not valid JSON: {e}\n")
-        return 1
+        return _send_failed(output, f"mailbox send: --payload is not valid JSON: {e}\n")
     if not isinstance(payload, dict):
-        sys.stderr.write("mailbox send: --payload must be a JSON object\n")
-        return 1
+        return _send_failed(output, "mailbox send: --payload must be a JSON object\n")
     import hashlib as _hl
 
     from empirica.core.mesh_content import idempotency_key
@@ -1314,8 +1322,7 @@ def handle_mailbox_send_command(
     proposal_id = resp.get("proposal_id") if isinstance(resp, dict) else None
     if not (200 <= status < 300) or not proposal_id:
         reason = (resp or {}).get("error") if isinstance(resp, dict) else None
-        sys.stderr.write(f"mailbox send: not sent (HTTP {status}): {reason or resp}\n")
-        return 1
+        return _send_failed(output, f"mailbox send: not sent (HTTP {status}): {reason or resp}\n", status)
     result = {"ok": True, "proposal_id": proposal_id, "status": resp.get("status"), "source_claude": source,
               "target_claudes": targets, "replay_caught": bool(resp.get("replay_caught"))}  # fmt: skip
     if output == "json":
