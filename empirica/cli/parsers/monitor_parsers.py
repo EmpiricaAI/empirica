@@ -172,7 +172,15 @@ ai_id → ok:false, reason:not_local.
         """,
     )
     grounding_export_parser.add_argument(
-        "--ai-id", required=True, help="Practice to export (canonical 3-form or bare basename)"
+        "--ai-id", help="Practice to export (canonical 3-form or bare basename); not needed with --push"
+    )
+    grounding_export_parser.add_argument(
+        "--push",
+        action="store_true",
+        help=(
+            "Send this practice's state card to Cortex (PUT /v1/practices/<canonical>/grounding) with its own team's "
+            "sign-in: open work by type and the calibration this command exports, counts and vectors only, no text"
+        ),
     )
     grounding_export_parser.add_argument(
         "--transactions",

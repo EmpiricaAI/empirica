@@ -1835,6 +1835,27 @@ def _export_transactions(args, ai_id: str, output: str) -> int:
     return 0
 
 
+def _push_grounding(output: str) -> int:
+    """grounding-export --push: this practice's state card to Cortex (goal 098d7472)."""
+    from empirica.core.grounding_card import push_card
+    from empirica.core.security.install_gate import practice_root
+
+    root = practice_root(Path.cwd())
+    if root is None:
+        result = {"pushed": False, "reason": "not inside an Empirica practice"}
+    else:
+        result = push_card(root, force=True)
+    if output == "json":
+        print(json.dumps({"ok": bool(result.get("pushed")), **result}))
+    else:
+        print(
+            f"grounding pushed for {result.get('practice')} ({result.get('bytes')} bytes)"
+            if result.get("pushed")
+            else f"grounding not pushed: {result.get('reason')}"
+        )
+    return 0 if result.get("pushed") else 1
+
+
 def handle_grounding_export_command(args):
     """Export a single practice's current grounding state as JSON.
 
@@ -1851,12 +1872,13 @@ def handle_grounding_export_command(args):
     (compose across tenants/hosts) needs the grounded snapshot pushed to cortex
     — the separate L2/foundation piece. ai_id not local → ok:false, not_local.
     """
-    import time
 
     output = getattr(args, "output", "json")
+    if getattr(args, "push", False):  # this practice's own card: the practice is the working directory's
+        return _push_grounding(output)
     raw = getattr(args, "ai_id", None)
     if not raw:
-        msg = {"ok": False, "error": "--ai-id is required"}
+        msg = {"ok": False, "error": "--ai-id is required (or --push, for this practice's own card)"}
         print(json.dumps(msg) if output == "json" else f"Error: {msg['error']}")
         return 1
     # Accept the canonical 3-form (org.tenant.project) or the bare basename —
@@ -1873,77 +1895,24 @@ def handle_grounding_export_command(args):
         return 1
 
     try:
-        from empirica.core.post_test.grounded_calibration import GroundedCalibrationManager
+        from empirica.core.grounding_card import grounding_summary
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
-        cur = db.conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM sessions WHERE ai_id = ?", (ai_id,))
-        has_sessions = cur.fetchone()[0] > 0
-
-        gm = GroundedCalibrationManager(db)
-        grounded = gm.get_grounded_beliefs(ai_id)
-
-        # Locality: present on this host iff it has sessions OR real grounded
-        # evidence here. get_grounded_beliefs can return zero-evidence defaults
-        # for unknown ai_ids, so it alone isn't a reliable presence signal.
-        has_grounded_evidence = any(grounded[v].evidence_count > 0 for v in grounded)
-        if not has_sessions and not has_grounded_evidence:
+        summary = grounding_summary(db, ai_id)
+        if summary is None:
             result = {
                 "ok": False,
                 "ai_id": ai_id,
                 "reason": "not_local",
-                "hint": "no sessions/grounding for this ai_id on this host; cross-host grounding is the L2 cortex-push piece",
+                "hint": "no sessions/grounding for this ai_id on this host; grounding-export --push sends a practice's own card",
             }
             print(json.dumps(result) if output == "json" else f"not local: {ai_id}")
             return 1
-
-        grounded_13 = {v: round(grounded[v].mean, 4) for v in _GROUNDING_VECTORS if v in grounded}
-        grounded_last = max((grounded[v].last_updated for v in grounded), default=None)
-        evidence_count = sum(grounded[v].evidence_count for v in grounded) if grounded else 0
-
-        div_raw = gm.get_calibration_divergence(ai_id) or {}
-        divergence = {v: round(d["gap"], 4) for v, d in div_raw.items() if "gap" in d}
-
-        # Self-assessed: the latest POSTFLIGHT reflexes row for this practice.
-        cur.execute(
-            """
-            SELECT r.* FROM reflexes r
-            JOIN sessions s ON r.session_id = s.session_id
-            WHERE s.ai_id = ? AND r.phase = 'POSTFLIGHT'
-            ORDER BY r.timestamp DESC LIMIT 1
-            """,
-            (ai_id,),
-        )
-        row = cur.fetchone()
-        self_assessed_13, source_session_id, pf_ts = {}, None, None
-        if row is not None:
-            d = dict(row)
-            self_assessed_13 = {v: round(d[v], 4) for v in _GROUNDING_VECTORS if d.get(v) is not None}
-            source_session_id = d.get("session_id")
-            pf_ts = d.get("timestamp")
-
-        # Holistic alignment score: 1 - mean(|self-ref vs grounded gap|), [0,1].
-        # (The canonical POSTFLIGHT-computed holistic score lives in the
-        # practice's .breadcrumbs.yaml; this is the on-demand cross-track proxy.)
-        gaps = [abs(g) for g in divergence.values()]
-        holistic = round(max(0.0, 1.0 - (sum(gaps) / len(gaps))), 4) if gaps else None
-
-        last_updated = grounded_last or pf_ts
-        staleness = round(time.time() - last_updated, 1) if last_updated else None
-
-        result = {
-            "ok": True,
-            "ai_id": ai_id,
-            "self_assessed_13": self_assessed_13,
-            "grounded_13": grounded_13,
-            "holistic_calibration_score": holistic,
-            "divergence": divergence,
-            "evidence_count": evidence_count,
-            "last_updated": last_updated,
-            "staleness_seconds": staleness,
-            "source_session_id": source_session_id,
-        }
+        result = {"ok": True, "ai_id": ai_id, **{k: v for k, v in summary.items() if k != "latest_postflight_at"}}
+        holistic = result["holistic_calibration_score"]
+        grounded_13, self_assessed_13 = result["grounded_13"], result["self_assessed_13"]
+        evidence_count, staleness = result["evidence_count"], result["staleness_seconds"]
         if output == "json":
             print(json.dumps(result, indent=2))
         else:

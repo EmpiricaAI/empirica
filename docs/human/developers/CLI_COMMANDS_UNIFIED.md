@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-17 11:46:05 UTC
+**Generated:** 2026-12-17 22:07:17 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -2813,8 +2813,10 @@ Export one practice's current grounding state (self-assessed + grounded 13-vecto
 
 **Arguments:**
 
-- `--ai-id` — **required**
-  Practice to export (canonical 3-form or bare basename)
+- `--ai-id` — optional
+  Practice to export (canonical 3-form or bare basename); not needed with --push
+- `--push` — optional · flag
+  Send this practice's state card to Cortex (PUT /v1/practices/<canonical>/grounding) with its own team's sign-in: open work by type and the calibration this command exports, counts and vectors only, no text
 - `--transactions` — optional · flag
   Export per-transaction history instead of the state snapshot: ids, timestamps, PREFLIGHT / CHECK(s) / POSTFLIGHT vectors, self vs grounded per vector, linked goal ids and artifact ids with type. Structure only: no objective, title, reasoning or other text, so it can leave the practice without a content review
 - `--since` — optional

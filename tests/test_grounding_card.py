@@ -1,0 +1,105 @@
+"""A practice's state card for the cockpit (goal 098d7472): counts and vectors only, pushed with the practice's own team.
+
+Cortex and the store are faked; nothing here contacts Cortex or reads this machine's practices."""
+
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from empirica.core import grounding_card as gc
+from empirica.data.session_database import SessionDatabase
+
+CANON = "empirica.ann.lab"
+
+
+@pytest.fixture
+def practice(tmp_path, monkeypatch):
+    root = tmp_path / "lab"
+    (root / ".empirica" / "sessions").mkdir(parents=True)
+    (root / ".empirica" / "project.yaml").write_text("ai_id: lab\nproject_id: P\norg_id: org-a\n")
+    db = SessionDatabase(db_path=str(root / ".empirica" / "sessions" / "sessions.db"))
+    db.conn.execute(
+        "INSERT INTO sessions (session_id, ai_id, start_time, components_loaded, project_id) VALUES ('s', 'lab', ?, 0, 'P')",
+        (time.time(),),
+    )
+    db.conn.execute(
+        "INSERT INTO reflexes (session_id, phase, timestamp, know, completion, project_id, reflex_data)"
+        " VALUES ('s', 'POSTFLIGHT', ?, 0.7, 0.9, 'P', '{\"reasoning\": \"SECRET PROSE\"}')",
+        (time.time(),),
+    )
+    db.conn.execute(
+        "INSERT INTO project_findings (id, project_id, session_id, finding, created_timestamp, finding_data)"
+        " VALUES ('f', 'P', 's', 'SECRET FINDING', ?, '{}')",
+        (time.time(),),
+    )
+    db.conn.commit()
+    db.close()
+    monkeypatch.setattr(gc, "MARKER_DIR", tmp_path / "markers")
+    return root
+
+
+def _push(root, puts, **kw):
+    def put(url, body, bearer):
+        puts.append((url, json.loads(body), bearer))
+        return 200
+
+    seen_org = {}
+
+    def bearer(org):
+        seen_org["org"] = org
+        return {"url": "https://cortex.test", "bearer": f"tok-{org}"}
+
+    result = gc.push_card(root, resolve_bearer=bearer, resolve_canonical=lambda u, b, a: CANON, http_put=put, **kw)
+    return result, seen_org
+
+
+def test_the_card_is_a_v2_state_card_signed_for_the_practices_own_team(practice):
+    puts = []
+    result, seen = _push(practice, puts)
+    assert result["pushed"] and seen["org"] == "org-a"
+    url, card, bearer = puts[0]
+    assert url == f"https://cortex.test/v1/practices/{CANON}/grounding" and bearer == "tok-org-a"
+    assert card["topic"] == "practice_state_card" and card["version"] == 2 and card["practice"] == CANON
+    assert card["epistemic"]["findings_open"] == 1
+    assert card["calibration"]["window"]["self_assessed_13"]["know"] == 0.7
+
+
+def test_no_artifact_text_leaves_the_practice(practice):
+    puts = []
+    _push(practice, puts)
+    assert "SECRET" not in json.dumps(puts[0][1])
+
+
+def test_it_is_sent_again_only_after_a_new_postflight(practice):
+    puts = []
+    _push(practice, puts)
+    result, _ = _push(practice, puts)
+    assert not result["pushed"] and "no transaction closed" in result["reason"] and len(puts) == 1
+    result, _ = _push(practice, puts, force=True)
+    assert result["pushed"] and len(puts) == 2
+
+
+def test_without_a_sign_in_for_the_team_it_says_so(practice):
+    result = gc.push_card(practice, resolve_bearer=lambda org: {}, resolve_canonical=lambda u, b, a: CANON)
+    assert not result["pushed"] and "org-a" in result["reason"]
+
+
+def test_a_refusal_from_cortex_is_reported_and_not_marked_sent(practice):
+    result = gc.push_card(
+        practice,
+        resolve_bearer=lambda org: {"url": "https://c", "bearer": "t"},
+        resolve_canonical=lambda u, b, a: CANON,
+        http_put=lambda url, body, bearer: 403,
+    )
+    assert not result["pushed"] and "403" in result["reason"]
+    assert not (gc.MARKER_DIR / f"{CANON}.last").exists()
+
+
+def test_an_oversized_card_is_refused_before_sending(practice, monkeypatch):
+    monkeypatch.setattr(gc, "MAX_BYTES", 10)
+    puts = []
+    result, _ = _push(practice, puts)
+    assert not result["pushed"] and "over Cortex" in result["reason"] and puts == []
