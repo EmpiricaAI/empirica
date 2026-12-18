@@ -906,8 +906,16 @@ def _feedback_extract_retrospective(cursor, session_id):
     # The newest row is picked from the covering (session_id, phase, timestamp) index before its JSON is read (migration
     # 088). `+phase` keeps the planner off idx_reflexes_phase, which sorted every POSTFLIGHT in the store: 13 ms to 0.7 ms
     # on core's store, same row (1.19 pre-publish sweep, f88852d2).
+    # This conversation's sessions when it records one: another pane with the same ai_id has its own (6e15d0d4); a
+    # compaction keeps the conversation id, so carry-over still works. Only where the column exists (stores before 1.17.23).
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(sessions)").fetchall()}
+    same_conversation = (
+        "AND (s1.practitioner_id IS NULL OR s2.practitioner_id = s1.practitioner_id)"
+        if "practitioner_id" in cols
+        else ""
+    )
     cursor.execute(
-        """
+        f"""
         SELECT reflex_data FROM reflexes WHERE rowid = (
             SELECT rowid FROM reflexes
             WHERE +phase = 'POSTFLIGHT' AND session_id IN (
@@ -915,6 +923,7 @@ def _feedback_extract_retrospective(cursor, session_id):
                 UNION
                 SELECT s2.session_id FROM sessions s1
                 JOIN sessions s2 ON s2.ai_id = s1.ai_id AND s2.project_id = s1.project_id
+                    {same_conversation}
                 WHERE s1.session_id = ? AND s1.project_id IS NOT NULL
             )
             ORDER BY timestamp DESC LIMIT 1

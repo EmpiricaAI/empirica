@@ -40,7 +40,9 @@ def test_the_turn_average_reads_the_newest_rows_off_the_project_index(tmp_path):
 def test_the_previous_postflight_is_picked_off_the_session_index(tmp_path):
     db = SessionDatabase(db_path=str(tmp_path / "s.db"))
     try:
-        sql = _sql_in(wp._feedback_extract_retrospective, "cursor.execute(")
+        sql = _sql_in(wp._feedback_extract_retrospective, "cursor.execute(\n        f").replace(
+            "{same_conversation}", ""
+        )
         assert "COVERING INDEX idx_reflexes_session_phase_ts" in _plan(db, sql, ("s", "s"))
     finally:
         db.close()
