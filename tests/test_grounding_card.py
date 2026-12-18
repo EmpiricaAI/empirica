@@ -95,7 +95,8 @@ def test_a_refusal_from_cortex_is_reported_and_not_marked_sent(practice):
         http_put=lambda url, body, bearer: 403,
     )
     assert not result["pushed"] and "403" in result["reason"]
-    assert not (gc.MARKER_DIR / f"{CANON}.last").exists()
+    assert not (gc.MARKER_DIR / "org-a.lab.last").exists()
+    assert gc.last_status("org-a", "lab")["reason"] == "Cortex answered 403"  # the outcome is kept, readable
 
 
 def test_an_oversized_card_is_refused_before_sending(practice, monkeypatch):
@@ -103,3 +104,35 @@ def test_an_oversized_card_is_refused_before_sending(practice, monkeypatch):
     puts = []
     result, _ = _push(practice, puts)
     assert not result["pushed"] and "over Cortex" in result["reason"] and puts == []
+
+
+def test_a_quiet_cycle_asks_nothing_of_the_network(practice):
+    """Nothing new since the last push: the local check answers before any sign-in or roster call."""
+    puts = []
+    _push(practice, puts)
+
+    def no_network(*a, **k):
+        raise AssertionError("contacted Cortex with nothing new to send")
+
+    result = gc.push_card(practice, resolve_bearer=no_network, resolve_canonical=no_network, http_put=no_network)
+    assert result.get("unchanged") is True and len(puts) == 1
+
+
+def test_the_heartbeat_cycle_pushes_its_practices_card_and_survives_a_failure():
+    from empirica.core.loop_scheduler.practitioner_heartbeat import PractitionerHeartbeatEmitter
+
+    calls = []
+
+    def grounding(ai_id):
+        calls.append(ai_id)
+        raise RuntimeError("cortex down")
+
+    hb = PractitionerHeartbeatEmitter(
+        ai_id="lab", _list_fn=lambda: [], _refresh_fn=lambda: {}, _grounding_fn=grounding, _post_fn=lambda *a: 200
+    )
+    assert hb.emit_once() == {} and calls == ["lab"]  # called once, and its failure did not break the cycle
+    unscoped = PractitionerHeartbeatEmitter(
+        ai_id=None, _list_fn=lambda: [], _refresh_fn=lambda: {}, _grounding_fn=grounding
+    )
+    unscoped.emit_once()
+    assert calls == ["lab"]  # a box-wide emitter pushes no card

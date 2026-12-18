@@ -130,8 +130,40 @@ def _default_db(practice_root: Path):
     return SessionDatabase(db_path=str(practice_root / ".empirica" / "sessions" / "sessions.db"))
 
 
-def _marker(canonical: str) -> Path:
-    return MARKER_DIR / f"{canonical}.last"
+def _marker(key: str) -> Path:
+    return MARKER_DIR / f"{key}.last"
+
+
+def _record(key: str | None, result: dict[str, Any]) -> dict[str, Any]:
+    """Keep each attempt's outcome where doctor and a person can read it: a push that keeps failing must be visible."""
+    if key:
+        try:
+            MARKER_DIR.mkdir(parents=True, exist_ok=True)
+            (MARKER_DIR / f"{key}.status.json").write_text(json.dumps({"at": time.time(), **result}))
+        except OSError:
+            pass
+    return result
+
+
+def last_status(org_id: str | None, ai_id: str) -> dict[str, Any] | None:
+    try:
+        return json.loads((MARKER_DIR / f"{org_id or 'default'}.{ai_id}.status.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def practice_root_for(ai_id: str) -> Path | None:
+    """A practice's folder from the workspace registry (its .empirica path's parent), or None."""
+    try:
+        from empirica.data.repositories.workspace_db import WorkspaceDBRepository
+
+        with WorkspaceDBRepository.open() as repo:
+            row = repo.get_project_by_name(ai_id)
+    except Exception:
+        return None
+    path = Path(str((row or {}).get("trajectory_path") or ""))
+    root = path.parent if path.name == ".empirica" else path
+    return root if (root / ".empirica" / "project.yaml").is_file() else None
 
 
 def push_card(
@@ -151,29 +183,34 @@ def push_card(
 
         cfg = yaml.safe_load((practice_root / ".empirica" / "project.yaml").read_text(encoding="utf-8")) or {}
     except Exception as e:
-        return {"pushed": False, "reason": f"project.yaml unreadable: {e}"}
+        return _record(None, {"pushed": False, "reason": f"project.yaml unreadable: {e}"})
     ai_id, project_id, org_id = cfg.get("ai_id"), cfg.get("project_id"), cfg.get("org_id")
     if not ai_id:
-        return {"pushed": False, "reason": "project.yaml names no ai_id"}
-    creds = (resolve_bearer or _default_bearer)(org_id) or {}
-    url, bearer = creds.get("url"), creds.get("bearer")
-    if not (url and bearer):
-        return {"pushed": False, "reason": f"no Cortex sign-in for this practice's team ({org_id or 'default'})"}
-    canonical = (resolve_canonical or _default_canonical)(url, bearer, ai_id)
-    if not canonical:
-        return {"pushed": False, "reason": f"Cortex's roster does not name {ai_id} for this sign-in"}
+        return _record(None, {"pushed": False, "reason": "project.yaml names no ai_id"})
+    key = f"{org_id or 'default'}.{ai_id}"
+    # The local check first, so a cycle with nothing new costs one store read and no network.
     db = db_factory() if db_factory else _default_db(practice_root)
     try:
         summary = grounding_summary(db, ai_id)
-        if summary is None:
-            return {"pushed": False, "reason": f"no sessions or grounding for {ai_id} in this practice"}
-        latest = summary.get("latest_postflight_at")
-        marker = _marker(canonical)
-        if not force and latest is not None and marker.is_file() and marker.read_text().strip() == str(latest):
-            return {"pushed": False, "reason": "no transaction closed since the last push", "practice": canonical}
-        card = build_card(canonical, summary, epistemic_counts(db.conn, project_id))
+        counts = epistemic_counts(db.conn, project_id) if summary is not None else {}
     finally:
         db.close()
+    if summary is None:
+        return _record(key, {"pushed": False, "reason": f"no sessions or grounding for {ai_id} in this practice"})
+    latest = summary.get("latest_postflight_at")
+    marker = _marker(key)
+    if not force and latest is not None and marker.is_file() and marker.read_text().strip() == str(latest):
+        return {"pushed": False, "reason": "no transaction closed since the last push", "unchanged": True}
+    creds = (resolve_bearer or _default_bearer)(org_id) or {}
+    url, bearer = creds.get("url"), creds.get("bearer")
+    if not (url and bearer):
+        return _record(
+            key, {"pushed": False, "reason": f"no Cortex sign-in for this practice's team ({org_id or 'default'})"}
+        )
+    canonical = (resolve_canonical or _default_canonical)(url, bearer, ai_id)
+    if not canonical:
+        return _record(key, {"pushed": False, "reason": f"Cortex's roster does not name {ai_id} for this sign-in"})
+    card = build_card(canonical, summary, counts)
     body = json.dumps(card).encode()
     if len(body) > MAX_BYTES:
         return {
@@ -183,13 +220,13 @@ def push_card(
         }
     status = (http_put or _http_put)(f"{url.rstrip('/')}/v1/practices/{canonical}/grounding", body, bearer)
     if not 200 <= status < 300:
-        return {"pushed": False, "reason": f"Cortex answered {status}", "practice": canonical}
+        return _record(key, {"pushed": False, "reason": f"Cortex answered {status}", "practice": canonical})
     try:
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(str(latest))
     except OSError:
         pass
-    return {"pushed": True, "reason": None, "practice": canonical, "bytes": len(body)}
+    return _record(key, {"pushed": True, "reason": None, "practice": canonical, "bytes": len(body)})
 
 
 def _http_put(url: str, body: bytes, bearer: str, timeout: float = 15.0) -> int:

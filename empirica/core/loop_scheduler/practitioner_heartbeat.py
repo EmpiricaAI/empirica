@@ -354,6 +354,7 @@ class PractitionerHeartbeatEmitter:
         _get_fn: Callable[[str, str, float], dict] = _default_get,
         _list_fn: Callable[[], list] | None = None,
         _refresh_fn: Callable[[], dict] | None = None,
+        _grounding_fn: Callable[[str], dict] | None = None,
     ):
         # Which practice's presence records this emitter forwards.
         #
@@ -384,6 +385,7 @@ class PractitionerHeartbeatEmitter:
         self._get_fn = _get_fn
         self._list_fn = _list_fn or self._default_list
         self._refresh_fn = _refresh_fn or self._default_refresh
+        self._grounding_fn = _grounding_fn if _grounding_fn is not None else self._default_grounding
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -399,6 +401,19 @@ class PractitionerHeartbeatEmitter:
         from empirica.core.practitioner_presence import list_presence
 
         return list_presence(self.ai_id, include_stale=False)
+
+    @staticmethod
+    def _default_grounding(ai_id: str) -> dict:
+        """Push this practice's grounding card when it has closed a transaction since the last push (goal 098d7472).
+
+        Riding the heartbeat keeps it off the hot path: PREFLIGHT and POSTFLIGHT never wait on Cortex. A cycle with
+        nothing new costs one store read (push_card checks locally before any network)."""
+        from empirica.core.grounding_card import practice_root_for, push_card
+
+        root = practice_root_for(ai_id)
+        if root is None:
+            return {"pushed": False, "reason": f"no registered folder for {ai_id}"}
+        return push_card(root)
 
     @staticmethod
     def _default_refresh() -> dict:
@@ -479,6 +494,16 @@ class PractitionerHeartbeatEmitter:
                     len(records),
                 )
                 break
+        if self.ai_id:  # one listener per practice: push that practice's card; never fails the heartbeat
+            try:
+                from empirica.core.mesh_endpoint import acting_for
+
+                with acting_for(self.ai_id):
+                    outcome = self._grounding_fn(self.ai_id)
+                if outcome and outcome.get("reason") and not outcome.get("unchanged"):
+                    logger.info("grounding push for %s: %s", self.ai_id, outcome["reason"])
+            except Exception as e:
+                logger.warning("grounding push for %s failed: %s: %s", self.ai_id, type(e).__name__, e)
         return results
 
     def _loop(self) -> None:
