@@ -1353,7 +1353,7 @@ Compaction is routine + lossless — the durable layer carries what matters; the
 {last_task_section}{temporal_trail}
 {_focus_or_workload(dynamic_context, epistemic_focus)}{calibration_section}
 
-→ `session-create --ai-id {ai_id}` → `project-bootstrap --session-id <new>` → PREFLIGHT, calibrated to your state *after* bootstrap.
+→ `session-create --ai-id {ai_id}` → `project-bootstrap --session-id <new> --depth moderate` → PREFLIGHT, calibrated to your state *after* bootstrap.
 """
 
 
@@ -1599,7 +1599,7 @@ Compaction is routine + lossless — the durable layer carries what matters; the
 {tx_context}{last_task_section}{temporal_trail}
 {_focus_or_workload(dynamic_context, epistemic_focus)}{calibration_section}
 
-→ Re-ground if needed (`project-bootstrap --session-id {session_id}` / `project-search`), then CHECK (proceed = continue; investigate = load more first).
+→ Re-ground if needed (`project-bootstrap --session-id {session_id} --depth moderate` / `project-search`), then CHECK (proceed = continue; investigate = load more first).
 """
     return prompt
 
@@ -1698,7 +1698,7 @@ def _print_user_message(
 
 🎯 ACTION REQUIRED:
    1. Create new session: empirica session-create --ai-id {ai_id}
-   2. Load context: empirica project-bootstrap --session-id <NEW_ID>
+   2. Load context: empirica project-bootstrap --session-id <NEW_ID> --depth moderate
    3. Run PREFLIGHT: empirica preflight-submit (AFTER loading context!)
 """,
                 file=sys.stderr,
@@ -1722,7 +1722,7 @@ def _print_user_message(
    Open Unknowns: {unknowns_count}
 
 🎯 ACTION REQUIRED:
-   1. Load context: empirica project-bootstrap --session-id <ID>
+   1. Load context: empirica project-bootstrap --session-id <ID> --depth moderate
    2. Run CHECK: empirica check-submit (with honest assessment)
    3. Follow decision: "proceed" or "investigate"
 """,

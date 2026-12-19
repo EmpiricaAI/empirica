@@ -470,7 +470,7 @@ def add_checkpoint_parsers(subparsers):
         "--depth",
         choices=["minimal", "moderate", "full", "auto"],
         default="auto",
-        help="Context depth: minimal (~500 tokens), moderate (~1500), auto (drift-based), full (no caps: every open finding, unknown, dead end, mistake, assumption, decision and edge; unbounded, hundreds of KB on a large practice)",
+        help="Context depth. minimal: a few of each artifact type, without ids (about 9 KB as text on a large practice). moderate: up to 10 of each, without ids; the post-compact re-ground (about 13 KB). auto (default): up to 10 of each with ids and edges, what the session hooks read; after a compaction, depth follows drift. full: no caps, every open finding, unknown, dead end, mistake, assumption, decision and edge, plus the module dependency graph (megabytes on a large practice).",
     )
     project_bootstrap_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     project_bootstrap_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")

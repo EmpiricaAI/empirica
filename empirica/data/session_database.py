@@ -2124,11 +2124,16 @@ class SessionDatabase:
         include_live_state: bool,
         fresh_assess: bool,
         trigger: str | None,
+        with_dependencies: bool = False,
     ) -> None:
-        """Attach dependency graph, git status, issues, and live state to breadcrumbs."""
-        dep_graph = self._generate_dependency_summary(project_root)
-        if dep_graph:
-            breadcrumbs["dependency_graph"] = dep_graph
+        """Attach dependency graph, git status, issues, and live state to breadcrumbs.
+
+        The dependency graph is built only for an explicit ``--depth full``: at the default depth it was 60 KB of a 175 KB
+        payload that no session hook renders, and its 5-minute cache is a write on the session-start path (goal f586c30f)."""
+        if with_dependencies:
+            dep_graph = self._generate_dependency_summary(project_root)
+            if dep_graph:
+                breadcrumbs["dependency_graph"] = dep_graph
 
         git_status = self.get_git_status(project_root)
         if git_status:
@@ -2224,6 +2229,7 @@ class SessionDatabase:
                 include_live_state,
                 fresh_assess,
                 trigger,
+                with_dependencies=depth == "full",
             )
 
         # 6. Build and enrich project metadata

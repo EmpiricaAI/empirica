@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-18 10:26:28 UTC
+**Generated:** 2026-12-19 04:20:39 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1529,7 +1529,7 @@ Show epistemic breadcrumbs for project
 - `--trigger` — optional · type=`choice` · choices={pre_compact, post_compact, manual}
   Compact boundary trigger for session auto-resolution
 - `--depth` — optional · type=`choice` · choices={minimal, moderate, full, auto} · default=`auto`
-  Context depth: minimal (~500 tokens), moderate (~1500), auto (drift-based), full (no caps: every open finding, unknown, dead end, mistake, assumption, decision and edge; unbounded, hundreds of KB on a large practice)
+  Context depth. minimal: a few of each artifact type, without ids (about 9 KB as text on a large practice). moderate: up to 10 of each, without ids; the post-compact re-ground (about 13 KB). auto (default): up to 10 of each with ids and edges, what the session hooks read; after a compaction, depth follows drift. full: no caps, every open finding, unknown, dead end, mistake, assumption, decision and edge, plus the module dependency graph (megabytes on a large practice).
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag
