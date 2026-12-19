@@ -1177,8 +1177,32 @@ def _write_instance_projects(project_path: str, claude_session_id: str, empirica
         return False
 
 
-def _check_active_work_file(claude_session_id: str) -> dict:
-    """Check active_work_{uuid} file for existing session (fastest lookup)."""
+_HOST_ID_SHAPE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+
+
+def _session_state_in_store(project_root: Path, session_id: str) -> str | None:
+    """'open', 'ended' or 'missing' for ``session_id`` in this practice's store; None when the store cannot be read (the
+    caller then keeps the old behaviour, so a locked store never blocks a start). A pointer file can outlive its session:
+    a codex thread resumed into a July session of another thread that no store held (goal 62d369b7)."""
+    import sqlite3
+
+    db = project_root / ".empirica" / "sessions" / "sessions.db"
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2)
+        try:
+            row = conn.execute("SELECT end_time FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    if row is None:
+        return "missing"
+    return "open" if row[0] is None else "ended"
+
+
+def _check_active_work_file(claude_session_id: str, project_root: Path | None = None) -> dict:
+    """Check active_work_{uuid} file for existing session (fastest lookup). Its session must still be in this practice's
+    store: a stale binding written by an earlier wrong resume is not followed again."""
     active_work_file = Path.home() / ".empirica" / f"active_work_{claude_session_id}.json"
     if not active_work_file.exists():
         return {}
@@ -1187,22 +1211,45 @@ def _check_active_work_file(claude_session_id: str) -> dict:
             data = json.load(f)
         session_id = data.get("empirica_session_id")
         if session_id:
+            if project_root is not None and _session_state_in_store(project_root, session_id) == "missing":
+                print(
+                    f"Resume: {active_work_file.name} names {session_id[:8]}, which this practice's store does not hold; not resuming it",
+                    file=sys.stderr,
+                )
+                return {}
             return {"session_id": session_id, "source": "active_work"}
     except Exception:
         pass
     return {}
 
 
-def _check_active_session_files(project_root: Path) -> dict:
-    """Scan all active_session files for a matching project path."""
-    for as_file in Path.home().glob(".empirica/active_session_*"):
+def _check_active_session_files(project_root: Path, claude_session_id: str | None = None) -> dict:
+    """An active_session file for this practice whose session this conversation may resume.
+
+    This conversation's own file first. Another file is taken only when it is not keyed by another conversation's id
+    (codex keys them by thread id) and its session is in this practice's store and open: the first match of any key
+    bound a resumed codex thread to another thread's July session that no store held (goal 62d369b7)."""
+    home = Path.home() / ".empirica"
+    own = home / f"active_session_{claude_session_id}" if claude_session_id else None
+    candidates = ([own] if own is not None and own.exists() else []) + [
+        f for f in home.glob("active_session_*") if own is None or f != own
+    ]
+    for as_file in candidates:
+        key = as_file.name.removeprefix("active_session_")
+        if as_file != own and _HOST_ID_SHAPE.match(key):
+            continue  # another conversation's binding
         try:
             with open(as_file) as f:
                 data = json.load(f)
-            if data.get("project_path") == str(project_root):
-                session_id = data.get("session_id")
-                if session_id:
-                    return {"session_id": session_id, "source": "active_session"}
+            if data.get("project_path") != str(project_root):
+                continue
+            session_id = data.get("session_id")
+            if not session_id:
+                continue
+            state = _session_state_in_store(project_root, session_id)
+            if state in ("missing", "ended"):
+                continue
+            return {"session_id": session_id, "source": "active_session"}
         except Exception:
             continue
     return {}
@@ -1333,11 +1380,11 @@ def _detect_existing_session(claude_session_id: str, project_root: Path) -> dict
     if not claude_session_id:
         return {}
 
-    found = _check_active_work_file(claude_session_id)
+    found = _check_active_work_file(claude_session_id, project_root)
     if found:
         return found
 
-    found = _check_active_session_files(project_root)
+    found = _check_active_session_files(project_root, claude_session_id)
     if found:
         return found
 

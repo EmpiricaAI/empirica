@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-19 16:58:41 UTC
+**Generated:** 2026-12-19 18:40:43 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -144,6 +144,8 @@ Show detailed session info
   Session ID (alternative to positional argument)
 - `--host-session` — optional
   Every session that ran in this host conversation or thread (a Claude Code session id, a codex thread id), oldest first, with lifecycle timestamps; state found, none (since recorded_since) or unrecorded
+- `--current` — optional · flag
+  This process's host conversation (Claude Code or codex), its id and where that came from, the Empirica session it is bound to and by which file, and whether that session is in this practice's store and open
 - `--project-id` — optional
   With --host-session: the practice whose store to read, by name (default: this practice)
 - `--verbose` — optional · flag

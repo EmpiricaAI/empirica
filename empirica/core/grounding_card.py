@@ -152,16 +152,23 @@ def last_status(org_id: str | None, ai_id: str) -> dict[str, Any] | None:
         return None
 
 
-def practice_root_for(ai_id: str) -> Path | None:
-    """A practice's folder from the workspace registry (its .empirica path's parent), or None."""
+def practice_root_for(name_or_id: str) -> Path | None:
+    """A practice's folder from the workspace registry (its .empirica path's parent), by name or project id, or None.
+
+    An unregistered practice is None, never the current folder: an empty path became Path(""), which resolves against the
+    working directory, so a lookup by id (the CLI turns --project-id names into ids) read whichever practice the command ran
+    in (found 2026-12-19, goal 62d369b7)."""
     try:
         from empirica.data.repositories.workspace_db import WorkspaceDBRepository
 
         with WorkspaceDBRepository.open() as repo:
-            row = repo.get_project_by_name(ai_id)
+            row = repo.get_project_by_name(name_or_id) or repo.get_project_by_id(name_or_id)
     except Exception:
         return None
-    path = Path(str((row or {}).get("trajectory_path") or ""))
+    raw = str((row or {}).get("trajectory_path") or "").strip()
+    if not raw or not Path(raw).is_absolute():
+        return None
+    path = Path(raw)
     root = path.parent if path.name == ".empirica" else path
     return root if (root / ".empirica" / "project.yaml").is_file() else None
 

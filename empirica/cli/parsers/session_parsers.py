@@ -31,6 +31,12 @@ def add_session_parsers(subparsers):
         "oldest first, with lifecycle timestamps; state found, none (since recorded_since) or unrecorded",
     )
     sessions_show_parser.add_argument(
+        "--current",
+        action="store_true",
+        help="This process's host conversation (Claude Code or codex), its id and where that came from, the Empirica session "
+        "it is bound to and by which file, and whether that session is in this practice's store and open",
+    )
+    sessions_show_parser.add_argument(
         "--project-id",
         help="With --host-session: the practice whose store to read, by name (default: this practice)",
     )

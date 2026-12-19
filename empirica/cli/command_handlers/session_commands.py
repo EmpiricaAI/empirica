@@ -226,6 +226,8 @@ def handle_sessions_show_command(args):
 
         if getattr(args, "host_session", None):
             return _show_host_session(args)
+        if getattr(args, "current", False):
+            return _show_current_identity(args)
 
         session_id_arg = args.session_id or getattr(args, "session_id_named", None)
         if not session_id_arg:
@@ -240,26 +242,15 @@ def handle_sessions_show_command(args):
         try:
             session_id = R.resolve_session(session_id_arg)
         except ValueError as e:
-            if getattr(args, "output", None) == "json":
-                print(json.dumps({"ok": False, "error": str(e)}))
-            else:
-                print(f"\n❌ {e!s}")
-                print(f"💡 Provided: {session_id_arg}")
-                print("💡 List sessions with: empirica sessions-list")
-            return 1
+            return _session_not_found(args, session_id_arg, str(e))
 
         db = SessionDatabase()
         summary = db.get_session_summary(session_id, detail_level="detailed")
 
         if not summary:
             logger.warning(f"Session not found: {session_id_arg}")
-            if getattr(args, "output", None) == "json":
-                print(json.dumps({"ok": False, "error": f"Session not found: {session_id_arg}"}))
-            else:
-                print(f"\n❌ Session not found: {session_id_arg}")
-                print("💡 List sessions with: empirica sessions list")
             db.close()
-            return 1
+            return _session_not_found(args, session_id_arg, f"Session not found: {session_id_arg}")
 
         if getattr(args, "output", None) == "json":
             print(json.dumps({"ok": True, "session": summary}))
@@ -270,6 +261,97 @@ def handle_sessions_show_command(args):
 
     except Exception as e:
         handle_cli_error(e, "Showing session details", getattr(args, "verbose", False))
+
+
+def _session_not_found(args, given: str, error: str) -> int:
+    """A not-found that says what the id is instead: a host conversation's id, or a stale pointer that no store holds."""
+    import json
+    import sqlite3
+    from pathlib import Path
+
+    from empirica.core.host_sessions import is_host_id, pointer_files_naming, sessions_for_host
+
+    host = None
+    if is_host_id(given):
+        try:
+            from empirica.data.session_database import SessionDatabase
+
+            db = SessionDatabase()
+            store = Path(str(db.db_path))
+            db.close()
+            conn = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
+            try:
+                host = sessions_for_host(conn, given)
+            finally:
+                conn.close()
+        except Exception:
+            host = None
+    pointers = pointer_files_naming(given) if is_host_id(given) else []
+    payload = {"ok": False, "error": error}
+    if host and host["state"] == "found":
+        payload["is_host_session"] = True
+        payload["hint"] = (
+            f"{given} is a host conversation id, not an Empirica session id: empirica sessions-show --host-session {given}"
+        )
+        payload["empirica_sessions"] = [s["session_id"] for s in host["sessions"]]
+    elif pointers:
+        payload["stale_pointer"] = True
+        payload["named_by"] = pointers
+        payload["hint"] = "no store holds this session; only pointer files under ~/.empirica name it (a stale binding)"
+    if getattr(args, "output", None) == "json":
+        print(json.dumps(payload))
+    else:
+        print(f"\n❌ {error}")
+        if payload.get("hint"):
+            print(f"💡 {payload['hint']}")
+        for p in payload.get("named_by", [])[:5]:
+            print(f"   named by {p['file']} (written {p['written_at']})")
+        if not payload.get("hint"):
+            print("💡 List sessions with: empirica sessions-list")
+    return 1
+
+
+def _show_current_identity(args) -> int:
+    """``sessions-show --current``: host conversation, its Empirica session, and the provenance of each."""
+    import json
+    import sqlite3
+    from pathlib import Path
+
+    from empirica.core.host_sessions import current_identity
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase()
+    store = Path(str(db.db_path))
+    db.close()
+    try:
+        conn = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
+    except sqlite3.Error:
+        conn = None
+    try:
+        ident = current_identity(conn)
+    finally:
+        if conn is not None:
+            conn.close()
+    payload = {"ok": True, "store": str(store), **ident}
+    if getattr(args, "output", None) == "json":
+        print(json.dumps(payload))
+        return 0
+    print(f"Host: {ident['host_type']}  id: {ident['host_id'] or '-'}  (from {ident['host_id_source'] or 'nothing'})")
+    print(f"Empirica session: {ident['empirica_session_id'] or '-'}", end="")
+    if ident["empirica_session_id"]:
+        state = (
+            "not in this practice's store"
+            if ident["session_in_store"] is False
+            else ("open" if ident["session_open"] else "ended")
+        )
+        print(f"  ({state})")
+    else:
+        print()
+    for b in ident["bindings"]:
+        print(f"  bound by {b['file']} (written {b['written_at']}): {b['empirica_session_id']}")
+    if ident["bindings_disagree"]:
+        print("  ⚠️ the binding files disagree")
+    return 0
 
 
 def _show_host_session(args) -> int:
