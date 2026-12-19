@@ -14,6 +14,7 @@ alongside an auto-captured high-severity error.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -122,14 +123,29 @@ def _run_empirica(*args, timeout=120, practice: Path | None = None):
     env["PATH"] = f"{_NO_BD_DIR}{os.pathsep}{env.get('PATH', '')}"
     if practice is not None:
         env["EMPIRICA_SESSION_DB"] = str(practice / ".empirica" / "sessions" / "sessions.db")
-    return subprocess.run(
+    # A probe that runs past the timeout is aborted, not killed: with the fault handler on, SIGABRT makes it print every
+    # thread's stack, so the failure says what it waited on (goal f586c30f; three blind 120 s timeouts on 2026-12-16..18).
+    env["PYTHONFAULTHANDLER"] = "1"
+    proc = subprocess.Popen(
         [sys.executable, "-m", "empirica.cli", *args],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=timeout,
         env=env,
         cwd=practice,
     )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            proc.send_signal(signal.SIGABRT)
+        try:
+            out, err = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+        pytest.fail(f"empirica {' '.join(args)} ran past {timeout} s; its stacks when aborted:\n{(err or '')[-6000:]}")
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
 @pytest.fixture
