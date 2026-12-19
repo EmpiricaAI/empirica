@@ -104,7 +104,9 @@ def archive_stale_plans() -> list:
     return archived
 
 
-def _create_empirica_session(ai_id: str, env: dict, project_id: str | None = None) -> tuple:
+def _create_empirica_session(
+    ai_id: str, env: dict, project_id: str | None = None, host_session_id: str | None = None
+) -> tuple:
     """Run session-create CLI command and return (session_id, error).
 
     When ``project_id`` is a validated canonical UUID it is passed explicitly as
@@ -118,6 +120,10 @@ def _create_empirica_session(ai_id: str, env: dict, project_id: str | None = Non
     cmd = ["empirica", "session-create", "--ai-id", ai_id, "--output", "json"]
     if project_id:
         cmd += ["--project-id", project_id]
+    if (
+        host_session_id
+    ):  # the hook payload's id: codex's thread id has no CLAUDE_CODE_SESSION_ID to be read from (62d369b7)
+        cmd += ["--host-session-id", host_session_id]
     create_cmd = subprocess.run(
         cmd,
         capture_output=True,
@@ -758,7 +764,7 @@ def _heal_mesh_metadata_at_init(project_root: str | None) -> None:
         print(f"session-init: mesh metadata backfill skipped ({type(e).__name__}: {e})", file=sys.stderr)
 
 
-def create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> dict:
+def create_session_and_bootstrap(ai_id: str, project_id: str | None = None, host_session_id: str | None = None) -> dict:
     """Create session + run bootstrap in sequence.
 
     ``project_id`` (the canonical UUID for the already-validated cwd project_root)
@@ -779,7 +785,7 @@ def create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> d
         project_root = os.environ.get("PWD") or os.getcwd()
 
         # Step 1: Create session — pinned to the validated project_id when known.
-        session_id, error = _create_empirica_session(ai_id, env, project_id)
+        session_id, error = _create_empirica_session(ai_id, env, project_id, host_session_id)
         if error:
             result["error"] = error
             return result
@@ -2156,7 +2162,7 @@ def main():
     # persistence, Franci/NLE, verified 2026-07-18). project_root here is
     # already cwd-first (see _try_cwd_adoption / _prefer_cwd_on_startup above).
     canonical_project_id = _resolve_canonical_project_id_for_root(project_root)
-    result = create_session_and_bootstrap(ai_id, project_id=canonical_project_id)
+    result = create_session_and_bootstrap(ai_id, project_id=canonical_project_id, host_session_id=claude_session_id)
 
     if result.get("session_id"):
         _write_instance_projects(str(project_root), claude_session_id, result["session_id"])

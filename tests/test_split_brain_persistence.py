@@ -180,6 +180,20 @@ def test_create_session_passes_project_id(monkeypatch):
     assert captured["argv"][captured["argv"].index("--project-id") + 1] == UUID_A
 
 
+def test_create_session_passes_the_host_session_id(monkeypatch):
+    """codex's thread id reaches sessions.practitioner_id only this way (goal 62d369b7)."""
+    mod = _load_hook_module()
+    captured = {}
+
+    def _fake_run(cmd, **kwargs):
+        captured["argv"] = cmd
+        return _FakeCompleted(cmd)
+
+    monkeypatch.setattr(mod.subprocess, "run", _fake_run)
+    mod._create_empirica_session("test-ai", dict(os.environ), host_session_id="codex-thread")
+    assert captured["argv"][captured["argv"].index("--host-session-id") + 1] == "codex-thread"
+
+
 def test_create_session_omits_project_id_when_none(monkeypatch):
     mod = _load_hook_module()
     captured = {}

@@ -590,7 +590,7 @@ def _handle_complete_session(
     Returns (recovery_prompt, action_required, empirica_session, session_bootstrap).
     """
     project_id = dynamic_context.get("session_context", {}).get("project_id")
-    session_bootstrap = _create_session_and_bootstrap(ai_id, project_id)
+    session_bootstrap = _create_session_and_bootstrap(ai_id, project_id, host_session_id=claude_session_id)
 
     recovery_prompt = _generate_new_session_prompt(
         pre_vectors=pre_vectors,
@@ -1172,7 +1172,9 @@ def _fetch_optional_context(project_id: str, result: dict) -> None:
         result["related_goals"] = goals["results"]
 
 
-def _create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> dict:
+def _create_session_and_bootstrap(
+    ai_id: str, project_id: str | None = None, host_session_id: str | None = None
+) -> dict:
     """Create a new session AND run project-bootstrap in one step.
 
     Orchestrates: session creation, bootstrap, and optional Qdrant context fetches.
@@ -1183,7 +1185,10 @@ def _create_session_and_bootstrap(ai_id: str, project_id: str | None = None) -> 
 
     try:
         # Step 1: Create new session
-        create_output = _run_cli_json(["empirica", "session-create", "--ai-id", ai_id, "--output", "json"])
+        cmd = ["empirica", "session-create", "--ai-id", ai_id, "--output", "json"]
+        if host_session_id:  # the hook payload's id: codex's thread id has no CLAUDE_CODE_SESSION_ID (62d369b7)
+            cmd += ["--host-session-id", host_session_id]
+        create_output = _run_cli_json(cmd)
         if not create_output:
             result["error"] = "session-create failed or returned invalid JSON"
             return result

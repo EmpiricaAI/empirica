@@ -64,8 +64,9 @@ def test_main_exports_the_identity_before_the_session_is_created(init, monkeypat
     class Stop(Exception):
         pass
 
-    def create(ai_id, project_id=None):
+    def create(ai_id, project_id=None, host_session_id=None):
         seen["env"] = os.environ.get("CLAUDE_CODE_SESSION_ID")
+        seen["host"] = host_session_id
         raise Stop
 
     project = tmp_path / "proj"
@@ -88,6 +89,9 @@ def test_main_exports_the_identity_before_the_session_is_created(init, monkeypat
     with pytest.raises(Stop):
         init.main()
     assert seen["env"] == "claude-me"
+    assert seen["host"] == "claude-me", (
+        "the payload's id is passed as --host-session-id (codex has no CLAUDE_PID to vouch for it)"
+    )
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
 
 
