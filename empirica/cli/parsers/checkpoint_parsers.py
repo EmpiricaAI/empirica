@@ -2639,6 +2639,11 @@ written to git notes (breadcrumbs ref) for audit trail.
     )
     session_create_parser.add_argument("--parent-session-id", help="Parent session UUID for sub-agent lineage tracking")
     session_create_parser.add_argument(
+        "--host-session-id",
+        help="The host conversation or thread this session runs in (a codex thread id). Claude Code's is recorded on its "
+        "own; a harness without CLAUDE_CODE_SESSION_ID passes it here so `sessions-show --host-session` can find it.",
+    )
+    session_create_parser.add_argument(
         "--output", choices=["human", "json"], default="json", help="Output format (default: json for AI)"
     )
     session_create_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")

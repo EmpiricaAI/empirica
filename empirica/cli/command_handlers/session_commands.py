@@ -224,6 +224,9 @@ def handle_sessions_show_command(args):
 
         from empirica.data.session_database import SessionDatabase
 
+        if getattr(args, "host_session", None):
+            return _show_host_session(args)
+
         session_id_arg = args.session_id or getattr(args, "session_id_named", None)
         if not session_id_arg:
             if getattr(args, "output", None) == "json":
@@ -267,6 +270,62 @@ def handle_sessions_show_command(args):
 
     except Exception as e:
         handle_cli_error(e, "Showing session details", getattr(args, "verbose", False))
+
+
+def _show_host_session(args) -> int:
+    """``sessions-show --host-session``: the sessions a host conversation or thread ran, from one practice's store."""
+    import sqlite3
+    from pathlib import Path
+
+    from empirica.core.host_sessions import sessions_for_host
+
+    as_json = getattr(args, "output", None) == "json"
+    practice = getattr(args, "project_id", None)
+    if practice:
+        from empirica.core.grounding_card import practice_root_for
+
+        root = practice_root_for(practice)
+        if root is None:
+            msg = f"no registered practice named {practice!r} on this machine (see `empirica project-list`)"
+            print(json.dumps({"ok": False, "error": msg}) if as_json else f"❌ {msg}")
+            return 1
+        store = root / ".empirica" / "sessions" / "sessions.db"
+    else:
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        store = Path(str(db.db_path))
+        db.close()
+    try:
+        conn = sqlite3.connect(
+            f"file:{store}?mode=ro", uri=True
+        )  # a read: never create or migrate another practice's store
+        try:
+            result = sessions_for_host(conn, args.host_session)
+        finally:
+            conn.close()
+    except sqlite3.Error as e:
+        msg = f"could not read {store}: {e}"
+        print(json.dumps({"ok": False, "error": msg}) if as_json else f"❌ {msg}")
+        return 1
+    payload = {"ok": True, "host_session_id": args.host_session, "practice": practice, "store": str(store), **result}
+    if as_json:
+        print(json.dumps(payload))
+        return 0
+    if result["state"] == "found":
+        print(f"{len(result['sessions'])} session(s) ran in {args.host_session}:")
+        for s in result["sessions"]:
+            end = s["ended_at"] or "open"
+            print(f"  {s['session_id']}  {s['ai_id']}  {s['started_at']} -> {end}  postflights={s['postflights']}")
+    elif result["state"] == "none":
+        print(
+            f"No session in this store ran in {args.host_session} (host ids recorded since {result['recorded_since']})."
+        )
+    else:
+        print(
+            f"This store has never recorded a host session id, so it cannot say whether {args.host_session} ran here."
+        )
+    return 0
 
 
 def _print_snapshot_pretty(session_id, snapshot):

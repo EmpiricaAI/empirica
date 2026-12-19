@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-19 04:20:39 UTC
+**Generated:** 2026-12-19 16:58:41 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -108,6 +108,8 @@ Create new session (AI-first: use config file, Legacy: use flags)
   Subject/workstream identifier (auto-detected from directory if omitted)
 - `--parent-session-id` — optional
   Parent session UUID for sub-agent lineage tracking
+- `--host-session-id` — optional
+  The host conversation or thread this session runs in (a codex thread id). Claude Code's is recorded on its own; a harness without CLAUDE_CODE_SESSION_ID passes it here so `sessions-show --host-session` can find it.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json for AI)
 - `--verbose` — optional · flag
@@ -140,6 +142,10 @@ Show detailed session info
   Session ID or alias (latest, latest:active, latest:<ai_id>, latest:active:<ai_id>)
 - `--session-id` — optional
   Session ID (alternative to positional argument)
+- `--host-session` — optional
+  Every session that ran in this host conversation or thread (a Claude Code session id, a codex thread id), oldest first, with lifecycle timestamps; state found, none (since recorded_since) or unrecorded
+- `--project-id` — optional
+  With --host-session: the practice whose store to read, by name (default: this practice)
 - `--verbose` — optional · flag
   Show all vectors and cascades
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`

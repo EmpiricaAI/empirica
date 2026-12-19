@@ -44,7 +44,7 @@ db = SessionDatabase(db_path="./custom/sessions.db")
 
 ## Session Management Methods
 
-### `create_session(self, ai_id: str, components_loaded: int = 0, user_id: Optional[str] = None, subject: Optional[str] = None, bootstrap_level: int = 1, parent_session_id: Optional[str] = None, project_id: Optional[str] = None) -> str`
+### `create_session(self, ai_id: str, components_loaded: int = 0, user_id: Optional[str] = None, subject: Optional[str] = None, bootstrap_level: int = 1, parent_session_id: Optional[str] = None, project_id: Optional[str] = None, host_session_id: Optional[str] = None) -> str`
 
 Create a new AI session.
 
@@ -58,6 +58,7 @@ Create a new AI session.
   for parent-only session linkage. Note: Task-tool subagents do NOT use this method
   — they go through `create_subagent_session` (see Subagent Sessions section below).
 - `project_id: Optional[str]` - Optional project UUID for global registry tracking
+- `host_session_id: Optional[str]` - **(since v1.20)** The host conversation or thread the session runs in, stored as `practitioner_id`. Claude Code's is detected from `CLAUDE_CODE_SESSION_ID`; another harness (codex) passes its thread id here. Read back with `empirica sessions-show --host-session <id>`.
   (writes a row to `workspace.db.global_sessions` for cross-project visibility)
 
 **Returns:** `str` - Session ID (UUID string)

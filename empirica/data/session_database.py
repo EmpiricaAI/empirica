@@ -330,6 +330,7 @@ class SessionDatabase:
         bootstrap_level: int = 1,
         parent_session_id: str | None = None,
         project_id: str | None = None,
+        host_session_id: str | None = None,
     ) -> str:
         """
         Create new session, return session_id (delegates to SessionRepository)
@@ -354,6 +355,7 @@ class SessionDatabase:
             bootstrap_level,
             parent_session_id=parent_session_id,
             project_id=project_id,
+            host_session_id=host_session_id,
         )
 
     def end_session(

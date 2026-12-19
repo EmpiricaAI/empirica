@@ -196,6 +196,7 @@ def _parse_session_config(args):
         user_id = config_data.get("user_id")
         project_id = config_data.get("project_id")
         parent_session_id = config_data.get("parent_session_id")
+        host_session_id = config_data.get("host_session_id")
         output_format = "json"
 
         if not ai_id:
@@ -214,6 +215,7 @@ def _parse_session_config(args):
         user_id = getattr(args, "user_id", None)
         project_id = getattr(args, "project_id", None)
         parent_session_id = getattr(args, "parent_session_id", None)
+        host_session_id = getattr(args, "host_session_id", None)
         output_format = getattr(args, "output", "json")
 
         if not ai_id:
@@ -233,6 +235,7 @@ def _parse_session_config(args):
         "user_id": user_id,
         "project_id": project_id,
         "parent_session_id": parent_session_id,
+        "host_session_id": host_session_id,
         "output_format": output_format,
         "config_data": config_data,
     }
@@ -807,7 +810,7 @@ def _resolve_early_project_id(project_id):
     return early_project_id
 
 
-def _close_and_create_session(ai_id, early_project_id, subject, parent_session_id, output_format):
+def _close_and_create_session(ai_id, early_project_id, subject, parent_session_id, output_format, host_session_id=None):
     """Auto-close previous sessions and create a new one.
 
     Returns:
@@ -835,6 +838,7 @@ def _close_and_create_session(ai_id, early_project_id, subject, parent_session_i
         subject=subject,
         parent_session_id=parent_session_id,
         project_id=early_project_id,
+        host_session_id=host_session_id,
     )
     db.conn.commit()
     db.close()
@@ -1071,7 +1075,7 @@ def handle_session_create_command(args):
 
         # Stage 7: Close previous sessions and create new one
         session_id, close_result = _close_and_create_session(
-            ai_id, early_project_id, subject, parent_session_id, output_format
+            ai_id, early_project_id, subject, parent_session_id, output_format, cfg.get("host_session_id")
         )
 
         # Stage 8: Write active session file. A warning, never a failure: the

@@ -128,6 +128,7 @@ class SessionRepository(BaseRepository):
         instance_id: str | None = None,
         parent_session_id: str | None = None,
         project_id: str | None = None,
+        host_session_id: str | None = None,
     ) -> str:
         """
         Create a new session
@@ -156,7 +157,8 @@ class SessionRepository(BaseRepository):
         session_id = str(uuid.uuid4())
         # The practitioner (the Claude conversation) this session belongs to, so a practitioner's own view can tell its
         # artifacts from the rest of the practice's (goal 4f71e98b). None outside Claude Code.
-        practitioner_id = _current_practitioner()
+        # A harness without CLAUDE_CODE_SESSION_ID (codex) names its thread itself: that wins over detection (goal c923896f).
+        practitioner_id = (host_session_id or "").strip() or _current_practitioner()
         # project_id lands on the LOCAL row too, not only the global registry
         # below. Before this, the parameter was accepted and silently dropped
         # locally — the CLI's separate link_session_to_project step was the

@@ -24,6 +24,16 @@ def add_session_parsers(subparsers):
     sessions_show_parser.add_argument(
         "--session-id", dest="session_id_named", help="Session ID (alternative to positional argument)"
     )
+    sessions_show_parser.add_argument(
+        "--host-session",
+        metavar="HOST_ID",
+        help="Every session that ran in this host conversation or thread (a Claude Code session id, a codex thread id), "
+        "oldest first, with lifecycle timestamps; state found, none (since recorded_since) or unrecorded",
+    )
+    sessions_show_parser.add_argument(
+        "--project-id",
+        help="With --host-session: the practice whose store to read, by name (default: this practice)",
+    )
     sessions_show_parser.add_argument("--verbose", action="store_true", help="Show all vectors and cascades")
     sessions_show_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
