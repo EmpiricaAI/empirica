@@ -37,7 +37,9 @@ from typing import NamedTuple
 
 from empirica.core.loop_scheduler.persistent_listener import (
     install_listener_for,
+    installed_listener_ids,
     listener_status_for,
+    privileged_command,
     start_listener_for,
     stop_listener_for,
     uninstall_listener_for,
@@ -119,16 +121,9 @@ def _load_cortex_credentials() -> dict | None:
 
 
 def _enumerate_instances() -> list[str]:
-    instances: set[str] = set()
-    systemd_dir = Path.home() / ".config" / "systemd" / "user"
-    if systemd_dir.exists():
-        for unit in systemd_dir.glob("empirica-listener-*.service"):
-            instances.add(unit.stem.removeprefix("empirica-listener-"))
-    launchd_dir = Path.home() / "Library" / "LaunchAgents"
-    if launchd_dir.exists():
-        for plist in launchd_dir.glob("com.empirica.listener.*.plist"):
-            instances.add(plist.stem.removeprefix("com.empirica.listener."))
-    return sorted(instances)
+    # One inventory for every reader: it also lists the WSLg fallback's system units (1.20), which a glob of the user
+    # unit folder missed.
+    return sorted(installed_listener_ids())
 
 
 class ListenerProcs(NamedTuple):
@@ -702,7 +697,7 @@ def handle_mesh_diagnose_command(args) -> int:
             print(f"Fix: empirica mesh restart {ai_id}")
         else:
             print("Manual investigation needed.")
-            print(f"  journalctl --user -u empirica-listener-{ai_id}.service")
+            print(f"  {privileged_command(listener_status_for(ai_id).backend, 'logs', ai_id)}")
 
     if cortex_results is not None:
         from ._mesh_diagnose_cortex import (
@@ -821,6 +816,19 @@ def handle_mesh_restart_command(args) -> int:
         if rc.returncode != 0:
             sys.stderr.write(f"systemctl restart failed: {rc.stderr}\n")
             return 1
+    elif svc.backend == "systemd-system":
+        # The WSLg fallback's system unit: restarting it needs root, and core never runs sudo itself.
+        if not (hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0):
+            sys.stderr.write(
+                f"this listener runs as a system service; restart it with: {privileged_command(svc.backend, 'restart', ai_id)}\n"
+            )
+            return 1
+        rc = subprocess.run(
+            ["systemctl", "restart", f"empirica-listener-{ai_id}.service"], capture_output=True, text=True
+        )
+        if rc.returncode != 0:
+            sys.stderr.write(f"systemctl restart failed: {rc.stderr}\n")
+            return 1
     elif svc.backend == "launchd":
         rc = subprocess.run(
             ["launchctl", "kickstart", "-k", f"gui/{__import__('os').getuid()}/com.empirica.listener.{ai_id}"],
@@ -884,11 +892,7 @@ def handle_mesh_on_command(args) -> int:
     if new_state.active:
         print(f"OK -- {ai_id} listener active.")
         return 0
-    where = (
-        f"launchctl print gui/$(id -u)/com.empirica.listener.{ai_id}"
-        if new_state.backend == "launchd"
-        else f"journalctl --user -u empirica-listener-{ai_id}.service"
-    )
+    where = privileged_command(new_state.backend, "logs", ai_id)
     sys.stderr.write(f"failed to activate; check {where}\n")
     return 1
 
@@ -910,12 +914,7 @@ def handle_mesh_off_command(args) -> int:
         )
         return 1
     if after.active:
-        manual = (
-            f"launchctl bootout gui/$(id -u)/com.empirica.listener.{ai_id} && "
-            f"launchctl disable gui/$(id -u)/com.empirica.listener.{ai_id}"
-            if after.backend == "launchd"
-            else f"systemctl --user disable --now empirica-listener-{ai_id}.service"
-        )
+        manual = privileged_command(after.backend, "stop", ai_id)
         sys.stderr.write(f"FAILED -- {ai_id} listener is still running after mesh off. Stop it by hand: {manual}\n")
         return 1
     if getattr(args, "uninstall", False):

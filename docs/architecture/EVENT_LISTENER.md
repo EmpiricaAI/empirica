@@ -463,8 +463,13 @@ the minimum new-user path so the same headache doesn't repeat.
 - empirica installed (`pip install empirica` or editable dev install)
 - A Claude Code session running in the project root
 - For Linux: systemd-user available (`systemctl --user is-system-running`). On WSL2, systemd can be on
-  while its user bus is hidden from every session (WSLg's runtime directory is mounted over `/run/user/<uid>`): `empirica doctor`, `empirica loop listen-status` and the
-  install error name that case (1.19.1), and until it is repaired the listener runs only while a Claude Code session is open.
+  while its user bus is hidden from every session (WSLg's runtime directory is mounted over `/run/user/<uid>`). Since 1.20,
+  when the user manager still runs (`user@<uid>.service` active), `empirica listener on` installs the listener as a system
+  unit under your account instead (`/etc/systemd/system/empirica-listener-<practice>.service`, `User=<you>`, started with the
+  machine). Core never runs sudo itself: it stages the unit under `~/.empirica/listener-units/` and prints the one `sudo`
+  command that installs it. Status, `mesh status`, `mesh restart` and `doctor` read the system unit without root; restarting
+  or removing it needs `sudo systemctl ...`, which those commands print. If the user manager does not run either, the listener
+  runs only while a Claude Code session is open.
   Optional — listener works without systemd (push-only mode); systemd is
   the catch-up safety net.
 

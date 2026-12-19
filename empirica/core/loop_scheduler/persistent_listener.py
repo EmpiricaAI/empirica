@@ -13,6 +13,8 @@ Closes prop_flrtxxn32japbazq5awqydxbdy (cortex AI, 2026-05-18).
 
 Cross-platform via the same OS-detection pattern as get_loop_scheduler():
   - Linux / WSL2 → systemd-user .service (Restart=always)
+  - WSL2 whose user manager runs but whose bus WSLg hides → a system unit with User=<person> ('systemd-system',
+    1.20): installed once with sudo, then read without it
   - macOS        → launchd LaunchAgent .plist (KeepAlive=true, RunAtLoad=true)
   - Windows      → not supported v1; hint at WSL2
 
@@ -94,6 +96,41 @@ def _systemctl(*args: str, check: bool = False) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(
             ["systemctl", "--user", *args], LAUNCHCTL_TIMEOUT, "", f"{type(e).__name__}: {e}"
         )
+
+
+def _systemctl_system(*args: str) -> subprocess.CompletedProcess:
+    """Run `systemctl <args>` in the system scope (reads need no root). Never raises; a timeout or a missing systemctl
+    comes back as returncode ``LAUNCHCTL_TIMEOUT``."""
+    try:
+        return subprocess.run(["systemctl", *args], capture_output=True, text=True, timeout=5, check=False)
+    except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+        return subprocess.CompletedProcess(["systemctl", *args], LAUNCHCTL_TIMEOUT, "", f"{type(e).__name__}: {e}")
+
+
+#: The system scope's unit directory (a module value so a test can point it at tmp_path).
+SYSTEMD_SYSTEM_DIR = Path("/etc/systemd/system")
+
+
+def _is_root() -> bool:
+    return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def _username() -> str:
+    import getpass
+
+    return getpass.getuser()
+
+
+def _user_manager_running_without_bus() -> bool:
+    """The WSL2 case the system fallback is for: systemd is init and this person's user manager runs
+    (``user@<uid>.service`` active in the system scope), but ``systemctl --user`` cannot reach its bus because WSLg's
+    runtime directory is mounted over /run/user/<uid> for every session (mesh-support, measured on a WSL2 box,
+    2026-12-17). Kept this narrow on purpose: a CI runner or container with systemd but no user manager stays
+    'unavailable', so nothing there reaches for /etc."""
+    if not sys.platform.startswith("linux") or shutil.which("systemctl") is None or _pid1_name() != "systemd":
+        return False
+    r = _systemctl_system("is-active", f"user@{os.getuid()}.service")
+    return (r.stdout or "").strip() == "active"
 
 
 #: The return code _launchctl gives a call that timed out or could not run: the answer is unknown, not "not running".
@@ -180,8 +217,9 @@ def service_unavailable_reason() -> str:
             f"systemd is running, but `systemctl --user` cannot reach your user manager's bus ({runtime}/bus is not visible). On "
             "WSL2 this happens when WSLg's runtime directory is mounted over that path: the manager still runs, but every "
             "session on the machine sees WSLg's directory instead, the person's own terminal included (measured on a WSL2 box, "
-            "2026-12-17). Do not restart user@<uid>: it stops the services the manager runs. Until core's system-level fallback "
-            "(planned for 1.20), the listener runs only while a Claude Code session is open."
+            "2026-12-17). Do not restart user@<uid>: it stops the services the manager runs. When the user manager runs, "
+            "`empirica listener on` installs a system service under your account instead (one sudo command); otherwise the "
+            "listener runs only while a Claude Code session is open."
         )
     return f"`systemctl --user` did not answer: {err or 'no output'}."
 
@@ -348,7 +386,7 @@ class ListenerStatus:
     """Snapshot of a persistent listener service for a given ai_id."""
 
     ai_id: str
-    backend: str  # 'systemd' | 'launchd' | 'unavailable'
+    backend: str  # 'systemd' | 'systemd-system' | 'launchd' | 'unavailable'
     installed: bool
     active: bool
     unit_path: str | None = None
@@ -359,6 +397,39 @@ class ListenerStatus:
 
 class ListenerServiceUnavailable(RuntimeError):
     """No supported persistent-service backend on this host."""
+
+
+class ListenerNeedsPrivilege(ListenerServiceUnavailable):
+    """The step needs root and this process is not root: ``command`` is the exact line for the person to run once.
+
+    Core never runs sudo itself: a setup run writing /etc on its own is not something anyone asked for."""
+
+    def __init__(self, message: str, command: str):
+        super().__init__(message)
+        self.command = command
+
+
+def privileged_command(backend: str, verb: str, ai_id: str) -> str:
+    """The manual command for ``verb`` (stop, restart, logs) on ``ai_id``'s listener under ``backend``."""
+    unit = f"{_unit_name(ai_id)}.service"
+    if backend == "launchd":
+        target = f"gui/$(id -u)/com.empirica.listener.{_safe(ai_id)}"
+        return {
+            "stop": f"launchctl bootout {target} && launchctl disable {target}",
+            "restart": f"launchctl kickstart -k {target}",
+            "logs": f"launchctl print {target}",
+        }[verb]
+    if backend == "systemd-system":
+        return {
+            "stop": f"sudo systemctl disable --now {unit}",
+            "restart": f"sudo systemctl restart {unit}",
+            "logs": f"journalctl -u {unit}",
+        }[verb]
+    return {
+        "stop": f"systemctl --user disable --now {unit}",
+        "restart": f"systemctl --user restart {unit}",
+        "logs": f"journalctl --user -u {unit}",
+    }[verb]
 
 
 # ─── Main class ─────────────────────────────────────────────────────────
@@ -391,6 +462,8 @@ class PersistentListenerService:
             return "launchd"
         if is_systemd_available():
             return "systemd"
+        if _user_manager_running_without_bus():
+            return "systemd-system"
         return "unavailable"
 
     # ── Path resolution ─────────────────────────────────────────────────
@@ -399,6 +472,8 @@ class PersistentListenerService:
         """Resolve the unit/plist file path for `ai_id` under the active backend; None on unsupported."""
         if self.backend == "systemd":
             return _systemd_user_dir() / f"{_unit_name(ai_id)}.service"
+        if self.backend == "systemd-system":
+            return SYSTEMD_SYSTEM_DIR / f"{_unit_name(ai_id)}.service"
         if self.backend == "launchd":
             return _launchd_agents_dir() / f"com.empirica.listener.{_safe(ai_id)}.plist"
         return None
@@ -423,6 +498,8 @@ class PersistentListenerService:
 
         if self.backend == "systemd":
             return self._install_systemd(ai_id, log_path)
+        if self.backend == "systemd-system":
+            return self._install_systemd_system(ai_id, log_path)
         return self._install_launchd(ai_id, log_path)
 
     def _install_systemd(self, ai_id: str, log_path: Path) -> Path:
@@ -446,6 +523,48 @@ class PersistentListenerService:
         _systemctl("enable", "--now", f"{unit_name}.service", check=True)
         logger.info("Installed systemd listener service: %s", unit_file)
         return unit_file
+
+    def render_system_unit(self, ai_id: str, log_path: Path) -> str:
+        """The user unit, run by the system manager as this person: same restart policy, ``User=`` added (systemd then
+        sets HOME, USER and LOGNAME, so ~/.empirica resolves), started with the machine instead of a login."""
+        rendered = _SYSTEMD_LISTENER_TEMPLATE.format(ai_id=ai_id, empirica_bin=self.empirica_bin, log_path=log_path)
+        rendered = rendered.replace("[Service]\nType=simple\n", f"[Service]\nType=simple\nUser={_username()}\n", 1)
+        return rendered.replace("WantedBy=default.target", "WantedBy=multi-user.target", 1)
+
+    def _install_systemd_system(self, ai_id: str, log_path: Path) -> Path:
+        """Install the system unit (the WSLg fallback). As root: write, reload, enable --now. Otherwise the unit is staged
+        under ~/.empirica/listener-units and ListenerNeedsPrivilege carries the one command that installs it. An
+        identical unit already installed and active is a no-op, so a repeated setup run asks for nothing."""
+        unit = f"{_unit_name(ai_id)}.service"
+        target = SYSTEMD_SYSTEM_DIR / unit
+        rendered = self.render_system_unit(ai_id, log_path)
+        try:  # the system manager opens the log as root: create it first so it stays the person's file
+            log_path.touch(exist_ok=True)
+        except OSError:
+            pass
+        try:
+            current = target.read_text(encoding="utf-8")
+        except OSError:
+            current = None
+        if current == rendered and (_systemctl_system("is-active", unit).stdout or "").strip() == "active":
+            return target
+        if _is_root():
+            target.write_text(rendered, encoding="utf-8")
+            for step in (("daemon-reload",), ("enable", "--now", unit)):
+                r = _systemctl_system(*step)
+                if r.returncode != 0:
+                    raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
+            logger.info("Installed system listener service: %s", target)
+            return target
+        staged = Path.home() / ".empirica" / "listener-units" / unit
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_text(rendered, encoding="utf-8")
+        command = f"sudo install -m 0644 {staged} {target} && sudo systemctl daemon-reload && sudo systemctl enable --now {unit}"
+        raise ListenerNeedsPrivilege(
+            "This machine's user services cannot be reached (WSLg hides the user manager's bus), so the listener runs as "
+            f"a system service under your account. Installing it needs root once; run:\n  {command}",
+            command,
+        )
 
     def _install_launchd(self, ai_id: str, log_path: Path) -> Path:
         """Write the launchd plist for `ai_id` + bootout-then-load via launchctl.
@@ -553,6 +672,16 @@ class PersistentListenerService:
             _systemctl("disable", "--now", f"{_unit_name(ai_id)}.service", check=False)
             path.unlink()
             _systemctl("daemon-reload", check=False)
+        elif self.backend == "systemd-system":
+            unit = f"{_unit_name(ai_id)}.service"
+            if not _is_root():
+                command = f"sudo systemctl disable --now {unit} && sudo rm {path} && sudo systemctl daemon-reload"
+                raise ListenerNeedsPrivilege(
+                    f"Removing the system listener service needs root; run:\n  {command}", command
+                )
+            _systemctl_system("disable", "--now", unit)
+            path.unlink()
+            _systemctl_system("daemon-reload")
         elif self.backend == "launchd":
             self.stop(ai_id)  # by label: an unload by path misses a label loaded from another domain or directory
             path.unlink()
@@ -577,6 +706,9 @@ class PersistentListenerService:
         """
         if self.backend == "systemd":
             _systemctl("disable", "--now", f"{_unit_name(ai_id)}.service", check=False)
+        elif self.backend == "systemd-system":
+            if _is_root():  # otherwise the caller reads the state back and prints privileged_command(..., "stop")
+                _systemctl_system("disable", "--now", f"{_unit_name(ai_id)}.service")
         elif self.backend == "launchd":
             target = self._launchd_target(ai_id)
             booted = _launchctl("bootout", target, check=False).returncode == 0
@@ -589,6 +721,9 @@ class PersistentListenerService:
         """Enable the service and start it now. The caller re-reads status() for the outcome."""
         if self.backend == "systemd":
             _systemctl("enable", "--now", f"{_unit_name(ai_id)}.service", check=False)
+        elif self.backend == "systemd-system":
+            if _is_root():
+                _systemctl_system("enable", "--now", f"{_unit_name(ai_id)}.service")
         elif self.backend == "launchd":
             import os
 
@@ -609,6 +744,16 @@ class PersistentListenerService:
             if state not in ("active", "activating", "reloading"):
                 return False
             return _systemctl("try-restart", unit, check=False).returncode == 0
+        if self.backend == "systemd-system":
+            unit = f"{_unit_name(ai_id)}.service"
+            if (_systemctl_system("is-active", unit).stdout or "").strip() not in ("active", "activating", "reloading"):
+                return False
+            if not _is_root():
+                logger.warning(
+                    "listener %s keeps its old sign-in until restarted: %s", ai_id, f"sudo systemctl restart {unit}"
+                )
+                return False
+            return _systemctl_system("try-restart", unit).returncode == 0
         if self.backend == "launchd":
             return _launchctl("kickstart", "-k", self._launchd_target(ai_id), check=False).returncode == 0
         return False
@@ -634,9 +779,10 @@ class PersistentListenerService:
         installed = path.exists()
         active = False
         uncertain = False
-        if self.backend == "systemd":
+        if self.backend in ("systemd", "systemd-system"):
             if installed:
-                r = _systemctl("is-active", f"{_unit_name(ai_id)}.service")
+                read = _systemctl if self.backend == "systemd" else _systemctl_system
+                r = read("is-active", f"{_unit_name(ai_id)}.service")
                 active = (r.stdout or "").strip() == "active"
                 uncertain = r.returncode == LAUNCHCTL_TIMEOUT
         else:  # launchd
@@ -722,7 +868,8 @@ def is_listener_running(ai_id: str) -> bool:
 
 
 def installed_listener_ids(home: Path | None = None) -> set[str]:
-    """The ai_ids with a listener service on disk (systemd-user units and launchd plists)."""
+    """The ai_ids with a listener service on disk: systemd-user units, launchd plists, and system units (the WSLg fallback)
+    that run as this person."""
     home = home or Path.home()
     ids: set[str] = set()
     for pattern, prefix, where in (
@@ -733,6 +880,16 @@ def installed_listener_ids(home: Path | None = None) -> set[str]:
             ids.update(path.stem.removeprefix(prefix) for path in where.glob(pattern))
         except OSError:
             pass
+    try:  # the WSLg fallback's system units that run as this person (another account's are not ours to list)
+        me = f"User={_username()}"
+        for path in SYSTEMD_SYSTEM_DIR.glob("empirica-listener-*.service"):
+            try:
+                if me in path.read_text(encoding="utf-8").splitlines():
+                    ids.add(path.stem.removeprefix("empirica-listener-"))
+            except OSError:
+                pass
+    except OSError:
+        pass
     return ids
 
 

@@ -23,7 +23,7 @@ UNITS = """\
 @pytest.fixture
 def presence(monkeypatch):
     """Inject the live presence list and the systemctl answer."""
-    state = {"live": [], "systemctl": (0, UNITS, "")}
+    state = {"live": [], "systemctl": (0, UNITS, ""), "system": (1, "", "")}
 
     import types
 
@@ -33,6 +33,8 @@ def presence(monkeypatch):
     def run(cmd, timeout=None, **kw):
         if cmd[:2] == ["systemctl", "--user"]:
             return state["systemctl"]
+        if cmd[:2] == ["systemctl", "list-units"]:  # the system scope (the WSLg fallback's units, 1.20)
+            return state["system"]
         raise AssertionError(f"unexpected command {cmd}")
 
     monkeypatch.setattr(doctor_mod, "_run", run)
@@ -93,3 +95,17 @@ def test_unreadable_presence_store_warns(monkeypatch):
     c = doctor_mod.check_orphaned_presence()
     assert c.status == doctor_mod.WARN
     assert "store locked" in c.hint
+
+
+def test_the_wslg_fallbacks_system_units_count_when_the_user_scope_is_unreachable(presence):
+    presence["live"] = [{"practice_ai_id": "empirica"}]
+    presence["systemctl"] = (1, "", "Failed to connect to bus")
+    presence["system"] = (0, "  empirica-listener-empirica.service loaded active running Empirica listener\n", "")
+    assert doctor_mod.check_orphaned_presence().status == doctor_mod.PASS
+
+
+def test_a_system_scope_without_listeners_does_not_turn_skip_into_a_verdict(presence):
+    presence["live"] = [{"practice_ai_id": "empirica"}]
+    presence["systemctl"] = (1, "", "Failed to connect to bus")
+    presence["system"] = (0, "  other.service loaded active running Something\n", "")
+    assert doctor_mod.check_orphaned_presence().status == doctor_mod.SKIP

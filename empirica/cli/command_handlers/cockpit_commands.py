@@ -2508,25 +2508,14 @@ def handle_listener_off_command(args) -> int:
 
 
 def _gc_installed_service_ai_ids(home: Path) -> set[str]:
-    """Inventory of empirica-listener-* services on disk (systemd-user + launchd).
+    """Inventory of empirica-listener-* services on disk (systemd-user, launchd, and this person's system units).
 
     Used by the no_service_or_health prune criterion — read once rather than
     per-file so a fleet GC stays fast.
     """
-    ids: set[str] = set()
-    systemd_dir = home / ".config" / "systemd" / "user"
-    launchd_dir = home / "Library" / "LaunchAgents"
-    try:
-        for unit in systemd_dir.glob("empirica-listener-*.service"):
-            ids.add(unit.stem.removeprefix("empirica-listener-"))
-    except OSError:
-        pass
-    try:
-        for plist in launchd_dir.glob("com.empirica.listener.*.plist"):
-            ids.add(plist.stem.removeprefix("com.empirica.listener."))
-    except OSError:
-        pass
-    return ids
+    from empirica.core.loop_scheduler.persistent_listener import installed_listener_ids
+
+    return installed_listener_ids(home)  # one inventory, the WSLg fallback's system units included (1.20)
 
 
 def _gc_legacy_topic_reason(topic: str) -> str | None:

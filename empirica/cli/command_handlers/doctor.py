@@ -188,6 +188,14 @@ def check_orphaned_presence() -> Check:
         return Check("Presence coverage", PASS, "no live practitioners")
 
     rc, out, _ = _run(["systemctl", "--user", "list-units", "--type=service", "--no-pager"], timeout=6.0)
+    # The WSLg fallback runs listeners as system units (1.20), and the system scope lists without root: read both.
+    rc_sys, out_sys, _ = _run(["systemctl", "list-units", "--type=service", "--no-pager"], timeout=6.0)
+    if rc == 0 and rc_sys == 0:
+        out = f"{out}\n{out_sys}"
+    elif rc != 0 and rc_sys == 0 and "empirica-listener-" in out_sys:
+        # Only the fallback's units are readable: count them. A system scope with no listener in it says nothing about
+        # user units we could not read, so that case stays SKIP rather than reporting every practice as uncovered.
+        out, rc = out_sys, 0
     if rc != 0:
         # The comparison was not made, so it did not pass. SKIP is the honest
         # verdict for a box without user systemd (macOS, containers): folding

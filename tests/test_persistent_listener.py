@@ -24,6 +24,16 @@ from empirica.core.loop_scheduler.persistent_listener import (
     is_listener_running,
 )
 
+
+@pytest.fixture(autouse=True)
+def _no_wslg_fallback(monkeypatch):
+    """These tests predate the WSLg system-unit fallback (1.20) and pin the user/launchd/unavailable choice; on a machine
+    whose user manager runs (this one), the real probe would pick the fallback. Its own tests: test_listener_system_fallback.py."""
+    monkeypatch.setattr(
+        "empirica.core.loop_scheduler.persistent_listener._user_manager_running_without_bus", lambda: False
+    )
+
+
 # ─── Helper sanitization ────────────────────────────────────────────────
 
 
