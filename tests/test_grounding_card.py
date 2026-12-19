@@ -127,12 +127,19 @@ def test_the_heartbeat_cycle_pushes_its_practices_card_and_survives_a_failure():
         calls.append(ai_id)
         raise RuntimeError("cortex down")
 
+    synced = []
     hb = PractitionerHeartbeatEmitter(
-        ai_id="lab", _list_fn=lambda: [], _refresh_fn=lambda: {}, _grounding_fn=grounding, _post_fn=lambda *a: 200
+        ai_id="lab",
+        _list_fn=lambda: [],
+        _refresh_fn=lambda: {},
+        _grounding_fn=grounding,
+        _post_fn=lambda *a: 200,
+        _agreements_fn=lambda: synced.append(1),
     )
     assert hb.emit_once() == {} and calls == ["lab"]  # called once, and its failure did not break the cycle
+    assert synced == [1]  # and the mesh-agreement sync still ran in the same cycle
     unscoped = PractitionerHeartbeatEmitter(
-        ai_id=None, _list_fn=lambda: [], _refresh_fn=lambda: {}, _grounding_fn=grounding
+        ai_id=None, _list_fn=lambda: [], _refresh_fn=lambda: {}, _grounding_fn=grounding, _agreements_fn=lambda: None
     )
     unscoped.emit_once()
     assert calls == ["lab"]  # a box-wide emitter pushes no card

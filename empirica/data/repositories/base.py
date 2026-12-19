@@ -10,6 +10,7 @@ Design Pattern: Repository Pattern
 
 import logging
 import sqlite3
+from contextlib import contextmanager
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,23 @@ class BaseRepository:
         return cursor
 
     def commit(self):
-        """Commit the current transaction"""
+        """Commit the current transaction (held back inside ``deferred_commits``)."""
+        if getattr(self, "_defer_commits", False):
+            return
+        self.conn.commit()
+
+    @contextmanager
+    def deferred_commits(self):
+        """Run writes that each call ``commit()`` as one transaction: one fsync for the run, not one per row, and one
+        write-lock hold instead of many (the mesh-agreement sync made 27 commits a run; goal f586c30f). Rolls back on error."""
+        self._defer_commits = True
+        try:
+            yield self
+        except BaseException:
+            self._defer_commits = False
+            self.conn.rollback()
+            raise
+        self._defer_commits = False
         self.conn.commit()
 
     def rollback(self):

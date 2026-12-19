@@ -355,6 +355,7 @@ class PractitionerHeartbeatEmitter:
         _list_fn: Callable[[], list] | None = None,
         _refresh_fn: Callable[[], dict] | None = None,
         _grounding_fn: Callable[[str], dict] | None = None,
+        _agreements_fn: Callable[[], object] | None = None,
     ):
         # Which practice's presence records this emitter forwards.
         #
@@ -386,6 +387,7 @@ class PractitionerHeartbeatEmitter:
         self._list_fn = _list_fn or self._default_list
         self._refresh_fn = _refresh_fn or self._default_refresh
         self._grounding_fn = _grounding_fn if _grounding_fn is not None else self._default_grounding
+        self._agreements_fn = _agreements_fn if _agreements_fn is not None else self._default_agreements
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -401,6 +403,12 @@ class PractitionerHeartbeatEmitter:
         from empirica.core.practitioner_presence import list_presence
 
         return list_presence(self.ai_id, include_stale=False)
+
+    @staticmethod
+    def _default_agreements() -> bool:
+        from empirica.core.mesh_sharing import sync_agreements_if_due
+
+        return sync_agreements_if_due()
 
     @staticmethod
     def _default_grounding(ai_id: str) -> dict:
@@ -504,6 +512,10 @@ class PractitionerHeartbeatEmitter:
                     logger.info("grounding push for %s: %s", self.ai_id, outcome["reason"])
             except Exception as e:
                 logger.warning("grounding push for %s failed: %s: %s", self.ai_id, type(e).__name__, e)
+        try:  # the mesh-agreement mirror (moved off project-bootstrap in 1.20): box-wide, at most every 15 minutes
+            self._agreements_fn()
+        except Exception as e:
+            logger.warning("mesh-agreement sync failed: %s: %s", type(e).__name__, e)
         return results
 
     def _loop(self) -> None:

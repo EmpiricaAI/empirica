@@ -18,6 +18,7 @@ import logging
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -392,3 +393,67 @@ def _parties_match(
         pa_org == party_b_org and pa_tenant == party_b_tenant and pb_org == party_a_org and pb_tenant == party_a_tenant
     )
     return forward or reverse
+
+
+#: Box-wide: the mirror lives in workspace.db, one per machine, so one refresh serves every practice.
+SYNC_MARKER = Path.home() / ".empirica" / "mesh_sharing_sync.last"
+SYNC_INTERVAL_SECONDS = 900
+
+
+def sync_agreements_now() -> SyncResult | None:
+    """Refresh workspace.db's mirror of mesh-sharing agreements from Cortex. Never raises: on no sign-in or a failed fetch
+    the cached mirror keeps serving the visibility ladder check.
+
+    Trigger #1 of the MESH_SHARING_AGREEMENTS sync contract. It ran on every project-bootstrap (every session start and
+    compaction) until 1.20, which put an HTTPS call and 27 workspace.db commits on the session-start path and stalled the
+    bootstrap contract probes under a loaded suite (goal f586c30f). It now runs from the listener's heartbeat, at most
+    every SYNC_INTERVAL_SECONDS (sync_agreements_if_due), and writes in one transaction."""
+    try:
+        from empirica.config.credentials_loader import get_credentials_loader
+        from empirica.core.auth.cortex_oauth import cortex_bearer
+        from empirica.data.repositories.workspace_db import WorkspaceDBRepository
+
+        # RESOLVE, not merely test: an OAuth seat has no api_key, and the fetcher sends the token as a Bearer.
+        resolved = cortex_bearer(get_credentials_loader())
+        url, bearer = resolved.get("url"), resolved.get("bearer")
+        if not (url and bearer):
+            logger.debug(f"mesh-agreements sync skipped — {resolved.get('reason') or 'no cortex credential'}")
+            return None
+        with WorkspaceDBRepository.open(ensure_schema=True) as repo, repo.deferred_commits():
+            result = sync_from_cortex(repo, url, bearer)
+        if result.error:
+            logger.debug(f"mesh-agreements sync: {result.error}")
+        else:
+            logger.info(
+                f"mesh-agreements sync: {result.added} added, {result.updated} updated, "
+                f"{result.marked_revoked} marked-revoked"
+            )
+        return result
+    except Exception as e:
+        logger.debug(f"mesh-agreements sync skipped: {e}")
+        return None
+
+
+def sync_agreements_if_due(
+    min_interval: float = SYNC_INTERVAL_SECONDS, *, marker: Path | None = None, now: float | None = None, sync=None
+) -> bool:
+    """Run the sync when the last attempt on this machine is older than ``min_interval``. The marker is touched BEFORE the
+    attempt, so the heartbeats of several practices in one cycle make one call, and a failing Cortex is retried at the
+    interval, not every cycle. Returns whether it ran."""
+    import time
+
+    marker = marker or SYNC_MARKER
+    now = time.time() if now is None else now
+    try:
+        last = marker.stat().st_mtime
+    except OSError:
+        last = 0.0
+    if now - last < min_interval:
+        return False
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+    except OSError:
+        pass
+    (sync or sync_agreements_now)()
+    return True

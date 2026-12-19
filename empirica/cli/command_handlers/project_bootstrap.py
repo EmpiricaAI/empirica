@@ -246,52 +246,6 @@ def _backfill_calibration_weights():
         logger.debug(f"Calibration weight backfill skipped: {e}")
 
 
-def _sync_mesh_sharing_agreements() -> None:
-    """Refresh workspace.db.entity_registry mirror of mesh-sharing-agreements
-    from cortex. Non-fatal — any failure (no creds, cortex unreachable,
-    transport error) downgrades to a debug log and the cached mirror keeps
-    serving the visibility ladders check.
-
-    Implements trigger #1 of the
-    ``docs/architecture/MESH_SHARING_AGREEMENTS.md (not in this repo)`` sync contract.
-    Trigger #2 (ntfy push subscriber on ``<org>-mesh-sharing-changed``) is
-    tracked separately under goal b22d506d task B.5.
-
-    Cortex side LIVE since 45e1227 (2026-06-03). The check runs once per
-    project-bootstrap — which fires on every session start — so the mirror
-    refreshes at session-start cadence by default.
-    """
-    try:
-        from empirica.config.credentials_loader import get_credentials_loader
-
-        # RESOLVE, not merely test: this is about to make an HTTP call, so the
-        # refresh cost lands in the right place. Gating on api_key alone skipped
-        # the sync entirely for an OAuth-authenticated seat, and said so only at
-        # debug level. The fetcher already sends `Authorization: Bearer {...}`,
-        # so a token is a drop-in for the key.
-        from empirica.core.auth.cortex_oauth import cortex_bearer
-        from empirica.core.mesh_sharing import sync_from_cortex
-        from empirica.data.repositories.workspace_db import WorkspaceDBRepository
-
-        resolved = cortex_bearer(get_credentials_loader())
-        url, bearer = resolved.get("url"), resolved.get("bearer")
-        if not (url and bearer):
-            logger.debug(f"mesh-agreements sync skipped — {resolved.get('reason') or 'no cortex credential'}")
-            return
-
-        with WorkspaceDBRepository.open(ensure_schema=True) as repo:
-            result = sync_from_cortex(repo, url, bearer)
-        if result.error:
-            logger.debug(f"mesh-agreements bootstrap sync: {result.error}")
-        else:
-            logger.info(
-                f"mesh-agreements bootstrap sync: {result.added} added, "
-                f"{result.updated} updated, {result.marked_revoked} marked-revoked"
-            )
-    except Exception as e:
-        logger.debug(f"mesh-agreements bootstrap sync skipped: {e}")
-
-
 def _load_mco_config(session_id, ai_id):
     """Load MCO config from latest pre_summary snapshot or fresh from files.
 
@@ -505,7 +459,7 @@ def handle_project_bootstrap_command(args):
         db = SessionDatabase()
 
         _backfill_calibration_weights()
-        _sync_mesh_sharing_agreements()
+        # The mesh-agreement sync left this path in 1.20: the listener's heartbeat runs it (mesh_sharing.sync_agreements_if_due).
 
         # Get new parameters
         session_id = getattr(args, "session_id", None)
