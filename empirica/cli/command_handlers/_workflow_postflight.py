@@ -1675,9 +1675,8 @@ def _cortex_extract_transaction_delta(session_id):
             ("decisions", "choice", "decisions", ", rationale"),
         ]
         for _tbl, _key, _delta_key, extra_col in tables:
-            # visibility=local is a no-egress tier — never sync its content to
-            # cortex. COALESCE so the default 'shared' (and legacy NULL) still
-            # sync; only the explicitly-local minority is withheld.
+            # visibility=local is a no-egress tier: never sync its content to cortex. The default is 'local' (normalize_visibility),
+            # and COALESCE reads a legacy NULL as local too, so only rows explicitly shared or public are sent.
             _rows = _sdb.conn.execute(
                 f"SELECT id, {_key}{extra_col} FROM {_tbl} "
                 f"WHERE transaction_id = ? AND COALESCE(visibility, 'local') != 'local' LIMIT 20",

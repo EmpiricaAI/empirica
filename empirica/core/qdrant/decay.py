@@ -214,29 +214,42 @@ def auto_sync_session_to_global(
         if not db_path.exists():
             return 0
 
+        # The federation rule sync_high_impact_to_global applies (David's ruling 2026-10-06): shared/public, unresolved. This
+        # path ran without it and re-added local findings at every POSTFLIGHT (102 of core's 1,863 global points, goal
+        # ff2a1721). Scoped to the session in SQL, not the newest 50 of the project, which could miss a long session's.
+        from empirica.core.qdrant.global_sync import FEDERATED_VISIBILITY
+
+        placeholders = ", ".join("?" for _ in FEDERATED_VISIBILITY)
         db = SessionDatabase(str(db_path))
-        findings = db.get_project_findings(project_id, limit=50)
-        db.close()
+        try:
+            findings = [
+                dict(zip(("id", "finding", "impact", "created_timestamp", "subject"), row, strict=True))
+                for row in db.conn.execute(
+                    f"SELECT id, finding, impact, created_timestamp, subject FROM project_findings "
+                    f"WHERE project_id = ? AND session_id = ? AND impact >= ? "
+                    f"AND COALESCE(visibility, 'local') IN ({placeholders}) AND COALESCE(is_resolved, 0) = 0",
+                    (project_id, session_id, min_impact, *FEDERATED_VISIBILITY),
+                ).fetchall()
+            ]
+        finally:
+            db.close()
 
         if not findings:
             return 0
 
         synced = 0
         for f in findings:
-            impact = f.get("impact", 0.0)
-            f_session = f.get("session_id", "")
-            if impact >= min_impact and f_session == session_id:
-                if embed_to_global(
-                    item_id=f.get("id", f.get("finding_id", "")),
-                    text=f.get("finding", f.get("text", "")),
-                    item_type="finding",
-                    project_id=project_id,
-                    session_id=session_id,
-                    impact=impact,
-                    timestamp=f.get("created_timestamp", ""),
-                    tags=[f.get("subject", "")],
-                ):
-                    synced += 1
+            if embed_to_global(
+                item_id=f["id"],
+                text=f["finding"] or "",
+                item_type="finding",
+                project_id=project_id,
+                session_id=session_id,
+                impact=f["impact"],
+                timestamp=f["created_timestamp"] or "",
+                tags=[f["subject"] or ""],
+            ):
+                synced += 1
 
         if synced:
             logger.info(f"Auto-synced {synced} high-impact findings to global from session {session_id[:8]}")
