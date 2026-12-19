@@ -16,6 +16,17 @@ from __future__ import annotations
 import logging
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _sync_marker_in_tmp(tmp_path, monkeypatch):
+    """The sync records its outcome beside a box-wide marker: keep it under tmp_path, never the real ~/.empirica."""
+    from empirica.core import mesh_sharing
+
+    monkeypatch.setattr(mesh_sharing, "SYNC_MARKER", tmp_path / "mesh_sharing_sync.last")
+    return tmp_path / "mesh_sharing_sync.status.json"
+
 
 def test_sync_runs_when_creds_present(caplog):
     """Happy path: creds resolve → WorkspaceDBRepository.open is called,
@@ -63,7 +74,7 @@ def test_sync_runs_when_creds_present(caplog):
     assert any("2 added" in r.message and "1 updated" in r.message for r in caplog.records)
 
 
-def test_sync_skips_when_creds_missing(caplog):
+def test_sync_skips_when_creds_missing(caplog, _sync_marker_in_tmp):
     """No cortex url/key in config → skip with debug log, no exception."""
     from empirica.core.mesh_sharing import sync_agreements_now as _sync_mesh_sharing_agreements
 
@@ -84,6 +95,10 @@ def test_sync_skips_when_creds_missing(caplog):
     # version pinned the string "creds missing" and broke on a message that says
     # the same thing better.
     assert any("skipped" in r.message for r in caplog.records)
+    import json
+
+    status = json.loads(_sync_marker_in_tmp.read_text())
+    assert status["ok"] is False and status["reason"].startswith("skipped"), "a skip is visible outside the debug log"
 
 
 def test_sync_runs_for_an_oauth_only_seat(caplog):

@@ -400,6 +400,17 @@ SYNC_MARKER = Path.home() / ".empirica" / "mesh_sharing_sync.last"
 SYNC_INTERVAL_SECONDS = 900
 
 
+def _record_sync(outcome: dict[str, Any]) -> None:
+    """Keep the last attempt's outcome beside the marker: a sync that keeps skipping must be visible, not a debug line."""
+    import time
+
+    try:
+        SYNC_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        SYNC_MARKER.with_suffix(".status.json").write_text(json.dumps({"at": time.time(), **outcome}))
+    except OSError:
+        pass
+
+
 def sync_agreements_now() -> SyncResult | None:
     """Refresh workspace.db's mirror of mesh-sharing agreements from Cortex. Never raises: on no sign-in or a failed fetch
     the cached mirror keeps serving the visibility ladder check.
@@ -417,10 +428,16 @@ def sync_agreements_now() -> SyncResult | None:
         resolved = cortex_bearer(get_credentials_loader())
         url, bearer = resolved.get("url"), resolved.get("bearer")
         if not (url and bearer):
-            logger.debug(f"mesh-agreements sync skipped — {resolved.get('reason') or 'no cortex credential'}")
+            reason = resolved.get("reason") or "no cortex credential"
+            logger.debug(f"mesh-agreements sync skipped — {reason}")
+            _record_sync({"ok": False, "reason": f"skipped: {reason}"})
             return None
         with WorkspaceDBRepository.open(ensure_schema=True) as repo, repo.deferred_commits():
             result = sync_from_cortex(repo, url, bearer)
+        _record_sync(
+            {"ok": not result.error, "reason": result.error, "added": result.added, "updated": result.updated,
+             "marked_revoked": result.marked_revoked}
+        )  # fmt: skip
         if result.error:
             logger.debug(f"mesh-agreements sync: {result.error}")
         else:
@@ -431,6 +448,7 @@ def sync_agreements_now() -> SyncResult | None:
         return result
     except Exception as e:
         logger.debug(f"mesh-agreements sync skipped: {e}")
+        _record_sync({"ok": False, "reason": f"{type(e).__name__}: {e}"})
         return None
 
 
