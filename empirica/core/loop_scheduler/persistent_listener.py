@@ -510,7 +510,6 @@ class PersistentListenerService:
         when installing `empirica-listener-empirica-autonomy.service`), uninstall
         it first to prevent duplicate-listener double-delivery.
         """
-        self._purge_legacy_systemd_unit(ai_id)
         unit_name = _unit_name(ai_id)
         unit_file = _systemd_user_dir() / f"{unit_name}.service"
         rendered = _SYSTEMD_LISTENER_TEMPLATE.format(
@@ -518,7 +517,13 @@ class PersistentListenerService:
             empirica_bin=self.empirica_bin,
             log_path=log_path,
         )
-        unit_file.write_text(_keep_systemd_environment(unit_file, rendered), encoding="utf-8")
+        # The legacy short-named unit's Environment= lines too, read before the purge deletes it (goal c9d41758).
+        legacy = self._legacy_short_form(ai_id)
+        if legacy:
+            rendered = _keep_systemd_environment(_systemd_user_dir() / f"{_unit_name(legacy)}.service", rendered)
+        merged = _keep_systemd_environment(unit_file, rendered)
+        self._purge_legacy_systemd_unit(ai_id)
+        unit_file.write_text(merged, encoding="utf-8")
         _systemctl("daemon-reload", check=True)
         _systemctl("enable", "--now", f"{unit_name}.service", check=True)
         logger.info("Installed systemd listener service: %s", unit_file)
@@ -573,7 +578,6 @@ class PersistentListenerService:
         legacy stripped-form plist exists, unload + remove it first to
         prevent duplicate-listener double-delivery.
         """
-        self._purge_legacy_launchd_plist(ai_id)
         plist_file = _launchd_agents_dir() / f"com.empirica.listener.{_safe(ai_id)}.plist"
         rendered = _LAUNCHD_LISTENER_TEMPLATE.format(
             ai_id=ai_id,
@@ -581,7 +585,16 @@ class PersistentListenerService:
             empirica_bin=self.empirica_bin,
             log_path=log_path,
         )
-        merged = _keep_launchd_environment(plist_file, rendered)  # read before anything touches the old file
+        # Read before anything touches the old files. The legacy short-named plist is read too, before the purge deletes
+        # it: a seat whose keys lived there lost them at every --force (goal c9d41758). Its keys fill gaps; the canonical
+        # file's win.
+        legacy = self._legacy_short_form(ai_id)
+        if legacy:
+            rendered = _keep_launchd_environment(
+                _launchd_agents_dir() / f"com.empirica.listener.{_safe(legacy)}.plist", rendered
+            )
+        merged = _keep_launchd_environment(plist_file, rendered)
+        self._purge_legacy_launchd_plist(ai_id)
         # If a previous version is loaded, unload first so launchctl picks up the new file
         if plist_file.exists():
             _launchctl("unload", str(plist_file), check=False)
