@@ -13,7 +13,213 @@
 #   reason:      one line: why it goes (usually: unused for N days, nothing in the package names it)
 # Batch 1 (goal cfc94d52) and the four flags of goal 95c3ee16 were removed in 1.18.0 (goal 17a05c2f); their names are in
 # config/removed_names.yaml so they stay gone.
-commands: []
+# Batch 2 (goal fc89d5a2, David 2026-12-20): the 40 commands with no live caller and one unused alias.
+commands:
+  - name: assess-compare
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: assess-directory
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: checkpoint-diff
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: checkpoint-list
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: checkpoint-sign
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: checkpoint-signatures
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: checkpoint-verify
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: compact-analysis
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: concept-related
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: concept-stats
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: concept-top
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: daemon-grants-list
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: daemon-list
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: engagement-focus
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: goal-analysis
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: identity-export
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: investigate-checkpoint-branch
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: investigate-create-branch
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: investigate-multi
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: issue-export
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: issue-handoff
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: issue-show
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: issue-stats
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: lesson-embed
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: lesson-recommend
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: lesson-stats
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: memory-report
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: message-channels
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: mailbox
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: message-read
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: mailbox
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: message-thread
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: mailbox
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: profile-import
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: profile-prune
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: project-handoff
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: qdrant-cleanup
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: rust-docs-assess
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: scan-diff
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: scan-history
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: scan-show
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: sentinel-orchestrate
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: trajectory-project
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: null
+    reason: unused for 30 days (census 2026-12-20); no caller in core, the sibling repositories or peers' code (only its own handler, the Sentinel's lists, the archive or a changelog)
+  - name: goal-create
+    since: 1.20.0
+    remove_in: 1.21.0
+    replacement: goals-create
+    reason: an alias unused for 30 days (census 2026-12-20); goals-create is the command
 
 # Flags on their way out (goal 95c3ee16): aliases and no-ops kept for compatibility. Using one prints a notice; the command
 # still runs. Each entry: command, flag (as typed, with --), since, remove_in, replacement (a flag, or null), reason.
