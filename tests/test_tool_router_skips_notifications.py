@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 NOTIFICATION = (
     "<task-notification>\n<task-id>bx9g35unq</task-id>\n<summary>Monitor event</summary>\n"
     "<event>[Monitor expired after 30m with no events delivered. Re-arm it; check the security of the latency path.]</event>\n"
@@ -55,8 +57,15 @@ def test_a_task_notification_gets_no_routing_and_leaves_the_budget(tmp_path, mon
     assert "epp-check" not in _context(out)
 
 
-def test_a_prompt_that_quotes_a_notification_is_still_a_prompt(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Why did the security review miss this? It printed <task-notification> lines.",  # mentioned mid-text
+        "<task-notifications keep piling up in my scrollback; summarise them?",  # same start, not one (goal bcfa8412)
+    ],
+)
+def test_a_prompt_that_quotes_a_notification_is_still_a_prompt(tmp_path, monkeypatch, capsys, prompt):
     monkeypatch.setenv("HOME", str(tmp_path))
     mod = _load_hook()
-    out = _run(mod, monkeypatch, capsys, "Why did the security review miss this? It printed <task-notification> lines.")
+    out = _run(mod, monkeypatch, capsys, prompt)
     assert "epp-check" in _context(out)  # the near miss: mentioned mid-text, written by a person

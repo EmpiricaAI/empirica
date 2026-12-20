@@ -26,6 +26,7 @@ def _home(tmp_path, monkeypatch):
         ("/work/acme/main.py", False),  # code
         ("/work/acme/app/templates/index.html", False),  # a code template, not a deliverable (sweep C3)
         ("/work/acme/notes.md.bak", False),  # not the last extension
+        ("/work/acme/build.cmd", False),  # ends in "md" without the dot (mutation check, goal bcfa8412)
     ],
 )
 def test_what_counts_as_a_produced_document(path, expected):

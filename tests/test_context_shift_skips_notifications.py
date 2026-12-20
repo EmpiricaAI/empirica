@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 _HOOK = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/context-shift-tracker.py"
 
 
@@ -51,9 +53,16 @@ def test_a_notification_is_not_counted_or_marked_but_keeps_presence(tmp_path, mo
     assert refreshed == ["s1"]
 
 
-def test_a_person_prompt_is_still_counted(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Please also look at <task-notification> handling.",
+        "<task-notifications keep piling up; why?",  # same start, not one (mutation check, goal bcfa8412)
+    ],
+)
+def test_a_person_prompt_is_still_counted(tmp_path, monkeypatch, capsys, prompt):
     hook = _load()
-    counters, marked, _ = _run(hook, monkeypatch, capsys, tmp_path, "Please also look at <task-notification> handling.")
+    counters, marked, _ = _run(hook, monkeypatch, capsys, tmp_path, prompt)
     assert counters.get("unsolicited_prompt_count") == 1 and marked
 
 

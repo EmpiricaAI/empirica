@@ -54,6 +54,7 @@ def test_every_answer_is_in_the_closed_set():
         ("page.mdx", "file"),  # a longer extension sharing the prefix
         ("README", "file"),  # no extension at all
         ("happy", "file"),  # ends in a code extension's letters, without the dot
+        ("notes.cmd", "file"),  # ends in "md" without the markdown dot (caught by the mutation check, goal bcfa8412)
         ("module.pyc", "file"),  # compiled, not text
         ("https://example.com/docs/guide.md?plain=1", "markdown"),  # a query after the path does not hide it
     ],
