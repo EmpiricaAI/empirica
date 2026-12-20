@@ -358,8 +358,11 @@ def _cwd_practice_ai_id() -> str | None:
 def _local_tail_payload(instance_id: str) -> dict:
     """The Monitor for a machine with no Cortex: tail the wake lines the local server writes. No `listener arm` after it:
     there is no listener service to record the Monitor against."""
+    from empirica.core.loop_scheduler.wake_tail import tail_from_end_shell
+
+    # Not tail -F -n 0: it replays the whole log on rust-coreutils 0.2.2 (prop_zipslstpsbhbxmtt7o6fh7l62i).
     command = (
-        "tail -F -n 0 ~/.empirica/loop_fires.log 2>/dev/null | "
+        f"{tail_from_end_shell('~/.empirica/loop_fires.log')} 2>/dev/null | "
         f'grep -E --line-buffered \'"instance_id": "{instance_id}"\''
     )
     return {

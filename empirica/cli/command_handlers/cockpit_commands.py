@@ -2017,7 +2017,10 @@ def _local_server_tail(args, ai_id: str) -> int | None:
 
     short = ai_id.split(".", 2)[-1] if ai_id.count(".") >= 2 else ai_id  # the wake log carries the short name
     needle = shlex.quote(f'"instance_id": "{short}"')
-    command = f"tail -F -n 0 ~/.empirica/loop_fires.log 2>/dev/null | grep -F --line-buffered {needle}"
+    from empirica.core.loop_scheduler.wake_tail import tail_from_end_shell
+
+    # Not tail -F -n 0: it replays the whole log on rust-coreutils 0.2.2 (prop_zipslstpsbhbxmtt7o6fh7l62i).
+    command = f"{tail_from_end_shell('~/.empirica/loop_fires.log')} 2>/dev/null | grep -F --line-buffered {needle}"
     payload = {
         "ok": True,
         "mode": "local_server_tail",
@@ -2166,7 +2169,10 @@ def handle_listener_on_command(args) -> int:
         # the Monitor arms, so any session new enough to reach this code
         # path already saw its project.yaml migrated to canonical form.
         grep_filter = f'"instance_id": "{ai_id}"'
-        monitor_cmd = f"tail -F -n 0 {log_path} 2>/dev/null | grep -E --line-buffered '{grep_filter}'"
+        from empirica.core.loop_scheduler.wake_tail import tail_from_end_shell
+
+        # Not tail -F -n 0: it replays the whole log on rust-coreutils 0.2.2 (prop_zipslstpsbhbxmtt7o6fh7l62i).
+        monitor_cmd = f"{tail_from_end_shell(str(log_path))} 2>/dev/null | grep -E --line-buffered '{grep_filter}'"
         description = f"Cortex orchestration log tail for {ai_id} (persistent-service mode)"
         status = "persistent_service_tail_session"
         mode_note = (

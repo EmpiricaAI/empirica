@@ -940,8 +940,10 @@ def handle_mesh_tail_command(args) -> int:
         return 1
     pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
     sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
+    from empirica.core.loop_scheduler.wake_tail import tail_from_end_argv
+
     proc = subprocess.Popen(
-        ["tail", "-F", "-n", "0", str(LOOP_FIRES_LOG)],
+        tail_from_end_argv(LOOP_FIRES_LOG),  # not -n 0: it replays the whole log on rust-coreutils 0.2.2
         stdout=subprocess.PIPE,
         text=True,
     )

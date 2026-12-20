@@ -656,8 +656,10 @@ def test_a_local_server_is_a_wake_source_and_arms_a_log_tail(monkeypatch, tmp_pa
     assert mod.main() == 0
     ctx = json.loads(captured.getvalue().strip())["hookSpecificOutput"]["additionalContext"]
     assert "Monitor(" in ctx and "local server" in ctx
-    assert "tail -F" in ctx and '"instance_id": "dana-research"' in ctx  # the id the local server's wake lines carry
-    assert 'command="tail -F' in ctx and "empirica loop listen --instance" not in ctx  # listen needs Cortex's ntfy
+    assert (
+        "tail -c +" in ctx and "-n 0" not in ctx and '"instance_id": "dana-research"' in ctx
+    )  # the id the local server's wake lines carry
+    assert 'command="tail -c +' in ctx and "empirica loop listen --instance" not in ctx  # listen needs Cortex's ntfy
     assert asked == []
 
 

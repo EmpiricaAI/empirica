@@ -192,7 +192,7 @@ def test_on_persistent_service_returns_tail_monitor(tmp_path, monkeypatch, capsy
     )
     assert ns["tool"] == "Monitor"
     cmd = ns["args"]["command"]
-    assert "tail -F" in cmd
+    assert "tail -c +" in cmd and " -F " in cmd and "-n 0" not in cmd  # follows from the end without replaying
     assert "loop_fires.log" in cmd
     # Filter scopes the tail to events for this ai_id. Strict-canonical
     # match (transition-compat `(empirica-)?` form retired in 1.11.8 —

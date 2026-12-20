@@ -501,7 +501,7 @@ def test_run_all_checks_returns_complete_list(all_checks):
     assert "Deployed plugin fresh" in names
 
 
-def test_run_all_checks_count_is_48(all_checks):
+def test_run_all_checks_count_is_49(all_checks):
     """+1 for check_visibility_notes (a visibility rebuild that never finished stalls every
        visibility export silently; goal 38510fdd, third review).
     +1 for check_engagement_registry_drift (engagement dual-write, 1.13.23).
@@ -558,12 +558,14 @@ def test_run_all_checks_count_is_48(all_checks):
       this shows the value in force and its source, and warns on a setting ignored as invalid).
     +1 for check_semantic_layer (on a fresh machine with no Qdrant, search returned nothing and doctor said
       nothing; this asks the server and names the embedding provider, goal db2cf3fa).
+    +1 for check_wake_tail (the session Monitor's `tail -F -n 0` replayed the whole wake log on rust-coreutils 0.2.2;
+      this proves core's tail gives one line per appended line on this host, prop_zipslstpsbhbxmtt7o6fh7l62i).
 
     A hardcoded count is a tripwire for "a check was added/removed without
     thinking about the suite" — when it fires, update it deliberately (and add
     the name assertion below), never by pasting the new number blind."""
     checks = all_checks
-    assert len(checks) == 48
+    assert len(checks) == 49
     assert any(c.name == "Visibility notes" for c in checks)
     assert any(c.name == "Semantic search (Qdrant + embeddings)" for c in checks)
     assert any(c.name == "Sentinel mode" for c in checks)
@@ -578,6 +580,7 @@ def test_run_all_checks_count_is_48(all_checks):
     assert any(c.name == "Long-running processes on current code" for c in checks)
     assert any(c.name == "security corpus" for c in checks)
     assert any(c.name == "pre-compact capture" for c in checks)
+    assert any(c.name == "wake tail" for c in checks)
     assert any(c.name == "Credential health" for c in checks)
 
 
