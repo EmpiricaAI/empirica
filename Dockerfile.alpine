@@ -1,9 +1,9 @@
 # Empirica Docker Image (Alpine - Security Hardened)
 # Smaller attack surface, musl libc, minimal packages
 #
-# Build: docker build -f Dockerfile.alpine -t empirica:1.6.6-alpine .
-# Run:   docker run -it --rm empirica:1.6.6-alpine empirica --help
-# Shell: docker run -it --rm empirica:1.6.6-alpine /bin/sh
+# Build: docker build -f Dockerfile.alpine -t empirica:alpine .
+# Run:   docker run -it --rm empirica:alpine empirica --help
+# Shell: docker run -it --rm empirica:alpine /bin/sh
 
 # Use latest Alpine for security patches
 FROM python:3.11-alpine3.23
