@@ -939,7 +939,8 @@ def handle_mesh_tail_command(args) -> int:
         sys.stderr.write("no instances to tail\n")
         return 1
     pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
-    sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
+    if sys.stderr.isatty():  # a person at a terminal; as the session Monitor any stderr reads as a possible failure
+        sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
     from empirica.core.loop_scheduler.wake_tail import follow_from_end
 
     try:

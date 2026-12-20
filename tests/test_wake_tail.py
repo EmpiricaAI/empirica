@@ -95,3 +95,15 @@ def test_a_monitor_running_mesh_tail_is_recognised_with_its_ai_id(monkeypatch):
 def test_doctor_reports_the_followers_count(monkeypatch, lines, status):
     monkeypatch.setattr(doctor, "_follower_lines_after_one_append", lambda: lines)
     assert doctor.check_wake_tail().status == status
+
+
+def test_mesh_tail_writes_nothing_to_stderr_when_not_at_a_terminal(tmp_path, monkeypatch, capsys):
+    """As the session Monitor, any stderr line makes Claude Code report the watch as possibly failed at expiry."""
+    import types
+
+    from empirica.cli.command_handlers import mesh_commands as mc
+
+    monkeypatch.setattr(mc, "LOOP_FIRES_LOG", tmp_path / "log")
+    monkeypatch.setattr("empirica.core.loop_scheduler.wake_tail.follow_from_end", lambda *a, **k: iter(()))
+    assert mc.handle_mesh_tail_command(types.SimpleNamespace(instance="lab")) == 0
+    assert capsys.readouterr().err == ""
