@@ -192,13 +192,13 @@ def test_on_persistent_service_returns_tail_monitor(tmp_path, monkeypatch, capsy
     )
     assert ns["tool"] == "Monitor"
     cmd = ns["args"]["command"]
-    assert "tail -c +" in cmd and " -F " in cmd and "-n 0" not in cmd  # follows from the end without replaying
-    assert "loop_fires.log" in cmd
+    assert cmd == "empirica mesh tail empirica"  # core follows the log from its end; a read the Sentinel passes
+    assert "-n 0" not in cmd  # no tail: core follows the log itself
     # Filter scopes the tail to events for this ai_id. Strict-canonical
     # match (transition-compat `(empirica-)?` form retired in 1.11.8 —
     # session-init's project.yaml ai_id heal runs before the Monitor
     # arms, so the canonical form is always what reaches loop_fires.log).
-    assert '"instance_id": "empirica"' in cmd
+    assert cmd.endswith(" empirica")  # mesh tail matches '"instance_id": "empirica"' literally
     assert "(empirica-)?" not in cmd  # transition-compat regex retired
     # Crucially, no duplicate ntfy subscriber
     assert "empirica loop listen" not in cmd
@@ -587,8 +587,10 @@ def test_on_with_no_cortex_offers_the_local_server_tail(monkeypatch, capsys):
     rc = handle_listener_on_command(_make_args(ai_id="myai", output="json"))
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and out["mode"] == "local_server_tail"
-    assert out["next_step"]["tool"] == "Monitor" and "loop_fires.log" in out["next_step"]["args"]["command"]
-    assert '"instance_id": "myai"' in out["next_step"]["args"]["command"]
+    assert out["next_step"]["tool"] == "Monitor" and out["next_step"]["args"]["command"].startswith(
+        "empirica mesh tail "
+    )
+    assert out["next_step"]["args"]["command"] == "empirica mesh tail myai"
 
 
 def test_on_with_an_unreachable_cortex_still_errors(monkeypatch, capsys):

@@ -38,6 +38,8 @@ from pathlib import Path
 # point — killing only the child would just get it relaunched).
 _LOOP_LISTEN_MARKER = "empirica loop listen"
 _LOG_TAIL_MARKER = "loop_fires.log"
+#: The session Monitor since 1.20: core follows the log itself (wake_tail), so the command names no file.
+_MESH_TAIL = re.compile(r"\bempirica mesh tail\s+['\"]?([^\s'\"]+)")
 
 
 def own_ps_argv(fields: str) -> list[str]:
@@ -71,7 +73,7 @@ def walk_listener_processes() -> list[dict]:
         cmdline = parts[2]
         if _LOOP_LISTEN_MARKER in cmdline:
             kind = "loop_listen"
-        elif "tail" in cmdline and _LOG_TAIL_MARKER in cmdline:
+        elif ("tail" in cmdline and _LOG_TAIL_MARKER in cmdline) or _MESH_TAIL.search(cmdline):
             kind = "log_tail"
         else:
             continue
@@ -89,6 +91,9 @@ def _ai_id_from_listener_cmdline(cmdline: str) -> str | None:
     if m:
         return m.group(1).strip("'\"")
     m = re.search(r'"instance_id":\s*"([^"]+)"', cmdline)
+    if m:
+        return m.group(1)
+    m = _MESH_TAIL.search(cmdline)
     if m:
         return m.group(1)
     return None

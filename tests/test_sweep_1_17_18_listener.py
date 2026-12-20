@@ -142,7 +142,7 @@ def test_the_local_tail_command_matches_the_short_name_literally(monkeypatch, ca
     monkeypatch.setattr("empirica.core.mesh_endpoint.mesh_bearer", lambda *a, **k: {"edition": "local"})
     assert cc._local_server_tail(types.SimpleNamespace(output="json"), "empirica.david.my-app") == 0
     cmd = json.loads(capsys.readouterr().out)["next_step"]["args"]["command"]
-    assert "grep -F" in cmd and '"instance_id": "my-app"' in cmd and "empirica.david" not in cmd
+    assert cmd == "empirica mesh tail my-app"  # the short name; mesh tail matches the field literally (re.escape)
 
 
 @pytest.mark.parametrize(

@@ -930,9 +930,9 @@ def handle_mesh_off_command(args) -> int:
 
 
 def handle_mesh_tail_command(args) -> int:
-    if not LOOP_FIRES_LOG.exists():
-        sys.stderr.write(f"{LOOP_FIRES_LOG} does not exist\n")
-        return 1
+    """The wake lines for the instance(s) as they are written, from the log's current end. It is the session Monitor's
+    command: core follows the file itself (wake_tail.follow_from_end), so no tail replays the log and the Sentinel reads a
+    plain verb (prop_zipslstpsbhbxmtt7o6fh7l62i). A log that does not exist yet is waited for."""
     target = getattr(args, "instance", None)
     instances = [target] if target else _enumerate_instances()
     if not instances:
@@ -940,25 +940,15 @@ def handle_mesh_tail_command(args) -> int:
         return 1
     pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
     sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
-    from empirica.core.loop_scheduler.wake_tail import tail_from_end_argv
+    from empirica.core.loop_scheduler.wake_tail import follow_from_end
 
-    proc = subprocess.Popen(
-        tail_from_end_argv(LOOP_FIRES_LOG),  # not -n 0: it replays the whole log on rust-coreutils 0.2.2
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    if proc.stdout is None:
-        sys.stderr.write("tail subprocess returned no stdout\n")
-        return 1
     try:
-        for line in proc.stdout:
+        for line in follow_from_end(LOOP_FIRES_LOG):
             if pattern.search(line):
                 sys.stdout.write(line)
                 sys.stdout.flush()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, BrokenPipeError):
         pass
-    finally:
-        proc.terminate()
     return 0
 
 

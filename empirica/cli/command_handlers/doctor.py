@@ -2293,62 +2293,50 @@ def _listener_degraded_reason(ai_id: str, max_age_sec: float = 3600) -> str | No
     return reason if age <= max_age_sec else None
 
 
-def _tail_lines_after_one_append(argv_for) -> int | None:
-    """Lines a follow-from-end tail prints when one line is appended to a 2,000-line file; None when tail cannot run."""
-    import subprocess
+def _follower_lines_after_one_append() -> int:
+    """Lines core's wake-log follower yields when one line is appended to a 2,000-line file (it must be 1)."""
     import tempfile
-    import time
+    import threading
+
+    from empirica.core.loop_scheduler.wake_tail import follow_from_end
 
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "log"
         path.write_text("".join(f"{i}\n" for i in range(2000)))
-        try:
-            proc = subprocess.Popen(argv_for(path), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        except OSError:
-            return None
-        try:
-            time.sleep(0.5)
-            with path.open("a") as f:
-                f.write("appended\n")
-            time.sleep(1.0)
-        finally:
-            proc.terminate()
-        out, _ = proc.communicate(timeout=5)
-    return len(out.splitlines())
+        done = threading.Event()
+        got: list[str] = []
+
+        def run():
+            for line in follow_from_end(path, poll=0.05, stop=done.is_set):
+                got.append(line)
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        threading.Event().wait(0.3)
+        with path.open("a") as f:
+            f.write("appended\n")
+        threading.Event().wait(0.5)
+        done.set()
+        t.join(timeout=2)
+    return len(got)
 
 
 def check_wake_tail() -> Check:
-    """The Monitor's log tail delivers one line per new event on this host (prop_zipslstpsbhbxmtt7o6fh7l62i).
+    """The session Monitor's wake-log follower delivers one line per new event (prop_zipslstpsbhbxmtt7o6fh7l62i).
 
-    `tail -F -n 0` replays the whole file at the first appended line on uutils/rust-coreutils 0.2.2 (Ubuntu 25.10); core now
-    renders `tail -c +<size+1> -F`. This runs both on a temporary file: the second must print 1 line; the first is reported
-    so a person using `-n 0` in their own scripts knows."""
-    import shutil
-
-    if shutil.which("tail") is None:
-        return Check("wake tail", SKIP, "no tail on PATH")
-    from empirica.core.loop_scheduler.wake_tail import tail_from_end_argv
-
-    ours = _tail_lines_after_one_append(tail_from_end_argv)
-    legacy = _tail_lines_after_one_append(lambda p: ["tail", "-F", "-n", "0", str(p)])
-    data = {"tail_from_end": ours, "tail_n0": legacy}
-    if ours != 1:
+    The Monitor ran `tail -F -n 0`, which replays the whole file at the first appended line on uutils/rust-coreutils 0.2.2
+    (Ubuntu 25.10). It now runs `empirica mesh tail`, which follows the file in Python; this runs that follower on a
+    temporary file."""
+    n = _follower_lines_after_one_append()
+    if n != 1:
         return Check(
             "wake tail",
             WARN,
-            f"the Monitor's tail printed {ours} line(s) for 1 appended line",
-            "the session Monitor may replay or miss wake events on this host; report the tail version (`tail --version`)",
-            data=data,
+            f"core's wake-log follower gave {n} line(s) for 1 appended line",
+            "the session Monitor may replay or miss wake events on this host; report it with `empirica doctor --output json`",
+            data={"lines": n},
         )
-    if legacy not in (None, 1):
-        return Check(
-            "wake tail",
-            PASS,
-            f"core's tail is correct here; plain `tail -F -n 0` replays ({legacy} lines for 1): "
-            "this tail (likely coreutils-from-uutils 0.2.x) should not be used that way in your own scripts",
-            data=data,
-        )
-    return Check("wake tail", PASS, "follows from the end: 1 line per appended line", data=data)
+    return Check("wake tail", PASS, "follows from the end: 1 line per appended line", data={"lines": n})
 
 
 def check_listener_service(cwd: Path | None = None) -> Check:

@@ -68,7 +68,7 @@ def test_a_dry_run_returns_the_payload_and_writes_nothing(home, capsys):
         rc = handle_listener_on_command(_args(dry_run=True))
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and out["ok"] is True and out["status"] == "persistent_service_tail_session"
-    assert out["next_step"]["tool"] == "Monitor" and "tail -c +" in out["next_step"]["args"]["command"]
+    assert out["next_step"]["tool"] == "Monitor" and "empirica mesh tail" in out["next_step"]["args"]["command"]
     assert out["dry_run"] is True
     assert _state_files(home) == [] and _registry_files(home) == []
 

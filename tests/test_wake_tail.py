@@ -1,50 +1,97 @@
-"""The wake-log Monitor follows from the end without replaying the log (prop_zipslstpsbhbxmtt7o6fh7l62i).
+"""The session Monitor follows the wake log from its end, as a read the Sentinel passes (prop_zipslstpsbhbxmtt7o6fh7l62i).
 
-`tail -F -n 0` printed the whole file at the first appended line on rust-coreutils 0.2.2 (Ubuntu 25.10). Core renders
-`tail -c +<size+1> -F` instead, from one helper."""
+`tail -F -n 0` printed the whole log at the first appended line on rust-coreutils 0.2.2. The shell fix needed a command
+substitution, which the Sentinel refuses before CHECK (55db5e936, repaired the same day). Core now follows the file itself
+and the Monitor runs `empirica mesh tail <ai_id>`."""
 
 from __future__ import annotations
 
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
 from empirica.cli.command_handlers import doctor
 from empirica.core.cockpit import listener_processes as lp
-from empirica.core.loop_scheduler.wake_tail import tail_from_end_argv, tail_from_end_shell
+from empirica.core.loop_scheduler.wake_tail import follow_from_end, monitor_command
+
+HOOKS = Path(__file__).parent.parent / "empirica" / "plugins" / "claude-code-integration" / "hooks"
 
 
-def test_the_shell_form_starts_after_the_current_size_and_survives_a_missing_log():
-    cmd = tail_from_end_shell("~/.empirica/loop_fires.log")
-    assert (
-        cmd
-        == "tail -c +$(( $(wc -c < ~/.empirica/loop_fires.log 2>/dev/null || echo 0) + 1 )) -F ~/.empirica/loop_fires.log"
-    )
-    assert "-n 0" not in cmd
-    assert "'/tmp/a b/log'" in tail_from_end_shell("/tmp/a b/log")  # a path with a space is quoted
+def _drive(path, actions):
+    """Run follow_from_end with a fake sleep that performs one action per poll; return what it yielded."""
+    steps = iter(actions)
+    out: list[str] = []
+    finished = {"done": False}
+
+    def sleep(_):
+        try:
+            next(steps)()
+        except StopIteration:
+            finished["done"] = True
+
+    for line in follow_from_end(path, poll=0, stop=lambda: finished["done"], sleep=sleep):
+        out.append(line)
+    return out
 
 
-def test_the_argv_form_measures_the_file_here(tmp_path):
+def _append(path, text):
+    return lambda: path.open("a").write(text)
+
+
+def test_nothing_already_there_is_printed_and_each_append_is_once(tmp_path):
     log = tmp_path / "log"
-    log.write_text("x" * 41)
-    assert tail_from_end_argv(log) == ["tail", "-c", "+42", "-F", str(log)]
-    assert tail_from_end_argv(tmp_path / "missing")[2] == "+1"
+    log.write_text("".join(f"old {i}\n" for i in range(2000)))
+    assert _drive(log, [_append(log, "a\n"), _append(log, "b\nc"), _append(log, "\n")]) == ["a\n", "b\n", "c\n"]
 
 
-def test_a_monitor_running_the_new_form_is_still_recognised_with_its_ai_id(monkeypatch):
-    cmd = (
-        tail_from_end_shell("~/.empirica/loop_fires.log")
-        + ' 2>/dev/null | grep -E --line-buffered \'"instance_id": "lab"\''
-    )
-    monkeypatch.setattr(lp, "own_ps_output", lambda *a, **k: f"  4242     777 /bin/bash -c {cmd}\n")
+def test_a_rotation_by_rename_and_a_truncation_are_followed_from_the_new_start(tmp_path):
+    log = tmp_path / "log"
+    log.write_text("old\n")
+
+    def rotate():
+        os.rename(log, tmp_path / "log.1")
+        log.write_text("fresh\n")
+
+    def truncate():
+        log.write_text("")
+
+    assert _drive(log, [rotate, lambda: None, truncate, lambda: None, _append(log, "after\n")]) == [
+        "fresh\n",
+        "after\n",
+    ]
+
+
+def test_a_log_that_does_not_exist_yet_is_waited_for_and_read_from_its_start(tmp_path):
+    log = tmp_path / "log"
+    assert _drive(log, [lambda: None, _append(log, "first\nsecond\n")]) == ["first\n", "second\n"]
+
+
+def test_the_monitor_command_is_a_read_the_sentinel_passes_and_the_substitution_form_is_not():
+    sys.path.insert(0, str(HOOKS.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("sentinel_gate_wake_tail", HOOKS / "sentinel-gate.py")
+    gate = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(gate)
+    except SystemExit:
+        pass
+    assert gate.is_safe_bash_command({"command": monitor_command("empirica")})
+    assert gate.is_safe_bash_command({"command": monitor_command("empirica.david.empirica-cortex")})
+    shell_fix = "tail -c +$(( $(wc -c < ~/.empirica/loop_fires.log) + 1 )) -F ~/.empirica/loop_fires.log"
+    assert not gate.is_safe_bash_command({"command": shell_fix}), "why core follows the log itself"
+
+
+def test_a_monitor_running_mesh_tail_is_recognised_with_its_ai_id(monkeypatch):
+    out = "  4242   777 /bin/bash -c empirica mesh tail lab\n  4243  4242 /usr/bin/python3 /home/u/.local/bin/empirica mesh tail lab\n"
+    monkeypatch.setattr(lp, "own_ps_output", lambda *a, **k: out)
     procs = lp.walk_listener_processes()
-    assert [p["kind"] for p in procs] == ["log_tail"] and lp._ai_id_from_listener_cmdline(procs[0]["cmdline"]) == "lab"
+    assert {p["kind"] for p in procs} == {"log_tail"}
+    assert {lp._ai_id_from_listener_cmdline(p["cmdline"]) for p in procs} == {"lab"}
 
 
-def test_doctor_warns_when_the_monitors_tail_does_not_give_one_line_per_event(monkeypatch):
-    monkeypatch.setattr(
-        doctor.shutil if hasattr(doctor, "shutil") else __import__("shutil"), "which", lambda n: "/usr/bin/tail"
-    )
-    answers = iter([1, 2001])  # ours, then plain -n 0 on a replaying tail
-    monkeypatch.setattr(doctor, "_tail_lines_after_one_append", lambda argv_for: next(answers))
-    c = doctor.check_wake_tail()
-    assert c.status == doctor.PASS and "replays (2001 lines for 1)" in c.detail
-    answers = iter([2001, 2001])
-    monkeypatch.setattr(doctor, "_tail_lines_after_one_append", lambda argv_for: next(answers))
-    assert doctor.check_wake_tail().status == doctor.WARN
+@pytest.mark.parametrize("lines, status", [(1, "PASS"), (2001, "WARN"), (0, "WARN")])
+def test_doctor_reports_the_followers_count(monkeypatch, lines, status):
+    monkeypatch.setattr(doctor, "_follower_lines_after_one_append", lambda: lines)
+    assert doctor.check_wake_tail().status == status

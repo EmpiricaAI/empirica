@@ -1,30 +1,73 @@
-"""The command that follows ~/.empirica/loop_fires.log from its current end (prop_zipslstpsbhbxmtt7o6fh7l62i).
+"""Follow ~/.empirica/loop_fires.log from its current end (prop_zipslstpsbhbxmtt7o6fh7l62i).
 
-``tail -F -n 0`` is the obvious form, and on uutils/rust-coreutils 0.2.2 (Ubuntu 25.10) it keeps its offset at 0 and prints
-the whole file at the first appended line: every Monitor arm then delivered the log's full history as one burst
-(mesh-support, measured on Francisco's practices; 0.10.0 is correct). Starting at a byte offset avoids the follow-from-end
-logic entirely: ``tail -c +<size+1> -F`` prints nothing that was there, one line per appended line, follows a rotation by
-rename and reads the new file from its start. It also delivers bytes written between measuring the size and starting the
-tail, which ``-n 0`` dropped. A log that does not exist yet measures 0, so tail waits for it and reads it from the start.
+The session Monitor used ``tail -F -n 0 loop_fires.log | grep ...``. On uutils/rust-coreutils 0.2.2 (Ubuntu 25.10) that
+tail keeps its offset at 0 and prints the whole file at the first appended line, so every arm delivered the log's history
+as one burst (mesh-support, measured on Francisco's practices). The byte-offset form that fixes it in shell,
+``tail -c +$(( $(wc -c < log) + 1 )) -F log``, needs a command substitution, and the Sentinel cannot read a substitution as
+inert, so arming before CHECK was refused (found 2026-12-20, the day it shipped).
+
+So core follows the log itself, in Python: no tail, no shell, the same on every platform. The Monitor runs
+``empirica mesh tail <ai_id>``, a read the Sentinel lists. Nothing that was in the file is printed; each appended line is,
+once; a rotation by rename or a truncation is followed by reading the new file from its start; a log that does not exist
+yet is waited for.
 """
 
 from __future__ import annotations
 
-import shlex
+import os
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 
-def tail_from_end_shell(path: str) -> str:
-    """Shell text for a follow-from-end tail of ``path`` (``~`` kept unquoted so the shell expands it)."""
-    p = path if path.startswith("~/") and " " not in path else shlex.quote(path)
-    return f"tail -c +$(( $(wc -c < {p} 2>/dev/null || echo 0) + 1 )) -F {p}"
+def monitor_command(ai_id: str) -> str:
+    """The session Monitor's command for ``ai_id``'s wake lines (a plain read: no substitution, no pipe)."""
+    import shlex
+
+    return f"empirica mesh tail {shlex.quote(ai_id)}"
 
 
-def tail_from_end_argv(path) -> list[str]:
-    """The same, as an argv for subprocess: the size is measured here."""
-    from pathlib import Path
-
+def follow_from_end(
+    path: Path,
+    *,
+    poll: float = 0.5,
+    stop: Callable[[], bool] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Iterator[str]:
+    """Each line appended to ``path`` after the call, in order, as it arrives. ``stop`` ends the loop (tests and probes)."""
+    handle = None
+    inode = None
+    pending = b""
     try:
-        size = Path(path).stat().st_size
-    except OSError:
-        size = 0
-    return ["tail", "-c", f"+{size + 1}", "-F", str(path)]
+        try:
+            handle = open(path, "rb")  # noqa: SIM115 - held across the loop; bytes, so tell() is a byte offset
+            handle.seek(0, os.SEEK_END)
+            inode = os.fstat(handle.fileno()).st_ino
+        except FileNotFoundError:
+            handle = None  # wait for it; once it appears, read it from its start
+        while not (stop and stop()):
+            if handle is None:
+                try:
+                    handle = open(path, "rb")  # noqa: SIM115
+                    inode = os.fstat(handle.fileno()).st_ino
+                except FileNotFoundError:
+                    sleep(poll)
+                    continue
+            chunk = handle.read()
+            if chunk:
+                pending += chunk
+                *lines, pending = pending.split(b"\n")
+                yield from (line.decode("utf-8", "replace") + "\n" for line in lines)
+                continue
+            try:
+                st = os.stat(path)
+            except FileNotFoundError:
+                st = None
+            if st is None or st.st_ino != inode or st.st_size < handle.tell():
+                handle.close()  # rotated, removed or truncated: the next file is read from its start
+                handle, pending = None, b""
+                continue
+            sleep(poll)
+    finally:
+        if handle is not None:
+            handle.close()

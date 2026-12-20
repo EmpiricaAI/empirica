@@ -2013,14 +2013,11 @@ def _local_server_tail(args, ai_id: str) -> int | None:
             return None
     except Exception:
         return None
-    import shlex
-
     short = ai_id.split(".", 2)[-1] if ai_id.count(".") >= 2 else ai_id  # the wake log carries the short name
-    needle = shlex.quote(f'"instance_id": "{short}"')
-    from empirica.core.loop_scheduler.wake_tail import tail_from_end_shell
+    from empirica.core.loop_scheduler.wake_tail import monitor_command
 
-    # Not tail -F -n 0: it replays the whole log on rust-coreutils 0.2.2 (prop_zipslstpsbhbxmtt7o6fh7l62i).
-    command = f"{tail_from_end_shell('~/.empirica/loop_fires.log')} 2>/dev/null | grep -F --line-buffered {needle}"
+    # Core follows the log (no tail: -n 0 replays it on rust-coreutils 0.2.2), a read the Sentinel passes (prop_zipslstp).
+    command = monitor_command(short)
     payload = {
         "ok": True,
         "mode": "local_server_tail",
@@ -2156,23 +2153,12 @@ def handle_listener_on_command(args) -> int:
     # `empirica loop listen` itself — holds the ntfy stream + handles
     # catch-up on reconnect.
     if persistent_active:
-        log_path = Path.home() / ".empirica" / "loop_fires.log"
-        # Wake on every proposal_event for this ai_id. The listener writes
-        # `"instance_id": "<exact-project-basename>"` (e.g.
-        # `empirica-extension`). The trailing `"` anchor keeps the match
-        # scoped to the field, no over-matching.
-        #
-        # Strict-canonical match. The transition-compat `(empirica-)?`
-        # form (accepting both stripped + canonical) shipped in 1.11.6
-        # and was retired here in 1.11.8 — session-init's
-        # _heal_project_yaml_ai_id_at_init (shipped 1.11.7) runs BEFORE
-        # the Monitor arms, so any session new enough to reach this code
-        # path already saw its project.yaml migrated to canonical form.
-        grep_filter = f'"instance_id": "{ai_id}"'
-        from empirica.core.loop_scheduler.wake_tail import tail_from_end_shell
+        # Wake on every proposal_event for this ai_id: mesh tail matches the listener's `"instance_id": "<ai_id>"` field
+        # exactly (strict-canonical since 1.11.8; session-init heals project.yaml before the Monitor arms).
+        from empirica.core.loop_scheduler.wake_tail import monitor_command
 
-        # Not tail -F -n 0: it replays the whole log on rust-coreutils 0.2.2 (prop_zipslstpsbhbxmtt7o6fh7l62i).
-        monitor_cmd = f"{tail_from_end_shell(str(log_path))} 2>/dev/null | grep -E --line-buffered '{grep_filter}'"
+        # Core follows the log (no tail: -n 0 replays it on rust-coreutils 0.2.2), a read the Sentinel passes (prop_zipslstp).
+        monitor_cmd = monitor_command(ai_id)
         description = f"Cortex orchestration log tail for {ai_id} (persistent-service mode)"
         status = "persistent_service_tail_session"
         mode_note = (

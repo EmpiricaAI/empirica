@@ -59,7 +59,7 @@ Two possible response shapes:
     "tool": "Monitor",
     "args": {
       "description": "Cortex orchestration log tail for <id> (persistent-service mode)",
-      "command": "tail -c +$(( $(wc -c < ~/.empirica/loop_fires.log 2>/dev/null || echo 0) + 1 )) -F ~/.empirica/loop_fires.log 2>/dev/null | grep -E --line-buffered '\"instance_id\": \"<id>\"'",
+      "command": "empirica mesh tail <id>",
       "timeout_ms": 1800000
     },
     "after_arm": "empirica listener arm <monitor_task_id> --name <id>-inbox"

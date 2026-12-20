@@ -36,8 +36,8 @@ should be this unless it genuinely cannot be.
 Monitor runs for at most 30 minutes (10 in `-p` runs); a `persistent` option is
 accepted and ignored. When it expires the session gets one notice and must arm it
 again, then run `empirica listener arm <task id>` so `listener off` can stop it.
-The arm tails from the end of the log (`tail -c +<size+1> -F`, not `tail -F -n 0`, which replays the whole log on
-rust-coreutils 0.2.2), so an event written while
+The arm follows the log from its end (`empirica mesh tail <id>`, which reads the file itself: `tail -F -n 0` replays
+the whole log on rust-coreutils 0.2.2), so an event written while
 no Monitor runs is not delivered. With the OS listener service up, the event is
 still in `~/.empirica/loop_fires.log`; `empirica mailbox poll` after every arm or
 re-arm is the check that does not depend on the stream. Without the service, the
