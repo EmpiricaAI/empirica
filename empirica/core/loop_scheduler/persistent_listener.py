@@ -344,8 +344,25 @@ def _keep_launchd_environment(plist_file: Path, rendered: str) -> str:
     import plistlib
 
     try:
-        old_env = plistlib.loads(plist_file.read_bytes()).get("EnvironmentVariables") or {}
-    except Exception:
+        raw = plist_file.read_bytes()
+    except OSError:
+        return rendered  # no file: a fresh install is the template
+    try:
+        old_env = plistlib.loads(raw).get("EnvironmentVariables") or {}
+    except Exception as e:
+        # A file that exists but does not parse (a hand edit gone wrong) would be overwritten by the template and its keys
+        # lost without a trace (goal c9d41758): keep a copy beside it and say so.
+        backup = plist_file.with_name(plist_file.name + ".unreadable.bak")
+        try:
+            backup.write_bytes(raw)
+        except OSError:
+            backup = None
+        logger.warning(
+            "listener plist %s does not parse (%s); its environment cannot be kept: %s",
+            plist_file,
+            e,
+            f"the old file is kept as {backup}" if backup else "and no copy could be written",
+        )
         return rendered
     if not isinstance(old_env, dict):
         return rendered  # not the shape launchd reads: nothing to keep (1.18.5 sweep)

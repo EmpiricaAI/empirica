@@ -126,3 +126,17 @@ def test_systemd_carries_the_legacy_units_environment_lines(tmp_path, monkeypatc
     )
     canonical = svc._install_systemd("empirica-mesh-support", tmp_path / "l.log")
     assert not legacy.exists() and "Environment=EMPIRICA_LISTENER_WAKE=1" in canonical.read_text()
+
+
+def test_an_unparseable_plist_is_kept_as_a_backup_not_lost_silently(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(pl, "_launchd_agents_dir", lambda: tmp_path)
+    monkeypatch.setattr(pl, "_launchctl", _ok)
+    plist = tmp_path / "com.empirica.listener.empirica.plist"
+    plist.write_text(
+        "<plist><dict><key>EnvironmentVariables</key><dict><key>EMPIRICA_LISTENER_WAKE</key>"
+    )  # truncated edit
+    with caplog.at_level("WARNING", logger=pl.logger.name):
+        _service("launchd")._install_launchd("empirica", tmp_path / "l.log")
+    backup = tmp_path / "com.empirica.listener.empirica.plist.unreadable.bak"
+    assert backup.read_text().endswith("EMPIRICA_LISTENER_WAKE</key>")
+    assert any("does not parse" in r.message for r in caplog.records)
