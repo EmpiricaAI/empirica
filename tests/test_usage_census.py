@@ -136,3 +136,25 @@ def test_a_reference_to_a_longer_command_does_not_count_for_its_prefix(tmp_path)
 def test_a_repository_path_ending_in_empirica_is_not_a_call(tmp_path):
     _transcript(tmp_path / "p" / "a.jsonl", ("bash", "git -C /home/u/empirical-ai/empirica status"))
     assert "status" not in uc.transcript_usage(tmp_path, since=0)["commands"]
+
+
+def test_a_relative_bin_path_a_quoted_path_and_a_backtick_call_are_counted(tmp_path):
+    """Task c63e0a8b: these three were missed."""
+    _transcript(
+        tmp_path / "p" / "a.jsonl",
+        ("bash", "bin/empirica goals-list"),
+        ("bash", '"$HOME/.local/bin/empirica" goals-list --output json'),
+        ("bash", "echo `empirica goals-list`"),
+    )
+    assert uc.transcript_usage(tmp_path, since=0)["commands"]["goals-list"] == 3
+
+
+def test_a_quoted_bare_word_and_a_folder_named_like_bin_are_not_calls(tmp_path):
+    _transcript(
+        tmp_path / "p" / "a.jsonl",
+        ("bash", 'ls "empirica" sessions-list'),
+        ("bash", "ls /srv/cabin/empirica status"),
+        ("bash", "git -C /home/u/empirical-ai/empirica status"),
+    )
+    commands = uc.transcript_usage(tmp_path, since=0)["commands"]
+    assert "sessions-list" not in commands and "status" not in commands  # both real command names

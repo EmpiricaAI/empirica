@@ -23,7 +23,12 @@ from typing import Any
 _SLASH = re.compile(r"<command-name>/([^<\s]+)</command-name>")
 # After any boundary: start, a separator, whitespace (an env prefix or `timeout 30`), or an install path ending in bin/
 # (`~/.local/bin/empirica`). Any other path is a directory: `git -C ~/repos/empirica status` is not an empirica call.
-_COMMAND = re.compile(r"(?:^|[\s;&|(]|\$\(|/bin/)empirica\s+([a-z][a-z0-9-]+)")
+#: A bare ``empirica`` (after a separator, ``$(`` or a backtick), or any path ending in ``bin/empirica``, quoted or not,
+#: with or without a leading slash (task c63e0a8b). A quoted bare word (``ls "empirica" docs``) and a repository path ending
+#: in ``/empirica`` are not calls.
+_COMMAND = re.compile(
+    r"""(?:(?:^|[\s;&|(`]|\$\()empirica|(?:^|[\s;&|(`'"]|\$\()[^\s'"`;&|()]*\bbin/empirica['"]?)\s+([a-z][a-z0-9-]+)"""
+)
 
 #: Artifact type -> its table; counted by created_timestamp inside the window.
 _ARTIFACT_TABLES = {
