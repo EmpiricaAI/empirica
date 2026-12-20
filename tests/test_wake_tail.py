@@ -107,3 +107,45 @@ def test_mesh_tail_writes_nothing_to_stderr_when_not_at_a_terminal(tmp_path, mon
     monkeypatch.setattr("empirica.core.loop_scheduler.wake_tail.follow_from_end", lambda *a, **k: iter(()))
     assert mc.handle_mesh_tail_command(types.SimpleNamespace(instance="lab")) == 0
     assert capsys.readouterr().err == ""
+
+
+def _here_args():
+    import types
+
+    return types.SimpleNamespace(instance=None, here=True)
+
+
+def test_here_is_quiet_outside_a_practice_or_without_a_wake_source(tmp_path, monkeypatch, capsys):
+    """The plugin monitor runs in every folder a session opens: nothing to follow is exit 0 and no output (prop_dl3nbhrk)."""
+    from empirica.cli.command_handlers import mesh_commands as mc
+
+    monkeypatch.chdir(tmp_path)
+    assert mc.handle_mesh_tail_command(_here_args()) == 0
+    (tmp_path / ".empirica").mkdir()
+    (tmp_path / ".empirica" / "project.yaml").write_text("ai_id: lab\n")
+    monkeypatch.setattr(mc, "installed_listener_ids", lambda *a, **k: set())
+    monkeypatch.setattr("empirica.core.mesh_endpoint.mesh_bearer", lambda *a, **k: {})
+    assert mc.handle_mesh_tail_command(_here_args()) == 0
+    assert capsys.readouterr() == ("", "")
+
+
+def test_here_follows_only_this_practice_and_stops_when_its_parent_goes(tmp_path, monkeypatch, capsys):
+    from empirica.cli.command_handlers import mesh_commands as mc
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".empirica").mkdir()
+    (tmp_path / ".empirica" / "project.yaml").write_text("ai_id: lab\n")
+    monkeypatch.setattr(mc, "installed_listener_ids", lambda *a, **k: {"lab", "other"})
+    seen = {}
+
+    def fake_follow(path, stop=None, **k):
+        seen["stop"] = stop
+        yield '{"instance_id": "other"}\n'
+        yield '{"instance_id": "lab"}\n'
+
+    monkeypatch.setattr("empirica.core.loop_scheduler.wake_tail.follow_from_end", fake_follow)
+    assert mc.handle_mesh_tail_command(_here_args()) == 0
+    assert capsys.readouterr().out == '{"instance_id": "lab"}\n'
+    assert seen["stop"]() is False
+    monkeypatch.setattr(os, "getppid", lambda: 1)
+    assert seen["stop"]() is True  # the Monitor that started it is gone

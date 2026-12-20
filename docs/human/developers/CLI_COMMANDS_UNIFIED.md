@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-19 18:40:43 UTC
+**Generated:** 2026-12-20 23:53:09 UTC
 **Total commands:** 236 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -5195,6 +5195,8 @@ Live tail loop_fires.log filtered by instance(s)
 
 - `instance` — **required**
   ai_id (default: tail all installed instances)
+- `--here` — optional · flag
+  This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints nothing when the folder is no practice or the practice has no wake source (no listener, no local server)
 
 
 ##### `empirica mesh migrate-topics`

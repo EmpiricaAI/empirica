@@ -97,6 +97,12 @@ def add_mesh_parsers(subparsers) -> None:
         nargs="?",
         help="ai_id (default: tail all installed instances)",
     )
+    tail.add_argument(
+        "--here",
+        action="store_true",
+        help="This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints "
+        "nothing when the folder is no practice or the practice has no wake source (no listener, no local server)",
+    )
 
     # migrate-topics
     migrate = mesh_subs.add_parser(

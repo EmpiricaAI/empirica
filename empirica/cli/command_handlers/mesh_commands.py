@@ -929,11 +929,38 @@ def handle_mesh_off_command(args) -> int:
     return 0
 
 
+def _this_practice_with_a_wake_source() -> str | None:
+    """The ai_id of the practice this folder is in, when something writes its wake lines: a listener service installed for
+    it, or the local server. None otherwise, and never raises: the plugin monitor runs in every folder a session opens."""
+    try:
+        from empirica.utils.yaml_cache import _practice_root, load_project_yaml
+
+        root = _practice_root(Path.cwd())
+        if root is None:
+            return None
+        ai_id = str(load_project_yaml(root).get("ai_id") or "").strip()
+        if not ai_id:
+            return None
+        if ai_id in installed_listener_ids():
+            return ai_id
+        from empirica.core.mesh_endpoint import mesh_bearer
+
+        if (mesh_bearer() or {}).get("edition") == "local":
+            return ai_id
+    except Exception:
+        return None
+    return None
+
+
 def handle_mesh_tail_command(args) -> int:
     """The wake lines for the instance(s) as they are written, from the log's current end. It is the session Monitor's
     command: core follows the file itself (wake_tail.follow_from_end), so no tail replays the log and the Sentinel reads a
     plain verb (prop_zipslstpsbhbxmtt7o6fh7l62i). A log that does not exist yet is waited for."""
     target = getattr(args, "instance", None)
+    if getattr(args, "here", False):
+        target = _this_practice_with_a_wake_source()
+        if not target:
+            return 0  # the plugin monitor in a folder with nothing to follow: quiet, not a failure (prop_dl3nbhrk)
     instances = [target] if target else _enumerate_instances()
     if not instances:
         sys.stderr.write("no instances to tail\n")
@@ -941,10 +968,15 @@ def handle_mesh_tail_command(args) -> int:
     pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
     if sys.stderr.isatty():  # a person at a terminal; as the session Monitor any stderr reads as a possible failure
         sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
+    import os
+
     from empirica.core.loop_scheduler.wake_tail import follow_from_end
 
+    parent = os.getppid()
     try:
-        for line in follow_from_end(LOOP_FIRES_LOG):
+        # Stop when the Monitor that started us is gone: a closed pipe is only noticed at the next write, and a quiet log
+        # would keep an orphan polling forever (mesh-support's probe, prop_dl3nbhrk).
+        for line in follow_from_end(LOOP_FIRES_LOG, stop=lambda: os.getppid() != parent):
             if pattern.search(line):
                 sys.stdout.write(line)
                 sys.stdout.flush()
