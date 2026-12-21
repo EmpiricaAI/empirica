@@ -32,6 +32,19 @@ def add_skill_parsers(subparsers):
         "--harness", help="With --cortex: the harness whose catalogue to read (e.g. ecodex)"
     )
     skill_fetch_parser.add_argument(
+        "--install-plugin",
+        action="store_true",
+        help=(
+            "With --cortex: install or update Cortex's Claude Code plugin (its skills and monitors) in "
+            "~/.claude/plugins/local/cortex, every file checked against the manifest's sha256; unchanged costs one request"
+        ),
+    )
+    skill_fetch_parser.add_argument(
+        "--approve-monitors",
+        action="store_true",
+        help="With --install-plugin: accept new or changed monitor commands (they run in every Claude Code session)",
+    )
+    skill_fetch_parser.add_argument(
         "--kind",
         choices=["skill", "prompt"],
         help="With --cortex and --name: which entry to print when the name is both a skill and a prompt layer",

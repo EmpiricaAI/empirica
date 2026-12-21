@@ -339,11 +339,63 @@ def _cortex_catalogue_read_inner(args) -> int:
     return _cortex_print_entry(base_url, token, name, skills, prompts, output, fail, kind=getattr(args, "kind", None))
 
 
+def _cortex_plugin_install(args) -> int:
+    """skill-fetch --cortex --install-plugin: Cortex's plugin into ~/.claude/plugins/local/cortex (goal 1f82bacc)."""
+    import urllib.error
+    import urllib.request
+
+    from empirica.config.credentials_loader import get_credentials_loader
+    from empirica.core import cortex_plugin
+    from empirica.core.auth import cortex_oauth
+
+    output = getattr(args, "output", "human")
+
+    def report(result: dict) -> int:
+        if output == "json":
+            print(json.dumps(result))
+        elif result.get("ok"):
+            what = "up to date" if result.get("up_to_date") else f"installed ({result.get('skills')} skills)"
+            print(f"cortex plugin {result.get('version')}: {what}; restart Claude Code sessions to load it")
+        else:
+            print(f"cortex plugin not installed: {result.get('error')}")
+            for command in result.get("monitors") or []:
+                print(f"   monitor: {command}")
+            if result.get("hint"):
+                print(f"   {result['hint']}")
+        return 0 if result.get("ok") else 1
+
+    loader = get_credentials_loader()
+    base_url, _ = cortex_oauth.resolve_cortex_url(loader)
+    token, reason = _cortex_seat_token(loader)
+    if not (base_url and token):
+        return report({"ok": False, "error": reason or "no Cortex URL configured"})
+
+    def get(path: str, headers: dict | None = None) -> tuple[int, str, dict]:
+        req = urllib.request.Request(
+            f"{base_url.rstrip('/')}{path}", headers={"Authorization": f"Bearer {token}", **(headers or {})}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return resp.status, resp.read().decode("utf-8"), {k.lower(): v for k, v in resp.headers.items()}
+        except urllib.error.HTTPError as e:
+            return e.code, "", {}
+
+    try:
+        result = cortex_plugin.install(get, approve_monitors=bool(getattr(args, "approve_monitors", False)))
+    except Exception as e:  # a network failure mid-install: nothing was swapped in
+        result = {"ok": False, "error": f"{type(e).__name__}: {e}; the installed plugin is unchanged"}
+    return report(result)
+
+
 def handle_skill_fetch_command(args):
     """Handle skill-fetch command to download and save a skill definition."""
     try:
         from empirica.utils.session_resolver import InstanceResolver as R
 
+        if getattr(args, "install_plugin", False) or getattr(args, "approve_monitors", False):
+            if not getattr(args, "cortex", False):
+                raise ValueError("--install-plugin and --approve-monitors apply only with --cortex")
+            return _cortex_plugin_install(args)
         if getattr(args, "cortex", False):
             return _cortex_catalogue_read(args)
         if getattr(args, "kind", None):
