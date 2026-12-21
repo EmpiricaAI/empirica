@@ -165,3 +165,12 @@ def test_in_json_mode_a_refused_send_answers_json_on_stdout(capsys):
 def test_in_json_mode_an_argument_error_answers_json_on_stdout(capsys):
     assert _run(_args(payload="{not json"), _post_recorder()[1]) == 1
     assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_the_same_body_under_a_different_title_is_a_different_message():
+    """R5 test review: only the summary was varied, so dropping title_digest from the key passed."""
+    calls, post = _post_recorder()
+    _run(_args(), post)
+    _run(_args(title="Another subject"), post)
+    keys = [c["body"]["payload"]["idempotency_key"] for c in calls]
+    assert keys[0] != keys[1]

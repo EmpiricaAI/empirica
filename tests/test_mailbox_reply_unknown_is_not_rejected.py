@@ -239,3 +239,15 @@ def test_an_ORDINARY_409_is_still_a_plain_refusal(capsys):
     assert rc == 1
     assert "REJECTED" in err
     assert "key-derivation" not in err
+
+
+def test_a_DIFFERENT_reply_to_the_SAME_parent_is_distinct():
+    """R5 test review: every test changed the parent together with the summary, so dropping body_digest from the key
+    passed; a second, different reply to one parent would then be swallowed as a replay."""
+    kw_a, calls_a = _harness([OK, COMPLETED])
+    handle_mailbox_reply_command(_args(parent_id="prop_ONE", summary="first answer"), **kw_a)
+    kw_b, calls_b = _harness([OK, COMPLETED])
+    handle_mailbox_reply_command(_args(parent_id="prop_ONE", summary="a correction"), **kw_b)
+    key_a = next(c["body"]["payload"]["idempotency_key"] for c in calls_a if c["url"].endswith("/propose"))
+    key_b = next(c["body"]["payload"]["idempotency_key"] for c in calls_b if c["url"].endswith("/propose"))
+    assert key_a != key_b
