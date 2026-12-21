@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.0
-**Generated:** 2026-12-21 03:42:06 UTC
+**Framework version:** 1.20.1
+**Generated:** 2026-12-21 13:18:43 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1060,7 +1060,7 @@ Register external material as a citable source. Use for any evidence outside the
 - `--path` — optional
   File path (for local documents)
 - `--media` — optional
-  Local media/binary file (image, etc.) to register AND upload to cortex as a blob, so peers can fetch it cross-tenant via `source-get`. Implies --path. Needs --visibility shared or public: at local the source is recorded and the file stays on this machine (producer half of media-bearing sources).
+  Local media/binary file (image, etc.) to register AND upload to cortex as a blob, so peers can fetch it cross-tenant via `source-get`. Implies --path. Needs --visibility shared, public or people: at local the source is recorded and the file stays on this machine (producer half of media-bearing sources).
 - `--url` — optional
   URL (for web sources)
 - `--cortex-url` — optional
@@ -1075,8 +1075,8 @@ Register external material as a citable source. Use for any evidence outside the
   Confidence in source quality (0.0-1.0, default: 0.7)
 - `--importance` — optional · type=`choice` · choices={core, supporting, peripheral}
   Your prediction of how much this source matters: core (kept fresh, reviewed first), supporting (used) or peripheral (can be archived when unused). Stored unconfirmed; a person confirms it per folder group in the gardening pass (sources-check lists the groups to ask).
-- `--visibility` — optional · type=`choice` · choices={public, shared, local}
-  Visibility tier (default: local — sharing is opt-in). public=world-shareable, shared=org-visible, local=kept off Cortex; the other practices on this machine can read it. Required for cross-mesh source-map participation.
+- `--visibility` — optional · type=`choice` · choices={public, shared, people, local}
+  Visibility tier (default: local — sharing is opt-in). public=world-shareable, shared=org-visible, people=the people of the org you name in Cortex, local=kept off Cortex; the other practices on this machine can read it. Required for cross-mesh source-map participation.
 - `--session-id` — optional
   Session ID (auto-derived from transaction)
 - `--project-id` — optional
@@ -3895,6 +3895,8 @@ Show this seat's credential state: oauth token validity, refresh custody, api_ke
 **Arguments:**
 
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
+- `--org-profile` — optional · flag
+  Also read the org profile Cortex serves (type, size, codebases, live systems...), for onboarding; null when none
 
 
 ##### `empirica auth connectors`
@@ -4146,6 +4148,10 @@ Fetch and normalize a skill; with --cortex, read the skills and prompt layers Co
   Read from Cortex with this seat's sign-in, writing nothing: without --name, list the catalogue (skills with their fetch path, prompt layers with version and sha256); with --name, print that skill's SKILL.md or that prompt layer's markdown with its version. Exits 1 with a one-line reason when signed out or Cortex cannot answer, so a caller can fall back to its cache
 - `--harness` — optional
   With --cortex: the harness whose catalogue to read (e.g. ecodex)
+- `--install-plugin` — optional · flag
+  With --cortex: install or update Cortex's Claude Code plugin (its skills and monitors) in ~/.claude/plugins/local/cortex, every file checked against the manifest's sha256; unchanged costs one request
+- `--approve-monitors` — optional · flag
+  With --install-plugin: accept new or changed monitor commands (they run in every Claude Code session)
 - `--kind` — optional · type=`choice` · choices={skill, prompt}
   With --cortex and --name: which entry to print when the name is both a skill and a prompt layer
 - `--url` — optional

@@ -460,11 +460,11 @@ items:
       - "on": "2026-12-21"
         from: 0.4
         to: 0.4
-        reason: "Shipped in 1.20.1: goals-ready --workload names a peer whose message awaits my reply while my open request to it has had no reply, ranked first. The basis was partly wrong: the per-proposal waiting time turned out to be core's to compute (Cortex serves core's envelope), so it was built in core, not waited for. Checked by tests with near misses (acked parts, FYIs, answered and closed requests), not yet across two live practices."
+        reason: "Horizon moved from 1.20.0 to 1.20.1. Not in 1.20.0: the matching needs Cortex's per-proposal waiting time, which Cortex now expects to ship around 24 December. 1.20.0 was released without waiting for it, so the horizon moves to the next patch; the falsifier moves with it."
       - "on": "2026-12-21"
         from: 0.4
         to: 0.4
-        reason: "Horizon moved from 1.20.0 to 1.20.1. Not in 1.20.0: the matching needs Cortex's per-proposal waiting time, which Cortex now expects to ship around 24 December. 1.20.0 was released without waiting for it, so the horizon moves to the next patch; the falsifier moves with it."
+        reason: "Shipped in 1.20.1: goals-ready --workload names a peer whose message awaits my reply while my open request to it has had no reply, ranked first. The basis was partly wrong: the per-proposal waiting time turned out to be core's to compute (Cortex serves core's envelope), so it was built in core, not waited for. Checked by tests with near misses (acked parts, FYIs, answered and closed requests), not yet across two live practices."
 
   - id: windows-wsl2
     title: Windows through WSL2, and a design for a native cockpit

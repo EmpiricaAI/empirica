@@ -449,20 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.0
+## What's New in 1.20.1
 
-- **The session inbox is a plugin monitor.** In Claude Code CLI sessions the plugin runs `empirica mesh tail --here`: nothing to arm, no 30-minute expiry, one follower per practice per Claude process, and no replay of old log lines. VS Code, the SDK and `-p` runs still arm a Monitor.
-- **Practice states.** `empirica practice state [<practice>] active|standby|dormant`: a dormant practice's listener holds its events until it is active again, and a headless run in it gets no bootstrap context.
-- **An opt-in security seat.** `security-audit --seat on` asks before a package the repo does not depend on is installed or run, with what the registry says, and refuses a third-party MCP server registered in Claude Code whose registration changed, until it is approved again. Empirica itself has no MCP server.
-- **`project-bootstrap` is lighter.** No Cortex call and no `workspace.db` write; the dependency graph only at `--depth full`; the post-compact re-ground uses `--depth moderate`.
-- **40 commands and one alias are deprecated.** Each prints a notice from 1.20.0 and goes in 1.21.0; the upgrade guide lists them with their replacements.
+- **Practices waiting on each other are named.** `goals-ready --workload` shows one item, ranked first, when a peer's message awaits your reply while your own open request to it has had no reply. The proposal envelope carries `pending_since` and `waiting_s` for every target still owing.
+- **Cortex's plugin installs from core.** `empirica skill-fetch --cortex --install-plugin` installs Cortex's skills and monitors as their own Claude Code plugin. Every file is checked against the manifest's sha256, monitor commands must be plain-read `empirica` calls on a local allowlist, a new or changed monitor needs `--approve-monitors`, and the plugin is swapped in whole or not at all.
+- **A `people` visibility for sources.** A source can be shared with people of your org you name in Cortex; it syncs like `shared` and is never widened. A source you produced (`--praxic`) is marked `ai_generated` on Cortex.
 
-All 20 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 10 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.0** — The session inbox is a plugin monitor. In Claude Code CLI sessions the plugin runs `empirica mesh tail --here`: nothing to arm, no 30-minute expiry, one fo…
 - **1.19.2** — `auth token` says which team it picked. On a machine signed in to several teams, `auth token` with no `--org` now names on stderr the team whose token it p…
-- **1.19.1** — The API reference cannot drift again. Its "Verified API surface" said it was generated from source, but the generator had run once and never again, so 1.19…
 
 ## What's Coming
 
@@ -471,10 +469,9 @@ Empirica's own forecast, made in 1.17.23 from its open work, the demand it has m
 | Direction | Confidence | Why we expect it | What would change our mind |
 |---|---|---|---|
 | **The security seat pins the tools an MCP server serves**: By 1.21.0, with the security seat on, a third-party MCP server registered in Claude Code whose tool definitions change after approval is refused until approved again, even when its registration is unchanged. | 40% (reviewed, planned) | The 1.20.0 seat pins registrations; reading a server's tool list needs the seat to start or query each server, which is designed but not built. | At the 1.21.0 tag, a pinned MCP server whose tool list changed while its registration did not has its tools used without a refusal. |
-| **Practices waiting on each other are noticed**: By 1.20.0, when two practices each wait on a reply from the other, the workload of both says so instead of each showing a message awaiting the other. | 40% (reported, planned) | Planned with cortex after 1.19.0; matching needs cortex's per-proposal waiting time, which cortex has said it will expose but has not yet shipped. | At the 1.20.1 tag, two practices with open proposals awaiting each other show no mutual-wait item in goals-ready. |
 | **Windows through WSL2, and a design for a native cockpit**: By 1.20.0, Empirica documents and tests a WSL2 install on Windows 11 (core, hooks, Sentinel, listener, cockpit), and a design note exists for a Rex cockpit surface that keeps today's tmux cockpits working. | 30% (reviewed, planned) | Asked by mesh-support for David; depends on a Windows 11 VM they are building and on research's verdict on Rex, neither in core's hands. | At the 1.21.0 tag, no tested WSL2 install path is documented, or no Rex surface design note exists. |
 
-Forecast record: 20 shipped (0 of them not on the plan when predicted), 3 dropped, 0 retracted, 0 superseded so far.
+Forecast record: 21 shipped (0 of them not on the plan when predicted), 3 dropped, 0 retracted, 0 superseded so far.
 
 ## Privacy & Data
 
