@@ -2338,6 +2338,24 @@ def _resolve_listener_ai_id(args) -> str | None:
     return None
 
 
+def _register_practitioner_with_cortex(output_format: str) -> None:
+    """Tell Cortex this machine's harness (goal efb6e20e: the fleet showed it blank). Best effort, never fails setup."""
+    try:
+        from empirica.core.practitioner_registration import register
+
+        reg = register()
+    except Exception as e:
+        if output_format != "json":
+            print(f"   ⚠️  practitioner registration skipped: {type(e).__name__}")
+        return
+    if output_format == "json":
+        return
+    if reg["registered"]:
+        print(f"   ✓ practitioner registered with Cortex (harness {reg['body']['harness']})")
+    elif reg["reason"] != "not signed in to Cortex":
+        print(f"   ⚠️  practitioner registration: {reg['reason']}")
+
+
 def _install_listener_service(args, output_format: str, skip: bool = False) -> dict | None:
     """Auto-install the persistent listener service for this project's ai_id.
 
@@ -2899,6 +2917,8 @@ def handle_setup_claude_code_command(args):
             output_format,
             skip=skip_listener_service,
         )
+
+        _register_practitioner_with_cortex(output_format)  # Stage 6.75 (goal efb6e20e)
 
         # Stage 6.8: Legacy project_id → UUID migration (--force only).
         # 1.12 kills slug-as-id; on the --force upgrade ritual, opportunistically
