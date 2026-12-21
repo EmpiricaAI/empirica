@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.1
-**Generated:** 2026-12-21 13:18:43 UTC
+**Framework version:** 1.20.2
+**Generated:** 2026-12-21 21:58:06 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1779,7 +1779,7 @@ Create + register a new local practice/practitioner in one command
 - `name` — optional
   ai_id / directory name for the new practice
 - `--from-protocol` — optional
-  Provision the practices a workflow protocol lists (as /ewm-interview or the web onboarding writes it, schema workflow-protocol 0.3.0 or 0.4.0) instead of NAME. The file is validated first and nothing runs when it is invalid. Each practice gets its own type, description, domain, harness and model. Tenant, org, Forgejo and the cockpit profile come from this command's flags and the sign-in, never from the file: a profile requests practices, it grants nothing. Suggested skills are listed, never installed
+  Provision the practices a workflow protocol lists (as /ewm-interview or the web onboarding writes it, schema workflow-protocol 0.3.0, 0.4.0 or 0.5.0) instead of NAME. The file is validated first and nothing runs when it is invalid. Each practice gets its own type, description, domain, harness and model. Tenant, org, Forgejo and the cockpit profile come from this command's flags and the sign-in, never from the file: a profile requests practices, it grants nothing. Suggested skills are listed, never installed
 - `--from-org-map` — optional · flag
   Provision the practices your org map on Cortex gives you (GET /v1/orgs/me/map, schema 0.2.0): the practices of your own functions and the org's shared practices. Each template sets the type, domain and suggested skills; the harness comes from the practice, its function or the org. Practices still predicted, and functions whose seat for you is cloud, are skipped and listed. In a shared practice, `project-register` then records your own copy
 - `--only` — optional
@@ -5203,6 +5203,8 @@ Live tail loop_fires.log filtered by instance(s)
   ai_id (default: tail all installed instances)
 - `--here` — optional · flag
   This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints nothing when the folder is no practice or the practice has no wake source (no listener, no local server)
+- `--feed` — optional
+  Follow ~/.empirica/feeds/NAME.log instead (a plain name, never a path): another practice's event feed, such as autonomy's fleet board, for a plugin monitor. Silent start, one line per event, idles while the file is absent
 
 
 ##### `empirica mesh migrate-topics`

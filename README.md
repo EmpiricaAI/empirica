@@ -449,18 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.1
+## What's New in 1.20.2
 
-- **Practices waiting on each other are named.** `goals-ready --workload` shows one item, ranked first, when a peer's message awaits your reply while your own open request to it has had no reply. The proposal envelope carries `pending_since` and `waiting_s` for every target still owing.
-- **Cortex's plugin installs from core.** `empirica skill-fetch --cortex --install-plugin` installs Cortex's skills and monitors as their own Claude Code plugin. Every file is checked against the manifest's sha256, monitor commands must be plain-read `empirica` calls on a local allowlist, a new or changed monitor needs `--approve-monitors`, and the plugin is swapped in whole or not at all.
-- **A `people` visibility for sources.** A source can be shared with people of your org you name in Cortex; it syncs like `shared` and is never widened. A source you produced (`--praxic`) is marked `ai_generated` on Cortex.
+- **The cockpit builds itself from a profile.** `empirica provision-practice --from-protocol FILE --cockpit-profile NAME` now reads the protocol's new optional `cockpit` section (schema 0.5.0) and writes `~/.empirica/cockpit/config-NAME.yaml`: a window per tab (practices, sites, monitor, artifacts, settings) in the order asked, each practice launched by the plain program `claude`, `codex` or `ecodex`. The section requests a layout and carries no command; an existing profile is never replaced; a tab whose tool is not installed is left out with a note.
+- **You can see what actually reached Cortex.** `sources-reconcile` reports, for every shared source, whether Cortex lists it, holds its text, shows it at the scope it was shared at, and whether that text is older than the file. The `--push-bodies` dry run lists the bodies it would send, by the rule the real run uses. A source Cortex holds archived is reported, no longer stamped as registered.
+- **Onboarding data is published.** The preset and template catalogue is a hash-pinned JSON (`empirica/schemas/practice_catalogue.json`) that Cortex and the Team app read, so the setup form cannot drift from core.
 
-All 10 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 13 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.1** — Practices waiting on each other are named. `goals-ready --workload` shows one item, ranked first, when a peer's message awaits your reply while your own op…
 - **1.20.0** — The session inbox is a plugin monitor. In Claude Code CLI sessions the plugin runs `empirica mesh tail --here`: nothing to arm, no 30-minute expiry, one fo…
-- **1.19.2** — `auth token` says which team it picked. On a machine signed in to several teams, `auth token` with no `--org` now names on stderr the team whose token it p…
 
 ## What's Coming
 
