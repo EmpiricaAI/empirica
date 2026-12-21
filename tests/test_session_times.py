@@ -44,3 +44,16 @@ def test_values_of_every_kind_subtract_without_raising():
 
 def test_writers_store_zoned_utc():
     assert stored_now().endswith("+00:00")
+
+
+def test_ending_a_session_stores_zoned_utc(tmp_path):
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    try:
+        sid = db.create_session(ai_id="lab")
+        db.end_session(sid) if hasattr(db, "end_session") else db.sessions.end_session(sid)
+        stored = db.conn.execute("SELECT end_time FROM sessions WHERE session_id = ?", (sid,)).fetchone()[0]
+        assert str(stored).endswith("+00:00")
+    finally:
+        db.close()

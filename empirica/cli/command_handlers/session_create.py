@@ -134,12 +134,14 @@ def auto_close_previous_sessions(db, ai_id, current_project_id, current_instance
                 ),
             )
 
+            from empirica.utils.session_times import stored_now
+
             # Mark session as ended
             cursor.execute(
                 """
                 UPDATE sessions SET end_time = ? WHERE session_id = ?
             """,
-                (datetime.now().isoformat(), session_id),
+                (stored_now(), session_id),  # zoned UTC, the one convention (86f5d1ae); was naive local
             )
 
             result["closed_sessions"].append({"session_id": session_id, "project_id": session_project_id})

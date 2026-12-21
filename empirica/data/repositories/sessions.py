@@ -278,7 +278,8 @@ class SessionRepository(BaseRepository):
                 session_notes = ?
             WHERE session_id = ?
         """,
-            (datetime.utcnow().isoformat(), avg_confidence, drift_detected, notes, session_id),
+            # zoned UTC, the one convention (86f5d1ae); utcnow() wrote naive UTC that read as local
+            (datetime.now(timezone.utc).isoformat(), avg_confidence, drift_detected, notes, session_id),
         )
         self.conn.commit()  # the practice records the end first: the registry must not say closed for a session it rolled back
         from empirica.data.global_sessions import close_global_sessions
