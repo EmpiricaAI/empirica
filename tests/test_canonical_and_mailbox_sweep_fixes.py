@@ -353,3 +353,22 @@ def test_a_slug_missing_from_a_reachable_roster_is_not_blamed_on_the_roster_bein
     assert "no row" in error and "unreachable" in error, "both causes must be named"
     assert "practice-context" in error, "the command that tells them apart must be named"
     assert not any("orchestration/inbox" in u for u in seen)
+
+
+def test_the_callers_tenant_wins_over_another_tenants_same_named_practice():
+    """R5 test review: every roster here had one tenant, so removing the tenant filter passed; a reply, ack or poll
+    could then resolve to another person's practice of the same name (David and Philipp both run empirica-autonomy)."""
+    import empirica.cli.command_handlers.mailbox_commands as m
+
+    roster = {
+        "self": {"tenant_slug": "david"},
+        "org": {
+            "slug": "empirica",
+            "tenants": [
+                {"tenant_slug": "philipp", "projects": [{"slug": "empirica-autonomy", "ai_id_mesh": "empirica.philipp.empirica-autonomy"}]},
+                {"tenant_slug": "david", "projects": [{"slug": "empirica-autonomy", "ai_id_mesh": "empirica.david.empirica-autonomy"}]},
+            ],
+        },
+    }  # fmt: skip
+    got = m._resolve_canonical_ai_id("https://c", "k", "empirica-autonomy", lambda url, key, t: (200, roster))
+    assert got == "empirica.david.empirica-autonomy"
