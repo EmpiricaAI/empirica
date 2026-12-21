@@ -449,17 +449,20 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.19.2
+## What's New in 1.20.0
 
-- **`auth token` says which team it picked.** On a machine signed in to several teams, `auth token` with no `--org` now names on stderr the team whose token it printed and the others it holds. A consulting seat's updater had fetched another org's roster this way and shipped it without any failure. stdout is still the bare token.
-- **The legacy project types are retired for good.** `software`, `product`, `application`, `feature` and `documentation` are no longer types, one release after migration 086 converted them. A store that still holds one is converted when next opened; a `project.yaml` keeps its value until `project-update --type` sets one.
+- **The session inbox is a plugin monitor.** In Claude Code CLI sessions the plugin runs `empirica mesh tail --here`: nothing to arm, no 30-minute expiry, one follower per practice per Claude process, and no replay of old log lines. VS Code, the SDK and `-p` runs still arm a Monitor.
+- **Practice states.** `empirica practice state [<practice>] active|standby|dormant`: a dormant practice's listener holds its events until it is active again, and a headless run in it gets no bootstrap context.
+- **An opt-in security seat.** `security-audit --seat on` asks before a package the repo does not depend on is installed or run, with what the registry says, and refuses an MCP server whose registration changed until it is approved again.
+- **`project-bootstrap` is lighter.** No Cortex call and no `workspace.db` write; the dependency graph only at `--depth full`; the post-compact re-ground uses `--depth moderate`.
+- **40 commands and one alias are deprecated.** Each prints a notice from 1.20.0 and goes in 1.21.0; the upgrade guide lists them with their replacements.
 
-All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 20 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.19.2** — `auth token` says which team it picked. On a machine signed in to several teams, `auth token` with no `--org` now names on stderr the team whose token it p…
 - **1.19.1** — The API reference cannot drift again. Its "Verified API surface" said it was generated from source, but the generator had run once and never again, so 1.19…
-- **1.19.0** — Work survives a compaction. A session is a compaction boundary, not a unit of work.
 
 ## What's Coming
 

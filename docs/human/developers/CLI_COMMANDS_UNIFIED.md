@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.19.2
-**Generated:** 2026-12-21 01:29:56 UTC
+**Framework version:** 1.20.0
+**Generated:** 2026-12-21 03:42:06 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -96,7 +96,7 @@ Create new session (AI-first: use config file, Legacy: use flags)
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path or "-" for stdin (AI-first mode)
 - `--ai-id` — optional
   AI agent identifier (legacy)
@@ -138,7 +138,7 @@ Show detailed session info
 
 **Arguments:**
 
-- `session_id` — **required**
+- `session_id` — optional
   Session ID or alias (latest, latest:active, latest:<ai_id>, latest:active:<ai_id>)
 - `--session-id` — optional
   Session ID (alternative to positional argument)
@@ -159,7 +159,7 @@ Export session to JSON
 
 **Arguments:**
 
-- `session_id` — **required**
+- `session_id` — optional
   Session ID or alias (latest, latest:active, latest:<ai_id>)
 - `--session-id` — optional
   Session ID (alternative to positional argument)
@@ -200,7 +200,7 @@ Create epistemic continuity across memory compaction boundaries
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path or "-" for stdin (AI-first mode, default: stdin)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json)
@@ -234,7 +234,7 @@ Open an epistemic transaction. Records baseline vectors + task context as the st
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path, or "-" to read JSON from stdin (AI-first mode). Required unless using --vectors / --reasoning flags. The JSON object holds the full assessment payload — `vectors`, `reasoning`, optional `session_id`, plus PREFLIGHT-only `task_context` / `work_type` / `domain` / `criticality`. Example: `empirica preflight-submit - <<EOF\n{"vectors":{...}, "reasoning":"..."}\nEOF`
 - `--schema` — optional · flag
   Print the accepted input JSON schema and exit (use this to learn the payload shape)
@@ -257,7 +257,7 @@ Run an epistemic check WITHOUT submitting it as the gate decision. Use this to p
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path, or "-" to read JSON from stdin (AI-first mode). Required unless using --vectors / --reasoning flags. The JSON object holds the full assessment payload — `vectors`, `reasoning`, optional `session_id`, plus PREFLIGHT-only `task_context` / `work_type` / `domain` / `criticality`. Example: `empirica preflight-submit - <<EOF\n{"vectors":{...}, "reasoning":"..."}\nEOF`
 - `--session-id` — optional
   Session UUID (legacy flag-based mode). Normally auto-derived from the active transaction file; only needed when running outside a transaction or against a specific session_id.
@@ -278,7 +278,7 @@ Submit a check assessment AND apply the gate decision. Pass `decision`=`proceed`
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path, or "-" to read JSON from stdin (AI-first mode). Required unless using --vectors / --reasoning flags. The JSON object holds the full assessment payload — `vectors`, `reasoning`, optional `session_id`, plus PREFLIGHT-only `task_context` / `work_type` / `domain` / `criticality`. Example: `empirica preflight-submit - <<EOF\n{"vectors":{...}, "reasoning":"..."}\nEOF`
 - `--session-id` — optional
   Session UUID (legacy flag-based mode). Normally auto-derived from the active transaction file; only needed when running outside a transaction or against a specific session_id.
@@ -303,7 +303,7 @@ Close the epistemic transaction. Records final vectors + a reasoning narrative d
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path, or "-" to read JSON from stdin (AI-first mode). Required unless using --vectors / --reasoning flags. The JSON object holds the full assessment payload — `vectors`, `reasoning`, optional `session_id`, plus PREFLIGHT-only `task_context` / `work_type` / `domain` / `criticality`. Example: `empirica preflight-submit - <<EOF\n{"vectors":{...}, "reasoning":"..."}\nEOF`
 - `--session-id` — optional
   Session UUID (legacy flag-based mode). Normally auto-derived from the active transaction file; only needed when running outside a transaction or against a specific session_id.
@@ -326,7 +326,7 @@ Create a new goal — the unit of tracked work. One per coherent deliverable: a 
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path or "-" for stdin (AI-first mode)
 - `--session-id` — optional
   Session ID (auto-derived from active transaction)
@@ -630,7 +630,7 @@ Log a discovery — something concrete you NOW know that wasn't obvious before. 
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin (AI-first mode)
 - `--project-id` — optional
   Project UUID
@@ -702,7 +702,7 @@ Log an open question — something you'd need to know before acting confidently,
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin (AI-first mode)
 - `--project-id` — optional
   Project UUID
@@ -814,7 +814,7 @@ Log an approach that didn't work. Use when you tried something and the result ru
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin (AI-first mode)
 - `--project-id` — optional
   Project UUID
@@ -869,7 +869,7 @@ Log a belief you're acting on without verification. Use when proceeding requires
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin (AI-first mode)
 - `--project-id` — optional
   Project UUID
@@ -918,7 +918,7 @@ Log a deliberate choice between alternatives. Use at every fork: which library, 
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin (AI-first mode)
 - `--project-id` — optional
   Project UUID
@@ -1028,7 +1028,7 @@ Jot a quick note-to-self while in flow — a scratchpad for things to check on a
 
 **Arguments:**
 
-- `text` — **required**
+- `text` — optional
   The note text (positional, the common case)
 - `--text` — optional
   The note text (flag form, for MCP/scripts)
@@ -1117,7 +1117,7 @@ Show one source or artifact where you are: in the cockpit's artifacts pane, in y
 
 **Arguments:**
 
-- `ref` — **required** · type=`list`
+- `ref` — optional · type=`list`
   Source or artifact id (or a unique prefix, 8+ chars). Several (up to 20) go to the phone or --share-with as one message with a list, all or nothing
 - `--id` — optional
   The same id, as a flag
@@ -1291,7 +1291,7 @@ Log ≥3 connected artifacts in one call instead of N individual *-log invocatio
 
 **Arguments:**
 
-- `config` — **required** · default=`-`
+- `config` — optional · default=`-`
   JSON file or - for stdin (default: stdin)
 - `--schema` — optional · flag
   Print the input JSON schema and exit (use this to learn the shape)
@@ -1310,7 +1310,7 @@ Close multiple open artifacts (unknowns, assumptions, goals) in one call. Typica
 
 **Arguments:**
 
-- `config` — **required** · default=`-`
+- `config` — optional · default=`-`
   JSON file or - for stdin (default: stdin)
 - `--schema` — optional · flag
   Print the input JSON schema and exit
@@ -1325,7 +1325,7 @@ Remove stale, duplicate, or test-noise artifacts from the ledger. Unlike resolve
 
 **Arguments:**
 
-- `config` — **required** · default=`-`
+- `config` — optional · default=`-`
   JSON file or - for stdin (default: stdin)
 - `--schema` — optional · flag
   Print the input JSON schema and exit
@@ -1342,7 +1342,7 @@ Correct FIELDS on existing artifacts — impact, subject, visibility, and above 
 
 **Arguments:**
 
-- `config` — **required** · default=`-`
+- `config` — optional · default=`-`
   JSON file or - for stdin (default: stdin)
 - `--project-id` — optional
   Correct artifacts in another practice (its name or UUID), e.g. snooze a goal created there with goals-create --project-id. Lessons are refused with it: they live outside a practice's database
@@ -1383,7 +1383,7 @@ Batched investigation: reads + greps + globs + investigate in one call
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path, or "-" for stdin (AI-first mode)
 - `--intent` — optional
   One-line investigation goal (alternative to JSON config)
@@ -1776,7 +1776,7 @@ Create + register a new local practice/practitioner in one command
 
 **Arguments:**
 
-- `name` — **required**
+- `name` — optional
   ai_id / directory name for the new practice
 - `--from-protocol` — optional
   Provision the practices a workflow protocol lists (as /ewm-interview or the web onboarding writes it, schema workflow-protocol 0.3.0 or 0.4.0) instead of NAME. The file is validated first and nothing runs when it is invalid. Each practice gets its own type, description, domain, harness and model. Tenant, org, Forgejo and the cockpit profile come from this command's flags and the sign-in, never from the file: a profile requests practices, it grants nothing. Suggested skills are listed, never installed
@@ -1924,7 +1924,7 @@ Set active engagement for current transaction (auto-links all artifacts)
 
 **Arguments:**
 
-- `engagement_id` — **required**
+- `engagement_id` — optional
   Engagement UUID or name
 - `--clear` — optional · flag
   Clear active engagement
@@ -2004,7 +2004,7 @@ Show one entity's full record plus membership edges (incoming and outgoing). Pas
 
 **Arguments:**
 
-- `entity` — **required**
+- `entity` — optional
   Entity reference as "type:id" (or use --type + --id)
 - `--type` — optional
   Entity type (alternative to positional)
@@ -2019,7 +2019,7 @@ BFS the membership graph from a starting entity, following edges in both directi
 
 **Arguments:**
 
-- `entity` — **required**
+- `entity` — optional
   Start entity as "type:id" (or use --type + --id)
 - `--type` — optional
   Entity type (alternative to positional)
@@ -2080,7 +2080,7 @@ Delete an entity. Default is a reversible soft-archive (status='archived' + clos
 
 **Arguments:**
 
-- `entity` — **required**
+- `entity` — optional
   Entity as "type:id" (or use --type + --id)
 - `--type` — optional
   Entity type (alternative to positional)
@@ -2281,9 +2281,9 @@ Configure sync settings (remote, visibility, provider)
 
 **Arguments:**
 
-- `key` — **required**
+- `key` — optional
   Config key to get/set (enabled, remote, visibility, provider)
-- `value` — **required**
+- `value` — optional
   Value to set
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format
@@ -2504,7 +2504,7 @@ Create handoff report: epistemic (with CASCADE deltas) or planning (documentatio
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file path or "-" for stdin (AI-first mode)
 - `--session-id` — optional
   Session UUID (auto-derived from active transaction)
@@ -2842,7 +2842,7 @@ Show artifacts (git notes under refs/notes/empirica/*) anchored to commits
 
 **Arguments:**
 
-- `commit` — **required**
+- `commit` — optional
   Commit SHA or ref (default mode)
 - `--range` — optional
   Git rev range, e.g. HEAD~10..HEAD
@@ -3032,7 +3032,7 @@ Show or set the Sentinel mode and the out-of-loop budget
 
 **Arguments:**
 
-- `value` — **required** · type=`choice` · choices={strict, discipline, off}
+- `value` — optional · type=`choice` · choices={strict, discipline, off}
   The mode to set
 - `--max-act-without-gate` — optional · type=`int`
   Acts allowed outside a transaction per prompt before PREFLIGHT is required (0 to 1000)
@@ -3624,7 +3624,7 @@ Set/show/clear the human-readable label for an instance
 
 - `instance_id` — **required**
   Target instance_id
-- `label` — **required**
+- `label` — optional
   New label (omit to show current value)
 - `--clear` — optional · flag
   Clear the manual label (revert to project basename)
@@ -4541,7 +4541,7 @@ Image metadata assessment (PIL, no models) for one image or a deck
 
 **Arguments:**
 
-- `image` — **required**
+- `image` — optional
   Path to one image file
 - `--pattern` — optional
   Glob of slide images to assess as a deck (instead of one image)
@@ -4912,9 +4912,9 @@ Configuration management
 
 **Arguments:**
 
-- `key` — **required**
+- `key` — optional
   Configuration key (dot notation, e.g., routing.default_strategy)
-- `value` — **required**
+- `value` — optional
   Value to set (if key provided)
 - `--init` — optional · flag
   Initialize configuration (replaces config-init)
@@ -5026,7 +5026,7 @@ Provision a managed Forgejo remote for a project (operator / self-hosting power-
 
 **Arguments:**
 
-- `path` — **required** · default=`.`
+- `path` — optional · default=`.`
   Project root path (default: current directory)
 - `--rotate` — optional · flag
   Mint a fresh access token (revokes the prior) — also the way to re-push an already-published project.
@@ -5135,7 +5135,7 @@ Show health table across mesh instances (green/yellow/red + reason)
 
 **Arguments:**
 
-- `instance` — **required**
+- `instance` — optional
   ai_id (default: enumerate all installed listener services)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
 
@@ -5193,7 +5193,7 @@ Live tail loop_fires.log filtered by instance(s)
 
 **Arguments:**
 
-- `instance` — **required**
+- `instance` — optional
   ai_id (default: tail all installed instances)
 - `--here` — optional · flag
   This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints nothing when the folder is no practice or the practice has no wake source (no listener, no local server)
@@ -5318,7 +5318,7 @@ Reply to a message
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin
 - `--message-id` — optional
   Original message ID (required)
@@ -5342,7 +5342,7 @@ Send message to another agent via git notes
 
 **Arguments:**
 
-- `config` — **required**
+- `config` — optional
   JSON config file or - for stdin (AI-first mode)
 - `--from-ai-id` — optional
   Sender AI ID (optional, default: claude-code)
@@ -5463,9 +5463,9 @@ Read or set a practice's state (active, standby, dormant); with no state, prints
 
 **Arguments:**
 
-- `name` — **required**
+- `name` — optional
   The practice (its ai_id); default: the practice of this folder
-- `state` — **required** · type=`choice` · choices={active, standby, dormant}
+- `state` — optional · type=`choice` · choices={active, standby, dormant}
   The state to set
 - `--until` — optional
   YYYY-MM-DD: the state lapses to active after this date
@@ -5482,7 +5482,7 @@ Atomic single-project register: read .empirica/project.yaml at PATH, dual-write 
 
 **Arguments:**
 
-- `path` — **required** · default=`.`
+- `path` — optional · default=`.`
   Project root path (default: current directory)
 - `--no-cortex` — optional · flag
   Stop after local writes (workspace.db + registry.yaml). Use offline-first or when cortex is down.
