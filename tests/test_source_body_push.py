@@ -7,8 +7,13 @@ readable local content + cortex configured. Best-effort, never raises.
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import urllib.error
+import urllib.request
 from unittest.mock import patch
+
+import pytest
 
 import empirica.cli.command_handlers.sources_reconcile_commands as rc
 
@@ -62,17 +67,53 @@ def test_uploads_small_body(tmp_path):
     assert res["cortex_uuid"] == "cx1"  # stamped on the result
 
 
-def test_push_helper_no_raise_on_network_error():
-    """_push_source_body_to_cortex must never raise — returns a status dict."""
-    res = rc._push_source_body_to_cortex(
-        "http://127.0.0.1:9",  # nothing listening
-        "k",
-        "cx1",
-        b"data",
-        "text/plain",
-    )
-    assert res["pushed"] is False
-    assert "error" in res
+def _raises(exc):
+    def fake(req, timeout=None):
+        raise exc
+
+    return fake
+
+
+def _http_error(code, body):
+    import io
+    import urllib.error
+
+    return urllib.error.HTTPError("http://c/v1/sources/cx1/body", code, "x", {}, io.BytesIO(json.dumps(body).encode()))
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        urllib.error.URLError("connection refused"),
+        TimeoutError("timed out"),
+        ConnectionResetError("reset"),
+        OSError("network unreachable"),
+    ],
+)
+def test_push_helper_never_raises_and_says_why_on_a_network_error(monkeypatch, exc):
+    """_push_source_body_to_cortex must never raise: it returns a status dict (injected failures: no socket is opened, so the
+    answer does not depend on what listens on this machine)."""
+    monkeypatch.setattr(urllib.request, "urlopen", _raises(exc))
+    res = rc._push_source_body_to_cortex("http://c", "k", "cx1", b"data", "text/plain")
+    assert res["pushed"] is False and type(exc).__name__ in res["error"]
+
+
+def test_a_409_hash_mismatch_is_named_not_swallowed(monkeypatch):
+    """Cortex checks an upload against the hash registered on the row; a changed file's body is refused with
+    hash_mismatch (2026-12-21). The answer used to be 'HTTP 409', which hid the cause."""
+    body = {"error": "hash_mismatch", "expected_body_hash": "b8b7", "uploaded_body_hash": "fd1f"}
+    monkeypatch.setattr(urllib.request, "urlopen", _raises(_http_error(409, body)))
+    res = rc._push_source_body_to_cortex("http://c", "k", "cx1", b"data", "text/plain")
+    assert res["pushed"] is False and res["status"] == 409 and res["error"] == "hash_mismatch"
+
+
+def test_an_error_without_a_readable_body_still_reports_the_status(monkeypatch):
+    import io
+
+    err = urllib.error.HTTPError("http://c", 502, "bad gateway", {}, io.BytesIO(b"<html>not json</html>"))
+    monkeypatch.setattr(urllib.request, "urlopen", _raises(err))
+    res = rc._push_source_body_to_cortex("http://c", "k", "cx1", b"data", "text/plain")
+    assert res["pushed"] is False and res["status"] == 502 and "502" in res["error"]
 
 
 # --- cortex keeps bodies up to 50 MB except audio and video (prop_xoa7dczy, cortex 2cd39c22) --------------------------

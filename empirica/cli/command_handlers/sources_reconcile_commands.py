@@ -92,7 +92,9 @@ def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: 
         with urllib.request.urlopen(req, timeout=_upload_timeout(len(content))) as resp:
             return {"pushed": True, "status": resp.status, "size_bytes": len(content)}
     except urllib.error.HTTPError as e:
-        if e.code in (413, 415):  # too_large carries limit_bytes; pointer_only for audio and video (cortex 2cd39c22)
+        if (
+            e.code in (409, 413, 415)
+        ):  # too_large carries limit_bytes; pointer_only for audio and video (cortex 2cd39c22); 409 is hash_mismatch: the row's registered hash is not this body's
             try:
                 body = json.loads(e.read().decode("utf-8") or "{}")
             except Exception:
