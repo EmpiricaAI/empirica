@@ -84,6 +84,30 @@ def _claude_ancestors() -> set[str]:
     return pids
 
 
+def _process_start_time(pid: str) -> float | None:
+    """Epoch seconds a process started, from /proc (Linux); None where it cannot be read."""
+    try:
+        boot = next(
+            float(line.split()[1]) for line in Path("/proc/stat").read_text().splitlines() if line.startswith("btime ")
+        )
+        fields = Path(f"/proc/{int(pid)}/stat").read_text().rsplit(")", 1)[1].split()
+        return boot + int(fields[19]) / os.sysconf("SC_CLK_TCK")  # field 22 of stat; 20th after the comm field
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def _started_before_plugin_monitor(claude_pids) -> bool:
+    """Whether every Claude process here started before the plugin declared its inbox monitor, so none of them runs it.
+    A long-running session from before the upgrade would otherwise wait the full 3 s at each start and compaction for a
+    follower that cannot come (1.20.0 sweep, measured on a 23-day-old session). Unknown reads as False: keep waiting."""
+    try:
+        declared = (Path(__file__).resolve().parent.parent / "monitors" / "monitors.json").stat().st_mtime
+    except OSError:
+        return False
+    starts = [_process_start_time(pid) for pid in claude_pids]
+    return bool(starts) and all(t is not None and t < declared for t in starts)
+
+
 def _plugin_follower_running(instance_id: str) -> bool:
     """Whether this Claude process already runs a follower for ``instance_id`` (the plugin monitor, or an earlier arm before a
     /clear), read from its flock (wake_tail.claim_follower). The plugin monitor starts about 0.2 s after this hook
@@ -99,6 +123,8 @@ def _plugin_follower_running(instance_id: str) -> bool:
         if not claude_pids:
             return False
         waits = 30 if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" else 0
+        if waits and _started_before_plugin_monitor(claude_pids):
+            waits = 0  # a Claude process older than the plugin's monitors.json never loaded it: nothing to wait for
         for i in range(waits + 1):
             if any(follower_running(instance_id, pid) for pid in claude_pids):
                 return True

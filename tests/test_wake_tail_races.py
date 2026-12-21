@@ -152,3 +152,53 @@ def test_the_cli_arm_hook_waits_long_enough_for_a_slow_starting_plugin_monitor(h
     monkeypatch.setenv("CLAUDE_PID", "4242")
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
     assert hook._plugin_follower_running("lab") is True
+
+
+def test_a_claude_process_older_than_the_plugin_monitor_is_not_waited_for(home, monkeypatch):
+    import importlib.util
+    import sys
+    import time
+
+    hooks = Path(__file__).parent.parent / "empirica" / "plugins" / "claude-code-integration" / "hooks"
+    sys.path.insert(0, str(hooks.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("monitor_arm_old", hooks / "session-monitor-arm.py")
+    hook = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(hook)
+    except SystemExit:
+        pass
+    calls = {"n": 0}
+
+    def running(ai_id, pid):
+        calls["n"] += 1
+        return False
+
+    monkeypatch.setattr(wake_tail, "follower_running", running)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+    monkeypatch.setattr(hook, "_process_start_time", lambda pid: 0.0)  # started long before monitors.json
+    assert hook._plugin_follower_running("lab") is False and calls["n"] == 1
+    calls["n"] = 0
+    monkeypatch.setattr(hook, "_process_start_time", lambda pid: None)  # unknown: keep waiting
+    assert hook._plugin_follower_running("lab") is False and calls["n"] == 31
+
+
+def test_this_process_start_time_is_read_from_proc():
+    import importlib.util
+    import os
+    import sys
+    import time
+
+    if not Path("/proc/self/stat").exists():
+        pytest.skip("no /proc")
+    hooks = Path(__file__).parent.parent / "empirica" / "plugins" / "claude-code-integration" / "hooks"
+    sys.path.insert(0, str(hooks.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("monitor_arm_start", hooks / "session-monitor-arm.py")
+    hook = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(hook)
+    except SystemExit:
+        pass
+    started = hook._process_start_time(str(os.getpid()))
+    assert started is not None and started <= time.time() + 1 and started > time.time() - 7 * 86400
