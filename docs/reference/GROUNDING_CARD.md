@@ -24,6 +24,10 @@ Counts and vectors only, never artifact text:
 
 `calibration.window` is what `empirica grounding-export --ai-id <practice>` prints for that practice.
 
+Since goal 7274bd25 the card also carries `profile`: what the practice declares about itself in `.empirica/project.yaml`
+(`description`, `domain`, `tags`, `expertise`), only the keys present, so a peer can read its specialisation before addressing
+it. It is declared text, never artifact content.
+
 ## When it is sent
 
 - **Automatically**, by the practice's listener on its heartbeat cycle, when the practice has closed a transaction

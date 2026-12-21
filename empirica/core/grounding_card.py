@@ -96,6 +96,20 @@ def epistemic_counts(conn, project_id: str | None) -> dict[str, int | None]:
     }  # fmt: skip
 
 
+def declared_profile(cfg: dict[str, Any]) -> dict[str, Any]:
+    """What the practice says it is, from project.yaml: description, domain, tags, expertise (goal 7274bd25, so peers can
+    read a practice's specialisation before addressing it). Only the keys present; text, never artifact content."""
+    out: dict[str, Any] = {}
+    for key in ("description", "domain", "expertise"):
+        value = cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            out[key] = value.strip()[:600]
+    tags = cfg.get("tags")
+    if isinstance(tags, list):
+        out["tags"] = [str(t) for t in tags if str(t).strip()][:20]
+    return out
+
+
 def build_card(
     practice: str, summary: dict[str, Any], counts: dict[str, Any], now: float | None = None
 ) -> dict[str, Any]:
@@ -218,6 +232,9 @@ def push_card(
     if not canonical:
         return _record(key, {"pushed": False, "reason": f"Cortex's roster does not name {ai_id} for this sign-in"})
     card = build_card(canonical, summary, counts)
+    profile = declared_profile(cfg)
+    if profile:
+        card["profile"] = profile
     body = json.dumps(card).encode()
     if len(body) > MAX_BYTES:
         return {

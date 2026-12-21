@@ -143,3 +143,13 @@ def test_the_heartbeat_cycle_pushes_its_practices_card_and_survives_a_failure():
     )
     unscoped.emit_once()
     assert calls == ["lab"]  # a box-wide emitter pushes no card
+
+
+def test_the_card_carries_the_practices_declared_profile_and_nothing_else_of_project_yaml():
+    """goal 7274bd25: peers read what a practice does before addressing it."""
+    cfg = {"description": "Core of Empirica", "domain": "software", "tags": ["cli", "mesh"], "expertise": "transactions, hooks",
+           "org_id": "org-a", "project_id": "p1", "owners": ["x"]}  # fmt: skip
+    assert gc.declared_profile(cfg) == {
+        "description": "Core of Empirica", "domain": "software", "expertise": "transactions, hooks", "tags": ["cli", "mesh"]
+    }  # fmt: skip
+    assert gc.declared_profile({"ai_id": "lab"}) == {}
