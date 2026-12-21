@@ -171,6 +171,11 @@ shadows the global one here; say so if one exists).
 **Shape:** the contract is `empirica/schemas/workflow_protocol.schema.json` (0.5.0; 0.3.0 and 0.4.0 documents stay valid); a field it does not define is
 refused. Omit blocks with nothing in them.
 
+**Optional `cockpit` section** (declare `schema_version: "0.5.0"`): `tabs` (practices, sites, monitor, artifacts, settings), `sites`
+(`{name, url}`, https only) and `practices` (`{practice, launch}` with `launch` one of `claude`, `codex`, `ecodex`). Add it only when the
+person asks for a cockpit layout: it requests a layout and carries no command. `empirica provision-practice --from-protocol FILE
+--cockpit-profile NAME` builds the profile from it and never replaces one that exists.
+
 ```yaml
 schema_version: "0.4.0"
 
