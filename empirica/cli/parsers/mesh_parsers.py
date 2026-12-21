@@ -103,6 +103,12 @@ def add_mesh_parsers(subparsers) -> None:
         help="This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints "
         "nothing when the folder is no practice or the practice has no wake source (no listener, no local server)",
     )
+    tail.add_argument(
+        "--feed",
+        metavar="NAME",
+        help="Follow ~/.empirica/feeds/NAME.log instead (a plain name, never a path): another practice's event feed, such as "
+        "autonomy's fleet board, for a plugin monitor. Silent start, one line per event, idles while the file is absent",
+    )
 
     # migrate-topics
     migrate = mesh_subs.add_parser(

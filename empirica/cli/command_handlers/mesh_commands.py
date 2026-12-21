@@ -952,27 +952,29 @@ def _this_practice_with_a_wake_source() -> str | None:
     return None
 
 
-def handle_mesh_tail_command(args) -> int:
-    """The wake lines for the instance(s) as they are written, from the log's current end. It is the session Monitor's
-    command: core follows the file itself (wake_tail.follow_from_end), so no tail replays the log and the Sentinel reads a
-    plain verb (prop_zipslstpsbhbxmtt7o6fh7l62i). A log that does not exist yet is waited for."""
-    target = getattr(args, "instance", None)
-    if getattr(args, "here", False):
-        target = _this_practice_with_a_wake_source()
-        if not target:
-            # Nothing to follow here. As the plugin monitor, even a quiet exit is reported to the model and costs a turn
-            # (prop_fhe54sdkdrfpfos465etaagyfi), so idle until the Claude process ends; at a terminal, just return.
-            from empirica.core.loop_scheduler.wake_tail import idle_until_claude_exits
+_FEED_SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 
-            idle_until_claude_exits()
-            return 0
-    instances = [target] if target else _enumerate_instances()
-    if not instances:
-        sys.stderr.write("no instances to tail\n")
+
+def _follow_feed(slug: str, combined: bool = False) -> int:
+    """`mesh tail --feed <slug>`: every line appended to ~/.empirica/feeds/<slug>.log (goal a6a8be21; agreed with
+    autonomy and cortex 2026-12-21: the fleet-board monitor of Cortex's plugin, under the allowlisted `mesh tail`). The
+    slug is a plain name, never a path; the rest is the inbox follower's contract: silent start at the end, one line per
+    event, nothing on stderr, idle while the file is absent, one follower per feed per Claude process."""
+    if combined:
+        sys.stderr.write("--feed follows a feed file; it does not combine with an instance or --here\n")
         return 1
-    pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
-    if sys.stderr.isatty():  # a person at a terminal; as the session Monitor any stderr reads as a possible failure
-        sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
+    if not (isinstance(slug, str) and _FEED_SLUG.fullmatch(slug)):
+        sys.stderr.write(f"--feed takes a plain name ([a-z0-9][a-z0-9_-]{{0,39}}), not {slug!r}\n")
+        return 1
+    from pathlib import Path
+
+    return _follow_lines(Path.home() / ".empirica" / "feeds" / f"{slug}.log", f"feed-{slug}", keep=None)
+
+
+def _follow_lines(path, lock_name: str | None, keep) -> int:
+    """Follow ``path`` from its end and write each line (each matching ``keep``, when given) to stdout, holding this
+    Claude process's follower lock for ``lock_name``; idle instead of exiting when another follower holds it. Shared by
+    the inbox (loop_fires.log) and `--feed`."""
     import os
 
     from empirica.core.loop_scheduler.wake_tail import (
@@ -983,7 +985,7 @@ def handle_mesh_tail_command(args) -> int:
         release_follower,
     )
 
-    lock = claim_follower(instances[0]) if len(instances) == 1 else None
+    lock = claim_follower(lock_name) if lock_name else None
     if lock is False:
         # Another follower in this Claude process already delivers this practice's wakes: idle rather than exit, since an
         # exit is reported to the model (prop_fhe54sdkdrfpfos465etaagyfi).
@@ -1009,8 +1011,8 @@ def handle_mesh_tail_command(args) -> int:
             except (ValueError, OSError):
                 pass  # not the main thread, or a platform without it
     try:
-        for line in follow_from_end(LOOP_FIRES_LOG, stop=gone):
-            if pattern.search(line):
+        for line in follow_from_end(path, stop=gone):
+            if keep is None or keep.search(line):
                 sys.stdout.write(line)
                 sys.stdout.flush()
     except (KeyboardInterrupt, BrokenPipeError):
@@ -1018,6 +1020,33 @@ def handle_mesh_tail_command(args) -> int:
     finally:
         release_follower(lock)
     return 0
+
+
+def handle_mesh_tail_command(args) -> int:
+    """The wake lines for the instance(s) as they are written, from the log's current end. It is the session Monitor's
+    command: core follows the file itself (wake_tail.follow_from_end), so no tail replays the log and the Sentinel reads a
+    plain verb (prop_zipslstpsbhbxmtt7o6fh7l62i). A log that does not exist yet is waited for."""
+    target = getattr(args, "instance", None)
+    feed = getattr(args, "feed", None)
+    if feed is not None:
+        return _follow_feed(feed, combined=bool(target or getattr(args, "here", False)))
+    if getattr(args, "here", False):
+        target = _this_practice_with_a_wake_source()
+        if not target:
+            # Nothing to follow here. As the plugin monitor, even a quiet exit is reported to the model and costs a turn
+            # (prop_fhe54sdkdrfpfos465etaagyfi), so idle until the Claude process ends; at a terminal, just return.
+            from empirica.core.loop_scheduler.wake_tail import idle_until_claude_exits
+
+            idle_until_claude_exits()
+            return 0
+    instances = [target] if target else _enumerate_instances()
+    if not instances:
+        sys.stderr.write("no instances to tail\n")
+        return 1
+    pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
+    if sys.stderr.isatty():  # a person at a terminal; as the session Monitor any stderr reads as a possible failure
+        sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
+    return _follow_lines(LOOP_FIRES_LOG, instances[0] if len(instances) == 1 else None, keep=pattern)
 
 
 # ── mesh migrate-topics ─────────────────────────────────────────────────
