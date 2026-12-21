@@ -20,8 +20,8 @@ SCHEMA_ID = f"https://getempirica.com/schemas/workflow-protocol/{SCHEMA_VERSION}
 #: The schema file's revision and its SHA-256. Every change to the file bumps the revision in its `$comment` and updates
 #: both here (a test fails otherwise), so a consumer that vendors the file can tell a stale copy from the hash alone
 #: (cortex's suggestion, 2026-11-17).
-SCHEMA_REVISION = 6
-SCHEMA_SHA256 = "dc3a7c7a326724d04149ef442172cc86a51d143fc7ecad60c4eb9d5fb03d7674"
+SCHEMA_REVISION = 7
+SCHEMA_SHA256 = "e3e04583751048d5bf0b8fee3406a37c5466551ee3af80f4bd19f467ffa17339"
 
 
 @lru_cache(maxsize=1)

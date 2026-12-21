@@ -267,3 +267,21 @@ def test_the_cockpit_section_is_closed(bad):
 def test_the_caps_hold():
     assert _with_cockpit({"sites": [{"url": f"https://x{i}.example", "name": "n"} for i in range(21)]})
     assert _with_cockpit({"practices": [{"practice": f"p{i}", "launch": "claude"} for i in range(41)]})
+
+
+@pytest.mark.parametrize("version", ["0.3.0", "0.4.0"])
+def test_a_cockpit_section_requires_schema_0_5_0(version):
+    """Cortex measured (prop_7mnsdmrqgb) that the section validated under 0.4.0 although the schema says a document
+    using it declares 0.5.0, so an older reader could be handed a key it does not know."""
+    from empirica.core import workflow_protocol as wp
+
+    doc = {"schema_version": version, "user_profile": {"name": "Dana"}, "cockpit": {"tabs": ["practices"]}}
+    errors = wp.validate(doc)
+    assert errors and any("0.5.0" in e or "schema_version" in e for e in errors), errors
+
+
+def test_older_documents_without_a_cockpit_section_stay_valid():
+    from empirica.core import workflow_protocol as wp
+
+    for version in ("0.3.0", "0.4.0", "0.5.0"):
+        assert wp.validate({"schema_version": version, "user_profile": {"name": "Dana"}}) == []
