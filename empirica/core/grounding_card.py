@@ -80,7 +80,7 @@ def _count(cur, sql: str, params: tuple) -> int | None:
         return None  # a table this store does not have: unknown, not zero
 
 
-def epistemic_counts(conn, project_id: str | None) -> dict[str, int | None]:
+def epistemic_counts(conn, project_id: str | None) -> dict[str, int | str | None]:
     """The practice's open work, counted by type (numbers only)."""
     cur = conn.cursor()
     scope, p = ("project_id = ?", (project_id,)) if project_id else ("1 = 1", ())
@@ -93,7 +93,22 @@ def epistemic_counts(conn, project_id: str | None) -> dict[str, int | None]:
         "mistakes": _count(cur, f"SELECT COUNT(*) FROM mistakes_made WHERE {scope}", p),
         "goals_in_progress": _count(cur, f"SELECT COUNT(*) FROM goals WHERE {scope} AND status = 'in_progress' AND is_completed = 0", p),  # open-goal-ok: an exact status match, abandoned cannot count
         "goals_planned": _count(cur, f"SELECT COUNT(*) FROM goals WHERE {scope} AND status = 'planned' AND is_completed = 0", p),  # open-goal-ok: an exact status match, abandoned cannot count
+        # for David's phone brief (agreed with workspace and cortex 2026-12-21): how many, and how old the oldest; a
+        # falsifier's statement can name people, so no text leaves the practice
+        "falsifiers_open": _count(cur, f"SELECT COUNT(*) FROM falsifiers WHERE {scope} AND state = 'registered'", p),
+        "falsifier_oldest_open_at": _oldest_open_falsifier(cur, scope, p),
     }  # fmt: skip
+
+
+def _oldest_open_falsifier(cur, scope: str, params: tuple) -> str | None:
+    """ISO-8601 UTC registration time of the oldest open falsifier; None when there is none or no falsifiers table."""
+    try:
+        row = cur.execute(
+            f"SELECT MIN(registered_at) FROM falsifiers WHERE {scope} AND state = 'registered'", params
+        ).fetchone()
+        return datetime.fromtimestamp(float(row[0]), timezone.utc).isoformat() if row and row[0] is not None else None
+    except Exception:
+        return None
 
 
 def declared_profile(cfg: dict[str, Any]) -> dict[str, Any]:

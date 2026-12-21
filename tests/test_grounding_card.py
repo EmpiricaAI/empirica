@@ -189,3 +189,40 @@ def test_a_refused_push_waits_before_asking_cortex_again(practice, monkeypatch):
     puts = []
     result, _ = _push(practice, puts)
     assert result["pushed"] and len(puts) == 1
+
+
+def test_open_falsifiers_are_counted_with_the_oldest_ones_age_and_no_text():
+    """For David's phone brief (agreed with workspace and cortex 2026-12-21): a count and the oldest open falsifier's
+    registration time, ISO-8601 UTC; never the statement or query."""
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE falsifiers (id TEXT, project_id TEXT, statement TEXT, query TEXT, state TEXT, registered_at REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO falsifiers VALUES (?, 'P', 'SECRET STATEMENT naming Ann', 'SELECT 1', ?, ?)",
+        [("a", "registered", 1_790_000_000.0), ("b", "registered", 1_791_000_000.0), ("c", "survived", 1_780_000_000.0),
+         ("d", "tripped", 1_770_000_000.0)],
+    )  # fmt: skip
+    counts = gc.epistemic_counts(conn, "P")
+    assert counts["falsifiers_open"] == 2
+    assert counts["falsifier_oldest_open_at"] == "2026-09-21T14:13:20+00:00"
+    assert "SECRET" not in json.dumps(counts) and "Ann" not in json.dumps(counts)
+
+
+def test_a_store_without_falsifiers_reports_unknown_not_zero():
+    import sqlite3
+
+    counts = gc.epistemic_counts(sqlite3.connect(":memory:"), "P")
+    assert counts["falsifiers_open"] is None and counts["falsifier_oldest_open_at"] is None
+
+
+def test_no_open_falsifier_has_no_oldest():
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE falsifiers (id TEXT, project_id TEXT, state TEXT, registered_at REAL)")
+    conn.execute("INSERT INTO falsifiers VALUES ('c', 'P', 'survived', 1780000000.0)")
+    counts = gc.epistemic_counts(conn, "P")
+    assert counts["falsifiers_open"] == 0 and counts["falsifier_oldest_open_at"] is None

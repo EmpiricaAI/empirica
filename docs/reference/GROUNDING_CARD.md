@@ -15,7 +15,8 @@ Counts and vectors only, never artifact text:
   "topic": "practice_state_card", "version": 2,
   "practice": "<org>.<tenant>.<practice>", "as_of": "<ISO time>",
   "epistemic": {"findings_open": 0, "unknowns_open": 0, "assumptions_unverified": 0, "decisions": 0,
-                "dead_ends": 0, "mistakes": 0, "goals_in_progress": 0, "goals_planned": 0},
+                "dead_ends": 0, "mistakes": 0, "goals_in_progress": 0, "goals_planned": 0,
+                "falsifiers_open": 0, "falsifier_oldest_open_at": "<ISO time or null>"},
   "calibration": {"source_key": "grounding_export", "window": {
     "self_assessed_13": {}, "grounded_13": {}, "divergence": {}, "holistic_calibration_score": 0.0,
     "evidence_count": 0, "last_updated": 0, "staleness_seconds": 0}},
