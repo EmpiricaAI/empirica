@@ -1,0 +1,115 @@
+{
+  "catalogue": "empirica-practice-catalogue",
+  "revision": 1,
+  "presets": [
+    {
+      "id": "solo-builder",
+      "title": "Solo builder",
+      "for": "one person shipping software",
+      "templates": [
+        "builder",
+        "research",
+        "support"
+      ]
+    },
+    {
+      "id": "researcher",
+      "title": "Researcher",
+      "for": "questions in, findings and write-ups out",
+      "templates": [
+        "research",
+        "writer",
+        "coordinator",
+        "support"
+      ]
+    },
+    {
+      "id": "consultant",
+      "title": "Consultant",
+      "for": "client engagements backed by research and writing",
+      "templates": [
+        "engagement",
+        "research",
+        "writer",
+        "coordinator",
+        "support"
+      ]
+    },
+    {
+      "id": "small-team",
+      "title": "Small team",
+      "for": "a product with live systems and someone coordinating the work",
+      "templates": [
+        "builder",
+        "operations",
+        "coordinator",
+        "support"
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "coordinator",
+      "title": "Coordinator",
+      "for": "plans across your other practices, hands each its part, and follows up",
+      "type": "operations",
+      "domain": "operations"
+    },
+    {
+      "id": "support",
+      "title": "System support",
+      "for": "looks after your machine and tools: installs, updates, backups, finding what broke",
+      "type": "infrastructure",
+      "domain": "operations"
+    },
+    {
+      "id": "builder",
+      "title": "Builder",
+      "for": "builds and maintains one codebase or product; one practice per codebase",
+      "type": "service",
+      "domain": "default"
+    },
+    {
+      "id": "writer",
+      "title": "Writing",
+      "for": "drafts, edits and fact-checks documents, posts and reports",
+      "type": "content",
+      "domain": "docs"
+    },
+    {
+      "id": "outreach",
+      "title": "Outreach",
+      "for": "prospects, follow-ups and campaigns, with every message waiting for your approval",
+      "type": "content",
+      "domain": "marketing"
+    },
+    {
+      "id": "engagement",
+      "title": "Client engagement",
+      "for": "one client's work, kept apart from everything else; one practice per client",
+      "type": "engagement",
+      "domain": "consulting"
+    },
+    {
+      "id": "operations",
+      "title": "Operations",
+      "for": "runs and watches live systems and servers, including ones on other machines",
+      "type": "operations",
+      "domain": "remote-ops"
+    },
+    {
+      "id": "analyst",
+      "title": "Analysis",
+      "for": "works with your data: pipelines, analyses and the reports that come out of them",
+      "type": "data",
+      "domain": "research"
+    },
+    {
+      "id": "research",
+      "title": "Research",
+      "for": "investigates questions and keeps what it learns for your other practices to find",
+      "type": "research",
+      "domain": "research"
+    }
+  ]
+}

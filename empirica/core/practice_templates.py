@@ -15,6 +15,14 @@ from typing import Any
 CATALOG_PATH = Path(__file__).resolve().parent.parent / "config" / "practice_templates.yaml"
 
 
+#: The catalogue published as data (goal 989d17b2): presets and templates with their public fields only, for Cortex to vendor
+#: and the Team app's setup form to read. Generated from the yaml above; a test fails when either side changes alone. Change
+#: the yaml, run write_catalogue(), bump CATALOGUE_REVISION and set CATALOGUE_SHA256 to the new file's sha256.
+CATALOGUE_PATH = Path(__file__).resolve().parent.parent / "schemas" / "practice_catalogue.json"
+CATALOGUE_REVISION = 1
+CATALOGUE_SHA256 = "59173f1b5286001aff93fbaaf3002a4c6f3735238fc3b85fa427e26da07e1873"
+
+
 @lru_cache(maxsize=1)
 def catalog() -> dict[str, Any]:
     import yaml
@@ -38,6 +46,42 @@ def template_provides(type_: str | None, domain: str | None) -> list[str]:
 
 def presets() -> dict[str, dict]:
     return catalog().get("presets") or {}
+
+
+def catalogue_document() -> dict[str, Any]:
+    """The published catalogue: each preset (id, title, for, the template ids it holds) and each template (id, title, for,
+    type, domain). The yaml's starter plans, skills and suggestion hooks are core's own and are never published."""
+    return {
+        "catalogue": "empirica-practice-catalogue",
+        "revision": CATALOGUE_REVISION,
+        "presets": [
+            {
+                "id": pid,
+                "title": str(spec.get("title") or pid),
+                "for": str(spec.get("for") or ""),
+                "templates": [str(t) for t in spec.get("templates") or []],
+            }
+            for pid, spec in presets().items()
+        ],
+        "templates": [
+            {
+                "id": tid,
+                "title": str(spec.get("title") or tid),
+                "for": str(spec.get("for") or ""),
+                "type": str(spec.get("type") or ""),
+                "domain": str(spec.get("domain") or ""),
+            }
+            for tid, spec in templates().items()
+        ],
+    }
+
+
+def write_catalogue() -> Path:
+    """Regenerate the published file from the yaml (a maintainer's step, never run by the product)."""
+    import json
+
+    CATALOGUE_PATH.write_text(json.dumps(catalogue_document(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return CATALOGUE_PATH
 
 
 @dataclass(frozen=True)
