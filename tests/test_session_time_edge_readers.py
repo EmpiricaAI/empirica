@@ -79,3 +79,24 @@ def test_a_duration_is_never_negative(end):
     conn.execute("INSERT INTO sessions VALUES ('s', '2026-12-21T10:00:00+00:00', ?)", (end,))
     stand_in = cast("Any", types.SimpleNamespace(db=types.SimpleNamespace(conn=conn)))  # the method reads only self.db
     assert EpistemicHandoffReportGenerator._calculate_duration(stand_in, "s") == 0.0
+
+
+def test_a_rebuilt_stub_session_stores_zoned_utc_like_every_other_writer():
+    """sync rebuild creates stub sessions to satisfy foreign keys; it wrote datetime.utcnow().isoformat() (no zone) while
+    the changelog says every writer stores zoned UTC."""
+    from empirica.cli.command_handlers.sync_commands import _rebuild_ensure_sessions
+    from empirica.utils.session_times import zone_known
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE sessions (session_id TEXT PRIMARY KEY, ai_id TEXT, start_time TEXT, components_loaded INTEGER, project_id TEXT)"
+    )
+    adapter = types.SimpleNamespace(
+        execute=lambda sql, params=(): conn.execute(sql, params), commit=conn.commit, conn=conn
+    )
+    db = types.SimpleNamespace(adapter=adapter)
+    rebuilt = {"sessions": 0}
+    _rebuild_ensure_sessions(db, ["s1"], [[{"session_id": "s1", "project_id": "p1"}]], rebuilt)
+    assert rebuilt["sessions"] == 1  # the stub was written (the function swallows errors, so say it)
+    stored = conn.execute("SELECT start_time, project_id FROM sessions WHERE session_id = 's1'").fetchone()
+    assert stored[1] == "p1" and zone_known(stored[0]) is True

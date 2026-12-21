@@ -505,14 +505,20 @@ def _count_local_sources(db, project_id: str, practice_scope: bool = True) -> in
     return int(row[0] or 0)
 
 
+_CATALOGUE_PAGE = 1000  # Cortex clamps a catalogue page here
+
+
 def _rows_from_answer(data) -> list[dict] | None:
     """The catalogue rows in a Cortex answer, or None when the answer is not a complete list of them: a dict with no list of
     sources (an error body that came back 200) is not an empty catalogue, and a page with more behind it is not the whole one."""
     if isinstance(data, dict):
         if data.get("has_more"):
             return None
-        data = data.get("sources")
+        rows = data.get("sources")
+        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else None
     if not isinstance(data, list):
+        return None
+    if len(data) >= _CATALOGUE_PAGE:  # a bare list says nothing about more: a full page may be the first of several
         return None
     return [r for r in data if isinstance(r, dict)]
 

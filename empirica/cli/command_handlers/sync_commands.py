@@ -1482,7 +1482,7 @@ def _rebuild_ensure_projects(db, project_ids, now, rebuilt):
 
 def _rebuild_ensure_sessions(db, session_ids, all_items_lists, rebuilt):
     """Create stub session records to satisfy FK constraints."""
-    from datetime import datetime
+    from empirica.utils.session_times import stored_now
 
     for sid in session_ids:
         try:
@@ -1495,7 +1495,7 @@ def _rebuild_ensure_sessions(db, session_ids, all_items_lists, rebuilt):
                 if pid:
                     break
 
-            now_ts = datetime.utcnow().isoformat()
+            now_ts = stored_now()  # zoned UTC, the one convention every writer uses (1.20.2)
             db.adapter.execute(
                 "INSERT INTO sessions (session_id, ai_id, start_time, "
                 "components_loaded, project_id) VALUES (?, ?, ?, ?, ?)",

@@ -214,3 +214,14 @@ def test_the_dry_run_counts_the_bodies_of_pairs_a_real_run_would_adopt_and_push(
     )
     assert rc._pending_adoption_bodies(push_bodies=True, apply=True, confirmed=[{}]) == 0  # a real run: they are pushed
     assert rc._pending_adoption_bodies(push_bodies=False, apply=False, confirmed=[{}]) == 0
+
+
+def test_a_bare_list_as_long_as_a_full_page_is_not_trusted_as_complete():
+    """A list answer has no has_more. Cortex clamps a page at 1000 rows, so exactly 1000 may be the first page of more: rows
+    past it would be reported absent. Fewer than that is the whole catalogue."""
+    page = [{"source_id": str(i)} for i in range(1000)]
+    assert rc._rows_from_answer(page) is None
+    assert rc._rows_from_answer(page[:999]) == page[:999]
+    assert (
+        rc._rows_from_answer({"sources": page, "has_more": False}) == page
+    )  # a dict that says it is complete is believed

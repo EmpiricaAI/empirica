@@ -665,8 +665,10 @@ def _have(command: str) -> bool:
 
 def _pane_role(pane: str) -> str | None:
     """The tmux pane option @empirica_pane_role (the docs pane sets it on itself): '' when the pane has none, None when tmux
-    could not be asked (an option that is not set still answers); an unreadable role is never read as 'not docs'."""
-    out = _tmux("show-options", "-p", "-t", pane, "-v", "@empirica_pane_role")
+    could not be asked. Read by format expansion, not `show-options -v`: for an option that is not set, show-options exits 1
+    ('invalid option'), which _tmux reports as None, and a role that cannot be told from a failed call would skip every
+    ordinary pane. The format answers '' with exit 0 (verified on tmux 3.6)."""
+    out = _tmux("display-message", "-p", "-t", pane, "#{@empirica_pane_role}")
     return None if out is None else out.strip()
 
 
