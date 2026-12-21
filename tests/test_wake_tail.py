@@ -180,6 +180,7 @@ def test_mesh_tail_exits_quietly_when_this_claude_already_follows_the_practice(h
     from empirica.core.loop_scheduler.wake_tail import claim_follower
 
     monkeypatch.setenv("CLAUDE_PID", "4242")
+    monkeypatch.setattr(os, "execvp", lambda *a: None)  # the idle hand-over, not run in a test
     held = claim_follower("lab")
     assert held
     called = []
@@ -220,3 +221,64 @@ def test_the_plugin_declares_the_inbox_monitor_as_the_docs_define_it():
     (entry,) = entries
     assert set(entry) <= {"name", "command", "description", "when"} and {"name", "command", "description"} <= set(entry)
     assert entry["command"] == "empirica mesh tail --here"
+
+
+# ── idle, never exit, as the plugin monitor; no lock files left behind (prop_fhe54sdkdrfpfos465etaagyfi) ───────────────
+
+
+def test_here_with_nothing_to_follow_idles_until_claude_exits_instead_of_exiting(tmp_path, monkeypatch):
+    """A plugin monitor that exits, even 0 with no output, is reported to the model and costs a turn."""
+    from empirica.cli.command_handlers import mesh_commands as mc
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    execs = []
+    monkeypatch.setattr(os, "execvp", lambda prog, argv: execs.append(argv))
+    assert mc.handle_mesh_tail_command(_here_args()) == 0
+    assert execs == [["sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 30; done', "4242"]]
+
+
+def test_a_follower_finding_the_lock_held_idles_too(home, monkeypatch):
+    import types
+
+    from empirica.cli.command_handlers import mesh_commands as mc
+    from empirica.core.loop_scheduler.wake_tail import claim_follower
+
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    held = claim_follower("lab")
+    assert held
+    execs = []
+    monkeypatch.setattr(os, "execvp", lambda prog, argv: execs.append(argv))
+    assert mc.handle_mesh_tail_command(types.SimpleNamespace(instance="lab", here=False)) == 0
+    assert execs and execs[0][-1] == "4242"
+    held.close()
+
+
+def test_lock_files_of_dead_claude_processes_are_cleared_and_a_follower_removes_its_own(home, monkeypatch):
+    from empirica.core.loop_scheduler import wake_tail as wt
+
+    locks = home / ".empirica" / "locks"
+    locks.mkdir(parents=True)
+    dead, alive = locks / "mesh-tail.lab.999999.lock", locks / f"mesh-tail.lab.{os.getpid()}.lock"
+    dead.write_text("")
+    alive.write_text("")
+    monkeypatch.setattr(wt, "process_alive", lambda pid: str(pid) == str(os.getpid()))
+    handle = wt.claim_follower("other", {"CLAUDE_PID": str(os.getpid())})
+    assert not dead.exists() and alive.exists()
+    own = locks / f"mesh-tail.other.{os.getpid()}.lock"
+    assert own.exists()
+    wt.release_follower(handle)
+    assert not own.exists()
+
+
+def test_the_idle_loop_ends_when_its_process_does(tmp_path):
+    import subprocess
+    import time
+
+    target = subprocess.Popen(["sleep", "1"])
+    loop = subprocess.Popen(["sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done', str(target.pid)])
+    target.wait()
+    deadline = time.time() + 5
+    while loop.poll() is None and time.time() < deadline:
+        time.sleep(0.1)
+    assert loop.poll() == 0

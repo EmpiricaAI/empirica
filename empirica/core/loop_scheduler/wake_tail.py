@@ -98,6 +98,7 @@ def claim_follower(ai_id: str, environ=None):
     except ImportError:
         return None
     path = _lock_path(ai_id, claude_pid)
+    _clear_dead_locks(path.parent)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         handle = open(path, "a")  # noqa: SIM115 - held for the follower's life
@@ -140,3 +141,51 @@ def process_alive(pid: str | int | None) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _clear_dead_locks(folder: Path) -> None:
+    """Remove follower lock files whose Claude process is gone. The flock frees itself with its holder but the file stays,
+    one per Claude process that ever ran a follower, and pids recycle (mesh-support's probe, prop_fhe54sdkdrfpfos465etaagyfi)."""
+    try:
+        files = list(folder.glob("mesh-tail.*.lock"))
+    except OSError:
+        return
+    try:
+        import fcntl
+    except ImportError:
+        return
+    for f in files:
+        pid = f.name.rsplit(".", 2)[-2] if f.name.count(".") >= 3 else ""
+        if not pid.isdigit() or process_alive(pid):
+            continue
+        try:
+            with open(f, "a") as handle:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    continue  # held: a live follower's, whatever its pid says
+                f.unlink()
+        except OSError:
+            pass
+
+
+def release_follower(handle) -> None:
+    """Remove this follower's lock file and close it, on a clean exit."""
+    if not handle:
+        return
+    try:
+        Path(handle.name).unlink()
+    except OSError:
+        pass
+    handle.close()
+
+
+def idle_until_claude_exits(environ=None) -> None:
+    """Replace this process with a tiny shell loop that ends with the Claude process (``CLAUDE_PID``). A plugin monitor that
+    exits, even with status 0 and no output, is reported to the model, which spends a turn on it; idling costs nothing.
+    Returns only when there is no CLAUDE_PID (a person at a terminal), where exiting is fine."""
+    env = os.environ if environ is None else environ
+    claude_pid = (env.get("CLAUDE_PID") or "").strip()
+    if not claude_pid.isdigit():
+        return
+    os.execvp("sh", ["sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 30; done', claude_pid])  # noqa: S606 - a fixed loop, the pid is digits

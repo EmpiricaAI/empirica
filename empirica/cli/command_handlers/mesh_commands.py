@@ -960,7 +960,12 @@ def handle_mesh_tail_command(args) -> int:
     if getattr(args, "here", False):
         target = _this_practice_with_a_wake_source()
         if not target:
-            return 0  # the plugin monitor in a folder with nothing to follow: quiet, not a failure (prop_dl3nbhrk)
+            # Nothing to follow here. As the plugin monitor, even a quiet exit is reported to the model and costs a turn
+            # (prop_fhe54sdkdrfpfos465etaagyfi), so idle until the Claude process ends; at a terminal, just return.
+            from empirica.core.loop_scheduler.wake_tail import idle_until_claude_exits
+
+            idle_until_claude_exits()
+            return 0
     instances = [target] if target else _enumerate_instances()
     if not instances:
         sys.stderr.write("no instances to tail\n")
@@ -970,13 +975,20 @@ def handle_mesh_tail_command(args) -> int:
         sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
     import os
 
-    from empirica.core.loop_scheduler.wake_tail import claim_follower, follow_from_end, process_alive
+    from empirica.core.loop_scheduler.wake_tail import (
+        claim_follower,
+        follow_from_end,
+        idle_until_claude_exits,
+        process_alive,
+        release_follower,
+    )
 
     lock = claim_follower(instances[0]) if len(instances) == 1 else None
     if lock is False:
-        return (
-            0  # another follower in this Claude process already delivers this practice's wakes (plugin monitor or arm)
-        )
+        # Another follower in this Claude process already delivers this practice's wakes: idle rather than exit, since an
+        # exit is reported to the model (prop_fhe54sdkdrfpfos465etaagyfi).
+        idle_until_claude_exits()
+        return 0
     parent = os.getppid()
     claude_pid = os.environ.get("CLAUDE_PID")
 
@@ -992,6 +1004,8 @@ def handle_mesh_tail_command(args) -> int:
                 sys.stdout.flush()
     except (KeyboardInterrupt, BrokenPipeError):
         pass
+    finally:
+        release_follower(lock)
     return 0
 
 
