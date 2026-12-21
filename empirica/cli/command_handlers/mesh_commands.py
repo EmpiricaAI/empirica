@@ -997,6 +997,17 @@ def handle_mesh_tail_command(args) -> int:
         # and a quiet log would keep an orphan polling forever (mesh-support's probes, prop_dl3nbhrk, prop_ku3jtvgl).
         return os.getppid() != parent or (bool(claude_pid) and not process_alive(claude_pid))
 
+    import signal
+
+    def _stop(signum, _frame):
+        raise KeyboardInterrupt  # the harness stops a monitor by signal at /exit: run the finally that removes the lock
+
+    for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if sig is not None:
+            try:
+                signal.signal(sig, _stop)
+            except (ValueError, OSError):
+                pass  # not the main thread, or a platform without it
     try:
         for line in follow_from_end(LOOP_FIRES_LOG, stop=gone):
             if pattern.search(line):
