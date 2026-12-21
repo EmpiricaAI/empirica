@@ -112,8 +112,12 @@ def plan_switches(
         if bare_helper and several_teams:
             # Already on the helper, but without --org: on this machine it signs as the default team.
             row = {"name": name, "host": _host(cfg.get("url")) or None}
-            if name in names and org:
+            if name in names and org and token_valid:
                 row.update(action="switch", why=None)
+            elif name in names and org:
+                # 1.20.0 sweep: re-scoping skipped the token check, so a mistyped --org rewrote the connector to a team
+                # this machine holds no sign-in for, and the helper then refused to serve it
+                row.update(action="leave", why=f"this machine has no valid sign-in for team {org}; sign in to it first")
             else:
                 row.update(
                     action="leave",

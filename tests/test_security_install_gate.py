@@ -27,6 +27,26 @@ from empirica.core.security import install_gate as ig
         ("cargo add serde --features derive", [("cargo", "serde")]),
         ("go get github.com/spf13/cobra@v1.8.0", [("go", "github.com/spf13/cobra")]),
         ("cd x && sudo pip install foo; echo done", [("pypi", "foo")]),
+        # 1.20.0 sweep: prefixes with their own flags, global flags before the subcommand, wrappers, fetch-and-run
+        ("sudo -H pip install foo", [("pypi", "foo")]),
+        ("sudo -u root env FOO=1 pip install foo", [("pypi", "foo")]),
+        ("env -i PATH=/usr/bin pip3 install foo", [("pypi", "foo")]),
+        ("pip -q install foo", [("pypi", "foo")]),
+        ("pip --disable-pip-version-check --cache-dir /tmp/c install foo", [("pypi", "foo")]),
+        ("npm -g install foo", [("npm", "foo")]),
+        ("npm --prefix ./x i foo", [("npm", "foo")]),
+        ("cargo +nightly install foo", [("cargo", "foo")]),
+        ("yarn global add foo", [("npm", "foo")]),
+        ("bash -c 'pip install foo && echo ok'", [("pypi", "foo")]),
+        ('sh -lc "npm i foo"', [("npm", "foo")]),
+        ("npx cowsay hello", [("npm", "cowsay")]),
+        ("npx -y -p some-cli some-cli --help", [("npm", "some-cli")]),
+        ("bunx foo", [("npm", "foo")]),
+        ("pnpm dlx foo bar", [("npm", "foo")]),
+        ("uvx ruff check .", [("pypi", "ruff")]),
+        ("uvx --from black black .", [("pypi", "black")]),
+        ("pipx run black .", [("pypi", "black")]),
+        ("uv tool run black", [("pypi", "black")]),
     ],
 )
 def test_installs_are_recognised_with_their_names(command, expected):
@@ -48,6 +68,13 @@ def test_installs_are_recognised_with_their_names(command, expected):
         "pip list",
         "grep 'pip install foo' README.md",
         "echo npm install x",
+        "npx",
+        "npm -g ls",
+        "pip -q list",
+        "bash -c 'echo pip install foo'",
+        "env pip=1 ls",
+        "sudo -u pip ls install",
+        "npx ./local-script.js",
     ],
 )
 def test_what_is_not_a_registry_name_is_not_flagged(command):
@@ -162,3 +189,17 @@ def test_turning_the_seat_on_warns_when_the_settings_file_would_be_committed(tmp
     assert "git-ignored" in seat.set_seat(tmp_path, True, python="/p").get("warning", "")
     monkeypatch.setattr(seat, "_gitignored", lambda root, rel: True)
     assert "warning" not in seat.set_seat(tmp_path, True, python="/p")
+
+
+def test_registry_lookups_stop_at_the_budget_and_every_name_is_still_asked(tmp_path):
+    """A slow registry must not make the hook outlast its timeout (killed before it asks, no trace)."""
+    now = {"t": 0.0}
+
+    def slow_get(url):
+        now["t"] += 3.0  # each lookup takes its whole timeout
+        return 200, {}
+
+    verdicts = ig.assess("npm install aa bb cc dd", tmp_path, get=slow_get, clock=lambda: now["t"])
+    assert [v.install.name for v in verdicts] == ["aa", "bb", "cc", "dd"]
+    assert now["t"] <= ig.REGISTRY_BUDGET + 6.0  # the last lookup started inside the budget
+    assert "out of time" in "; ".join(verdicts[-1].reasons)

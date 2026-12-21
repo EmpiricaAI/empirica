@@ -72,12 +72,9 @@ def handle_identity_create_command(args):
             print("   • Private key permissions: 0600 (owner read/write only)")
             print("   • Keep private key secure!")
             print("   • Share public key freely")
-            print("\n💡 Next steps:")
-            print(
-                f"   1. Sign a checkpoint: empirica checkpoint-sign --session-id <id> --phase PREFLIGHT --round 1 --ai-id {ai_id}"
-            )
-            print("   2. Verify it: empirica checkpoint-verify --session-id <id> --phase PREFLIGHT --round 1")
-            print(f"   3. Share public key: empirica identity-export --ai-id {ai_id}")
+            # checkpoint-sign, checkpoint-verify and identity-export are deprecated in 1.20.0 and removed in 1.21.0, so
+            # they are no longer offered as next steps (1.20.0 sweep)
+            print("\n💡 Next step: share the public key file above with whoever verifies this AI's signatures.")
 
         # Return None to avoid exit code issues and duplicate output
         return None

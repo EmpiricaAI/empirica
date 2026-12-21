@@ -107,3 +107,19 @@ def test_no_known_instance_takes_no_shared_file(si, box, monkeypatch):
     monkeypatch.setattr(si, "get_instance_id", lambda: None)
     pointer("active_session_tmux_21", {"session_id": "open-one", "project_path": str(practice)})
     assert si._check_active_session_files(practice, ME) == {}
+
+
+def test_a_new_conversation_with_nothing_to_resume_starts_no_cli_process(si, box, monkeypatch):
+    """1.20.0 sweep: the last fallback ran `empirica session-list` on every fresh start and could never match."""
+    _home, practice, _pointer = box
+
+    started = []
+
+    def record(argv, *a, **k):  # the hook catches every exception, so record rather than raise
+        started.append(argv)
+        raise FileNotFoundError(argv)
+
+    monkeypatch.setattr(si.subprocess, "run", record)
+    monkeypatch.setattr(si, "get_instance_id", lambda: "tmux_22")
+    assert si._detect_existing_session(ME, practice) == {}
+    assert [a for a in started if a and a[0] == "empirica"] == []

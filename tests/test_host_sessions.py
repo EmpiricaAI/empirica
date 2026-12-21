@@ -80,3 +80,20 @@ def test_an_unknown_practice_is_an_error_not_an_empty_answer(capsys, monkeypatch
     assert session_commands._show_host_session(args) == 1
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is False and "no-such-practice" in out["error"]
+
+
+def test_a_pane_name_is_not_a_host_session():
+    """1.20.0 sweep: the query matched instance_id with no shape check, so a pane's sessions came back as "found"."""
+    conn = _store()
+    conn.execute(
+        "INSERT INTO sessions VALUES ('s1', 'lab', 'P', '2026-12-20T10:00:00+00:00', NULL, NULL, 'tmux_21', NULL)"
+    )
+    assert sessions_for_host(conn, "tmux_21")["sessions"] == []
+    conn.execute(
+        "INSERT INTO sessions VALUES ('s2', 'lab', 'P', '2026-12-20T11:00:00+00:00', NULL, NULL,"
+        " '019f32e9-042e-7dd3-8938-e8327ee2b2ca', NULL)"
+    )
+    found = sessions_for_host(conn, "019f32e9-042e-7dd3-8938-e8327ee2b2ca")
+    assert [r["session_id"] for r in found["sessions"]] == ["s2"] and found["sessions"][0][
+        "matched_on"
+    ] == "instance_id"

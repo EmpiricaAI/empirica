@@ -271,3 +271,14 @@ def test_one_team_keeps_the_bare_helper_and_lists_nothing_extra():
 def test_an_org_that_is_not_a_plain_id_is_refused():
     with pytest.raises(ValueError):
         apply_switches({"mcpServers": {}}, [], org="org; rm -rf ~")
+
+
+def test_rescoping_a_helper_connector_needs_a_valid_sign_in_for_that_team():
+    """1.20.0 sweep: `--org typo --name X --apply` rewrote X to a team this machine holds no token for."""
+    config = {
+        "mcpServers": {"crm": {"type": "http", "url": "https://cortex.test/mcp", "headersHelper": HELPER_COMMAND}}
+    }
+    rows = plan_switches(config, ["crm"], False, None, org="org-typo", several_teams=True)
+    assert rows[0]["action"] == "leave" and "org-typo" in rows[0]["why"]
+    rows = plan_switches(config, ["crm"], True, None, org="org-real", several_teams=True)
+    assert rows[0]["action"] == "switch"

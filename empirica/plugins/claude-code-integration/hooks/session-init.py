@@ -1369,27 +1369,6 @@ def _adopt_orphaned_transaction(project_root: Path, own_claude_session_id: str |
     return {"session_id": session_id, "source": "orphaned_transaction"}
 
 
-def _check_db_for_active_session(project_root: Path) -> dict:
-    """Check DB directly via CLI for an active session."""
-    try:
-        result = subprocess.run(
-            ["empirica", "session-list", "--output", "json", "--limit", "5"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            cwd=str(project_root),
-        )
-        if result.returncode == 0:
-            sessions = json.loads(result.stdout)
-            session_list = sessions.get("sessions", [])
-            for s in session_list:
-                if s.get("status") == "active":
-                    return {"session_id": s.get("session_id"), "source": "db_active"}
-    except Exception:
-        pass
-    return {}
-
-
 def _detect_existing_session(claude_session_id: str, project_root: Path) -> dict:
     """Check if an Empirica session already exists for this conversation.
 
@@ -1397,7 +1376,6 @@ def _detect_existing_session(claude_session_id: str, project_root: Path) -> dict
     1. active_work file (fastest)
     2. active_session files (scans all WINDOWIDs)
     3. orphaned transactions (re-keyed from previous instance)
-    4. DB query (CLI fallback)
 
     Returns dict with session_id if found, empty dict if not.
     """
@@ -1416,7 +1394,10 @@ def _detect_existing_session(claude_session_id: str, project_root: Path) -> dict
     if found:
         return found
 
-    return _check_db_for_active_session(project_root)
+    # There was a fourth step, `empirica session-list` looking for a status "active" it never prints: it matched nothing and
+    # cost a CLI start (up to 10 s) on every new conversation, and matching would have bound the newest open session of
+    # any conversation (1.20.0 sweep). This conversation's own pointers above are the only safe sources.
+    return {}
 
 
 def _try_cwd_adoption() -> tuple:

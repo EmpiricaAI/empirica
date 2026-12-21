@@ -104,20 +104,109 @@ def _npm_name(token: str) -> str | None:
     return m.group(1).lower() if m else None
 
 
-def _segments(command: str) -> list[list[str]]:
-    out = []
-    for part in re.split(r"&&|\|\||;|\||\n", command):
+_PREFIXES = {"sudo", "doas", "env", "exec", "time", "nohup", "command", "nice", "xargs"}
+#: Options of a prefix that take a value, so `sudo -u root pip install x` is not read as a command named root.
+_PREFIX_VALUE_OPTS = {
+    "-u",
+    "-g",
+    "-C",
+    "-h",
+    "-p",
+    "-r",
+    "-t",
+    "-U",
+    "-D",
+    "-S",
+    "--unset",
+    "--chdir",
+    "-n",
+    "-I",
+    "-L",
+}
+_SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+_OPERATORS = {"&&", "||", ";", "|", "&", ";;", "(", ")"}
+
+
+def _split_operators(command: str) -> list[list[str]]:
+    """Shell words grouped by command, split at && || ; | & and newlines, with quotes kept: a quoted `bash -c` script
+    is one word, not cut at its own operators (1.20.0 sweep). Falls back to a plain split on unbalanced quotes."""
+    groups: list[list[str]] = []
+    for line in command.split("\n"):
         try:
-            tokens = shlex.split(part)
+            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            words = list(lexer)
         except ValueError:
-            tokens = part.split()
-        while tokens and ("=" in tokens[0] and not tokens[0].startswith("-")):  # FOO=bar cmd
+            words = re.split(r"\s+", re.sub(r"(&&|\|\||;|\|)", r" \1 ", line).strip())
+        current: list[str] = []
+        for w in words:
+            if w in _OPERATORS:
+                if current:
+                    groups.append(current)
+                current = []
+            elif w:
+                current.append(w)
+        if current:
+            groups.append(current)
+    return groups
+
+
+def _strip_prefixes(tokens: list[str]) -> list[str]:
+    """Drop `FOO=bar`, and sudo / env / exec... with their own options, until the real command."""
+    while tokens:
+        if "=" in tokens[0] and not tokens[0].startswith("-"):
             tokens = tokens[1:]
-        while tokens and tokens[0] in ("sudo", "env", "exec", "time", "nohup"):
+        elif Path(tokens[0]).name in _PREFIXES:
             tokens = tokens[1:]
-        if tokens:
-            out.append(tokens)
+            while tokens and tokens[0].startswith("-"):
+                opt, tokens = tokens[0], tokens[1:]
+                if opt in _PREFIX_VALUE_OPTS and tokens:
+                    tokens = tokens[1:]
+        else:
+            break
+    return tokens
+
+
+def _segments(command: str, depth: int = 0) -> list[list[str]]:
+    out = []
+    for tokens in _split_operators(command):
+        tokens = _strip_prefixes(tokens)
+        if not tokens:
+            continue
+        if Path(tokens[0]).name in _SHELLS and depth < 3:  # bash -c 'pip install x': read the script
+            for i, tok in enumerate(tokens[1:-1], start=1):
+                if tok.startswith("-") and not tok.startswith("--") and "c" in tok[1:]:
+                    out.extend(_segments(tokens[i + 1], depth + 1))
+                    break
+            continue
+        out.append(tokens)
     return out
+
+
+#: pip's global options that take a value (they may come before `install`).
+_PIP_GLOBAL_VALUE_OPTS = {
+    "--cache-dir",
+    "--log",
+    "--proxy",
+    "--retries",
+    "--timeout",
+    "--cert",
+    "--client-cert",
+    "--python",
+    "--exists-action",
+    "--trusted-host",
+    "--use-feature",
+    "--keyring-provider",
+}
+
+
+def _skip_globals(rest: list[str], value_opts: set[str]) -> list[str]:
+    """Drop the options before the subcommand (`pip -q install`, `npm -g i`, `cargo +nightly install`)."""
+    while rest and (rest[0].startswith("-") or rest[0].startswith("+")):
+        opt, rest = rest[0], rest[1:]
+        if opt in value_opts and rest:
+            rest = rest[1:]
+    return rest
 
 
 def _pip_args(tokens: list[str]) -> list[str] | None:
@@ -132,6 +221,7 @@ def _pip_args(tokens: list[str]) -> list[str] | None:
         rest = rest[1:]
     else:
         return None
+    rest = _skip_globals(rest, _PIP_GLOBAL_VALUE_OPTS)
     return rest[1:] if rest[:1] == ["install"] else None
 
 
@@ -144,11 +234,39 @@ _SHAPES: list[tuple[str, tuple[str, ...], str, set[str], Callable[[str], str | N
     ("pipx", ("install",), "pypi", _PIP_VALUE_OPTS, lambda t: _py_name(t)),
     ("cargo", ("add",), "cargo", _CARGO_VALUE_OPTS, lambda t: _py_name(t)),
     ("cargo", ("install",), "cargo", _CARGO_VALUE_OPTS, lambda t: _py_name(t)),
+    ("yarn", ("global", "add"), "npm", _NPM_VALUE_OPTS, lambda t: _npm_name(t)),
 ] + [
     (tool, (sub,), "npm", _NPM_VALUE_OPTS, lambda t: _npm_name(t))
     for tool in ("npm", "pnpm", "yarn", "bun")
     for sub in ("install", "i", "add")
 ]
+
+#: Fetch-and-run: the package is downloaded and executed in one step, the shortest path for a hallucinated name. Only the
+#: package is a name; what follows it is that program's arguments. (tool, sub) -> (ecosystem, the option naming the package)
+_RUNNERS: list[tuple[str, tuple[str, ...], str, set[str]]] = [
+    ("npx", (), "npm", {"-p", "--package"}),
+    ("bunx", (), "npm", {"-p", "--package"}),
+    ("pnpm", ("dlx",), "npm", {"--package"}),
+    ("yarn", ("dlx",), "npm", {"-p", "--package"}),
+    ("uvx", (), "pypi", {"--from"}),
+    ("uv", ("tool", "run"), "pypi", {"--from"}),
+    ("uv", ("x",), "pypi", {"--from"}),
+    ("pipx", ("run",), "pypi", {"--spec"}),
+]
+
+
+def _runner_name(rest: list[str], package_opts: set[str]) -> str | None:
+    """The package a fetch-and-run command executes: the value of its package option, else its first bare word."""
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok in package_opts and i + 1 < len(rest):
+            return rest[i + 1]
+        if tok.startswith("-"):
+            i += 2 if tok in _NPM_VALUE_OPTS | _PIP_VALUE_OPTS else 1
+            continue
+        return tok
+    return None
 
 
 def _segment_names(tokens: list[str]) -> list[tuple[str, str | None]]:
@@ -158,9 +276,16 @@ def _segment_names(tokens: list[str]) -> list[tuple[str, str | None]]:
         return [("pypi", _py_name(t)) for t in _names_after(pip_args, _PIP_VALUE_OPTS)]
     if head == "go" and rest[:1] in (["get"], ["install"]):
         return [("go", t.split("@")[0]) for t in _names_after(rest[1:], set()) if "." in t.split("/")[0]]
-    for tool, sub, eco, opts, parse in _SHAPES:
+    for tool, sub, eco, package_opts in _RUNNERS:
         if head == tool and tuple(rest[: len(sub)]) == sub:
-            return [(eco, parse(t)) for t in _names_after(rest[len(sub) :], opts)]
+            name = _runner_name(rest[len(sub) :], package_opts)
+            if name is None:
+                return []
+            return [(eco, _npm_name(name) if eco == "npm" else _py_name(name))]
+    for tool, sub, eco, opts, parse in _SHAPES:
+        args = _skip_globals(rest, opts) if head == tool else rest
+        if head == tool and tuple(args[: len(sub)]) == sub:
+            return [(eco, parse(t)) for t in _names_after(args[len(sub) :], opts)]
     return []
 
 
@@ -335,10 +460,16 @@ def registry_facts(install: Install, get: Callable[[str], tuple[int, dict]] = _g
 # ── decision ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
+#: Seconds of registry lookups per command. The hook has 15 s; a lookup may take its 3 s timeout and npm makes two, so
+#: several names on a slow network could outlast the hook, which is then killed before it asks (1.20.0 sweep).
+REGISTRY_BUDGET = 8.0
+
+
 def assess(
     command: str,
     root: Path,
     get: Callable[[str], tuple[int, dict]] = _get_json,
+    clock: Callable[[], float] = time.monotonic,
 ) -> list[Verdict]:
     """A verdict for each name the command installs that this repo does not already depend on."""
     installs = parse_installs(command)
@@ -346,10 +477,16 @@ def assess(
         return []
     known = known_names(root)
     out = []
+    started = clock()
     for inst in installs:
         if inst.name in known.get(inst.ecosystem, set()):
             continue
-        out.append(Verdict(inst, ["it is not in this repo's lockfiles or manifests", *registry_facts(inst, get)]))
+        reasons = ["it is not in this repo's lockfiles or manifests"]
+        if clock() - started < REGISTRY_BUDGET:
+            reasons += registry_facts(inst, get)
+        else:
+            reasons.append("the registry was not asked (out of time)")
+        out.append(Verdict(inst, reasons))
     return out
 
 

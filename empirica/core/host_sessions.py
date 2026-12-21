@@ -70,8 +70,10 @@ def sessions_for_host(conn, host_session_id: str) -> dict[str, Any]:
     rows = conn.execute(
         f"SELECT s.session_id, s.ai_id, s.project_id, s.start_time, s.end_time, s.parent_session_id, s.instance_id, {activity}, "
         "CASE WHEN s.practitioner_id = ? THEN 'practitioner_id' ELSE 'instance_id' END "
-        "FROM sessions s WHERE s.practitioner_id = ? OR s.instance_id = ? ORDER BY s.start_time, s.rowid",
-        (host_session_id, host_session_id, host_session_id),
+        "FROM sessions s WHERE s.practitioner_id = ? OR (? AND s.instance_id = ?) ORDER BY s.start_time, s.rowid",
+        # an instance_id counts only when it is id-shaped: `--host-session tmux_21` listed a pane's sessions as a
+        # thread's (1.20.0 sweep)
+        (host_session_id, host_session_id, 1 if is_host_id(host_session_id) else 0, host_session_id),
     ).fetchall()
     sessions = [
         {
