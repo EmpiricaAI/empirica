@@ -1276,7 +1276,8 @@ def _render_reach(r: dict | None) -> list[str]:
     if r.get("body_stale"):
         lines.append(
             f"    ! {r['body_stale']} text(s) on Cortex are older than the file here "
-            "(`empirica sources-check --apply` refreshes them): " + ", ".join(i[:8] for i in r["stale_ids"][:8])
+            "(Cortex refuses a replacement body: hash_mismatch against the registered hash): "
+            + ", ".join(i[:8] for i in r["stale_ids"][:8])
         )
     if r["registered_absent"]:
         lines.append(
