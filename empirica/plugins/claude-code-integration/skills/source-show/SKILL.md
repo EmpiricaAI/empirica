@@ -53,6 +53,7 @@ pane runs, and the phone when they are away (a local item stays here unless `--u
   machine unasked (David 2026-12-05). Suggest promoting it to shared first (lasting access, and it can then reach the
   phone; a visibility change). Only for what must stay private (client, personal or contact data) offer `--upload-once`:
   a copy for them alone, deleted by Cortex after 24 hours, while the item stays local and out of Cortex's catalogue.
+  In a list of several refs, `--upload-once` carries the local ones inside the one list (one notification); never with `--share-with`.
   Ask as one question with sharing as the recommended option; never change its visibility on your own. `--to pane` and `--to browser` never leave the machine, and `--to auto` keeps a local item here.
   `too_large` or `limit_reached`: say so and offer the browser.
 - **`no_cortex`**: no Cortex on this machine, so no phone; the pane and the browser still work, and `--to auto`

@@ -133,26 +133,28 @@ def _local_body(item: dict) -> tuple[bytes, str, str] | str | None:
     return text.encode("utf-8"), "text/plain; charset=utf-8", title
 
 
-def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
-    """A local item to the phone, for the person alone (David 2026-12-03): Cortex stores the copy for them only and
-    deletes it after 24 h; the item stays local here and is not in Cortex's catalogue."""
+def _upload(args, item: dict, cortex_url: str, bearer: str, *, notify: bool = True) -> tuple[dict | None, dict | None]:
+    """Upload a local item's copy to Cortex for the person alone: (Cortex's reply, None), or (None, a failure payload
+    with its hint). ``notify=False`` sends X-Show-Notify: 0 (cortex 46047bf5e): stored, no push, so a list that carries
+    it is the one notification."""
     from urllib.parse import quote
 
     body = _local_body(item)
     if body is None:
-        return done({"ok": False, "error": "not_loaded"}, "❌ the item could not be read")
+        return None, {"ok": False, "error": "not_loaded", "hint": "the item could not be read"}
     if body == "too_large":
         hint = f"too large for the phone (Cortex takes up to {_upload_limit() // (1024 * 1024)} MiB); use --to browser or --to pane"
-        return done({"ok": False, "error": "too_large", "limit_bytes": _upload_limit(), "hint": hint}, f"❌ {hint}")
+        return None, {"ok": False, "error": "too_large", "limit_bytes": _upload_limit(), "hint": hint}
     if isinstance(body, str):
         from empirica.core.source_view import _MISSING_TEXT
 
-        hint = _MISSING_TEXT.get(body, body)
-        return done({"ok": False, "error": body, "hint": hint}, f"❌ {hint}")
+        return None, {"ok": False, "error": body, "hint": _MISSING_TEXT.get(body, body)}
     data, mime, title = body
     from empirica.cli.command_handlers.sources_reconcile_commands import _upload_timeout
 
     headers = {"Content-Type": mime, "X-Show-Title": quote(title, safe=""), "X-Show-Local-Id": item["id"]}
+    if not notify:
+        headers["X-Show-Notify"] = "0"
     if getattr(args, "practice", None):
         headers["X-Show-Practice"] = re.sub(r"[\r\n]", "", args.practice)  # a header cannot carry a line break
     url = f"{cortex_url.rstrip('/')}/v1/show/upload"
@@ -161,13 +163,23 @@ def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
         limit = reply.get("limit_bytes")
         took = f"Cortex takes up to {limit} bytes" if isinstance(limit, int) else "Cortex refused it as too large"
         hint = f"too large for the phone ({len(data)} bytes; {took}); use --to browser or --to pane"
-        return done({"ok": False, "error": "too_large", "limit_bytes": limit, "hint": hint}, f"❌ {hint}")
+        return None, {"ok": False, "error": "too_large", "limit_bytes": limit, "hint": hint}
     if status == 429:
         hint = "the hourly limit for sending to the phone is reached; try later, or use --to browser"
-        return done({"ok": False, "error": "limit_reached", "hint": hint}, f"❌ {hint}")
+        return None, {"ok": False, "error": "limit_reached", "hint": hint}
     if not (status == 200 and reply.get("ok")):
         error = reply.get("error") or f"HTTP {status}"
-        return done({"ok": False, "error": error, "status": status}, f"❌ {error}")
+        return None, {"ok": False, "error": error, "status": status, "hint": error}
+    return reply, None
+
+
+def _upload_local(args, item: dict, cortex_url: str, bearer: str, done) -> int:
+    """A local item to the phone, for the person alone (David 2026-12-03): Cortex stores the copy for them only and
+    deletes it after 24 h; the item stays local here and is not in Cortex's catalogue."""
+    reply, failed = _upload(args, item, cortex_url, bearer)
+    if failed or reply is None:
+        failed = failed or {"ok": False, "error": "no_reply", "hint": "Cortex gave no answer"}
+        return done(failed, f"❌ {failed['hint']}")
     kind = "artifact" if item["kind"] == "artifact" else "source"
     share = f"empirica update-artifacts (type {kind}, id {item['id']}, visibility shared)"
     note = (
@@ -904,10 +916,30 @@ def _cited_item(item: dict, done) -> tuple[dict, int | None]:
 LIST_MAX = 20
 
 
+def _list_items(args, items: list, cortex_url: str, bearer: str) -> tuple[list[dict], dict | None]:
+    """The list's items, local ones uploaded quietly first (cortex 46047bf5e: the list is the one notification), or
+    ([], a failure payload). All or nothing: a failed upload sends no list; a copy already uploaded expires with
+    Cortex's 24 h hold."""
+    out: list[dict] = []
+    for ref, item in items:
+        if not item:
+            continue
+        if item["visibility"] != "local":
+            _ensure_body_on_cortex(item, cortex_url, bearer)
+            out.append({"kind": item["kind"], "ref": item["ref"]})
+            continue
+        reply, failed = _upload(args, item, cortex_url, bearer, notify=False)
+        if failed or reply is None:
+            failed = failed or {"ok": False, "error": "no_reply", "hint": "Cortex gave no answer"}
+            return [], {**failed, "refs": [ref], "hint": f"{ref}: {failed['hint']}; nothing was sent"}
+        out.append({"kind": reply.get("kind") or "source", "ref": reply.get("ref")})
+    return out, None
+
+
 def _list_to_phone(args, refs: list[str], done) -> int:
     """Several items as ONE notification whose link opens a list, to your phone or --share-with (goal 83bf57c0; David
-    2026-12-10: all or nothing, so a list never arrives partly; cortex ab53bc05: POST /v1/show with items). A local item
-    refuses the list: uploading one notifies on its own, so it goes alone with --upload-once."""
+    2026-12-10: all or nothing, so a list never arrives partly; cortex ab53bc05: POST /v1/show with items). A local item rides
+    in the list only with --upload-once, uploaded quietly first (goal a66e8b4a), and never with --share-with."""
     share_with = (getattr(args, "share_with", None) or "").strip()
     to = getattr(args, "to", None) or "auto"
     refs = list(dict.fromkeys(r.strip() for r in refs if r.strip()))  # the same ref twice is one item (1.18.5 sweep)
@@ -943,19 +975,27 @@ def _list_to_phone(args, refs: list[str], done) -> int:
         hint = f"not in this practice (or the prefix matches several): {', '.join(missing)}; nothing was sent"
         return done({"ok": False, "error": "not_found", "refs": missing, "hint": hint}, f"❌ {hint}")
     local = [ref for ref, item in items if item and item["visibility"] == "local"]
-    if local:
+    # A local item travels only with --upload-once, and only to your own phone: an upload is for you alone (David
+    # 2026-12-03), so --share-with still refuses it.
+    if local and (share_with or not getattr(args, "upload_once", False)):
         hint = (
             f"local, so they never leave this machine unasked: {', '.join(local)}. Share them with your organisation, or "
-            "send each alone with --upload-once; nothing was sent"
+            + (
+                "send them to yourself, not to someone else"
+                if share_with
+                else "add --upload-once to send them in the list for you alone"
+            )
+            + "; nothing was sent"
         )
         return done({"ok": False, "error": "local", "refs": local, "hint": hint}, f"❌ {hint}")
     cortex_url, bearer = _cortex(args)
     if not (cortex_url and bearer):
         hint = "no Cortex sign-in on this machine (empirica auth login); the phone needs Cortex"
         return done({"ok": False, "error": "no_cortex", "hint": hint}, f"❌ {hint}")
-    for _ref, item in items:
-        _ensure_body_on_cortex(item, cortex_url, bearer)
-    payload: dict[str, Any] = {"items": [{"kind": item["kind"], "ref": item["ref"]} for _ref, item in items if item]}
+    list_items, failed = _list_items(args, items, cortex_url, bearer)
+    if failed:
+        return done(failed, f"❌ {failed['hint']}")
+    payload: dict[str, Any] = {"items": list_items}
     if share_with:
         payload["to"] = share_with
     if getattr(args, "practice", None):

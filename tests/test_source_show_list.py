@@ -100,3 +100,47 @@ def test_second_pass_cases(world, monkeypatch, capsys):
     monkeypatch.setattr(ss, "_post_json", lambda *a, **k: (403, {"error": "empirica.x.unknown: not available to you"}))
     ss.handle_source_show_command(_args("src-shared-1", "art-shared-2"))
     assert "hint" not in json.loads(capsys.readouterr().out)  # a seat refusal is not an item Cortex lacks
+
+
+@pytest.fixture
+def uploads(world, monkeypatch):
+    """Cortex's quiet upload (46047bf5e): X-Show-Notify: 0 stores a local item and answers its ref with no push."""
+    calls = []
+    monkeypatch.setattr(ss, "_local_body", lambda item: (b"text", "text/markdown", item["id"]))
+
+    def post_bytes(url, bearer, data, headers, timeout=30.0):
+        calls.append(headers)
+        return 200, {"ok": True, "kind": "source", "ref": f"local_{headers['X-Show-Local-Id']}", "notified": False}
+
+    monkeypatch.setattr(ss, "_post_bytes", post_bytes)
+    return calls
+
+
+def test_a_local_item_rides_in_the_list_with_upload_once_and_only_the_list_notifies(world, uploads):
+    args = _args("src-shared-1", "src-local-3")
+    args.upload_once = True
+    assert ss.handle_source_show_command(args) == 0
+    assert [h["X-Show-Notify"] for h in uploads] == ["0"]
+    assert world == [{"items": [{"kind": "source", "ref": "cx-1"}, {"kind": "source", "ref": "local_src-local-3"}]}]
+
+
+def test_without_upload_once_a_local_item_still_sends_nothing(world, uploads, capsys):
+    assert ss.handle_source_show_command(_args("src-shared-1", "src-local-3")) == 1
+    assert uploads == [] and world == [] and json.loads(capsys.readouterr().out)["error"] == "local"
+
+
+def test_a_local_item_is_never_uploaded_for_someone_else(world, uploads, capsys):
+    args = _args("src-shared-1", "src-local-3", share_with="o.t.p")
+    args.upload_once = True
+    assert ss.handle_source_show_command(args) == 1
+    assert uploads == [] and world == [] and json.loads(capsys.readouterr().out)["error"] == "local"
+
+
+def test_a_failed_upload_sends_no_list(world, monkeypatch, capsys):
+    monkeypatch.setattr(ss, "_local_body", lambda item: (b"text", "text/markdown", item["id"]))
+    monkeypatch.setattr(ss, "_post_bytes", lambda *a, **k: (429, {"ok": False}))
+    args = _args("src-shared-1", "src-local-3")
+    args.upload_once = True
+    assert ss.handle_source_show_command(args) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert world == [] and out["error"] == "limit_reached" and out["refs"] == ["src-local-3"]
