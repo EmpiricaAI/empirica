@@ -76,3 +76,42 @@ def test_a_phrase_count_is_stored_and_certifies():
     assert "count_ignored" not in stored[0]
     assert claims.certifies(stored[0])
     assert "uncertified_ran" not in claims.summarize_for_check(stored)
+
+
+def _gate():
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    hooks = Path(__file__).parent.parent / "empirica" / "plugins" / "claude-code-integration" / "hooks"
+    sys.path.insert(0, str(hooks.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("sentinel_gate_claims_scope", hooks / "sentinel-gate.py")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except SystemExit:
+        pass
+    return mod
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "scope, certifies",
+    [("\t", False), ("\n", False), ("\r\n", False), (" ", False), (" \t  ", False), ("x", True), (" x\t", True)],
+)
+def test_the_gates_sql_agrees_with_certifies_on_whitespace_only_scopes(scope, certifies):
+    """empirica-research's differential test (2026-12-21): SQLite TRIM strips spaces only, so a `ran` claim whose scope
+    was a tab, a newline or a non-breaking space certified in the hook and not in claims.certifies(). Latent (the writers
+    normalise scope), pinned here so the two copies cannot drift apart."""
+    gate = _gate()
+    db = _DB()
+    db.conn.execute(
+        "INSERT INTO transaction_claims (id, session_id, transaction_id, claim_index, claim, grounding, scope, measured_count)"
+        " VALUES ('c', 's', 't', 0, 'x', 'ran', ?, 3)",
+        (scope,),
+    )
+    assert claims.certifies({"grounding": "ran", "scope": scope, "measured_count": 3}) is certifies
+    assert gate._has_grounded_claims(db.conn.cursor(), "s", "t") is certifies
+    assert gate._has_grounded_claims(db.conn.cursor(), "s", None) is certifies

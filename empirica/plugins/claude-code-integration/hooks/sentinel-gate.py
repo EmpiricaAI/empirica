@@ -5562,16 +5562,18 @@ def _has_grounded_claims(cursor, session_id, current_transaction_id) -> bool:
     """
     global _claims_lookup_error
     _claims_lookup_error = None
+    # TRIM strips spaces only by default; tab, LF, CR and NBSP are stripped too, so this agrees with claims.certifies()
+    # (str.strip) on a whitespace-only scope (empirica-research's differential test, 2026-12-21).
     try:
         if current_transaction_id:
             cursor.execute(
                 "SELECT COUNT(*) FROM transaction_claims "
-                "WHERE session_id = ? AND transaction_id = ? AND (grounding = 'read' OR (grounding = 'ran' AND TRIM(COALESCE(scope,'')) <> '' AND measured_count IS NOT NULL))",
+                "WHERE session_id = ? AND transaction_id = ? AND (grounding = 'read' OR (grounding = 'ran' AND TRIM(COALESCE(scope,''), ' ' || char(9, 10, 13, 160)) <> '' AND measured_count IS NOT NULL))",
                 (session_id, current_transaction_id),
             )
         else:
             cursor.execute(
-                "SELECT COUNT(*) FROM transaction_claims WHERE session_id = ? AND (grounding = 'read' OR (grounding = 'ran' AND TRIM(COALESCE(scope,'')) <> '' AND measured_count IS NOT NULL))",
+                "SELECT COUNT(*) FROM transaction_claims WHERE session_id = ? AND (grounding = 'read' OR (grounding = 'ran' AND TRIM(COALESCE(scope,''), ' ' || char(9, 10, 13, 160)) <> '' AND measured_count IS NOT NULL))",
                 (session_id,),
             )
         row = cursor.fetchone()

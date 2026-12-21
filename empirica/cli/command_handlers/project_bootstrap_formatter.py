@@ -735,7 +735,7 @@ def _format_human_output(project_id, breadcrumbs, db, mco_config, workflow_sugge
     if breadcrumbs.get("dependency_graph"):
         _format_dependency_section(breadcrumbs["dependency_graph"])
 
-    if breadcrumbs["incomplete_work"]:
+    if breadcrumbs.get("incomplete_work"):  # minimal depth drops it
         _format_incomplete_work_section(breadcrumbs["incomplete_work"])
 
     if breadcrumbs.get("available_skills"):
