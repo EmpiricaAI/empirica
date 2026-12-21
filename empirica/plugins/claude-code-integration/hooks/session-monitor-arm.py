@@ -86,8 +86,10 @@ def _claude_ancestors() -> set[str]:
 
 def _plugin_follower_running(instance_id: str) -> bool:
     """Whether this Claude process already runs a follower for ``instance_id`` (the plugin monitor, or an earlier arm before a
-    /clear), read from its flock (wake_tail.claim_follower). The plugin monitor starts about 0.2 s after this hook, so a CLI
-    session waits up to a second for it (mesh-support's real-session probe, prop_ku3jtvgldrb6pi233k4ubk46iu)."""
+    /clear), read from its flock (wake_tail.claim_follower). The plugin monitor starts about 0.2 s after this hook
+    (mesh-support's real-session probe, prop_ku3jtvgldrb6pi233k4ubk46iu), but `empirica` itself takes 1.3-1.7 s to start on
+    a loaded box (1.20.0 sweep), so a CLI session waits up to 3 s, returning as soon as the lock is seen. If it never is, the
+    arm block is emitted: a second follower finds the lock held and idles, so the cost of waiting too little is one turn."""
     try:
         import time
 
@@ -96,7 +98,7 @@ def _plugin_follower_running(instance_id: str) -> bool:
         claude_pids = {os.environ["CLAUDE_PID"]} if os.environ.get("CLAUDE_PID") else _claude_ancestors()
         if not claude_pids:
             return False
-        waits = 10 if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" else 0
+        waits = 30 if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" else 0
         for i in range(waits + 1):
             if any(follower_running(instance_id, pid) for pid in claude_pids):
                 return True

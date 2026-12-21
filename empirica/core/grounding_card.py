@@ -148,6 +148,15 @@ def _marker(key: str) -> Path:
     return MARKER_DIR / f"{key}.last"
 
 
+#: After a push fails (no sign-in, roster miss, a refusal), the heartbeat waits this long before asking Cortex again for the
+#: same state. Without it every 60 s cycle signed in, read the roster and PUT again (1.20.0 sweep).
+RETRY_AFTER = 900.0
+
+
+def _retry_marker(key: str) -> Path:
+    return MARKER_DIR / f"{key}.retry"
+
+
 def _record(key: str | None, result: dict[str, Any]) -> dict[str, Any]:
     """Keep each attempt's outcome where doctor and a person can read it: a push that keeps failing must be visible."""
     if key:
@@ -220,8 +229,32 @@ def push_card(
         return _record(key, {"pushed": False, "reason": f"no sessions or grounding for {ai_id} in this practice"})
     latest = summary.get("latest_postflight_at")
     marker = _marker(key)
-    if not force and latest is not None and marker.is_file() and marker.read_text().strip() == str(latest):
+    # str(None) when nothing has closed yet: a practice with sessions but no POSTFLIGHT is pushed once, not every cycle
+    if not force and marker.is_file() and marker.read_text().strip() == str(latest):
         return {"pushed": False, "reason": "no transaction closed since the last push", "unchanged": True}
+    if not force:
+        try:
+            state, _, at = _retry_marker(key).read_text().partition("|")
+            if state == str(latest) and time.time() - float(at) < RETRY_AFTER:
+                return {"pushed": False, "reason": "the last push failed; waiting to retry", "unchanged": True}
+        except (OSError, ValueError):
+            pass
+    result = _push_now(
+        key, cfg, ai_id, org_id, summary, counts, latest, marker, resolve_bearer, resolve_canonical, http_put
+    )
+    try:
+        if result.get("pushed"):
+            _retry_marker(key).unlink(missing_ok=True)
+        else:
+            MARKER_DIR.mkdir(parents=True, exist_ok=True)
+            _retry_marker(key).write_text(f"{latest}|{time.time()}")
+    except OSError:
+        pass
+    return result
+
+
+def _push_now(key, cfg, ai_id, org_id, summary, counts, latest, marker, resolve_bearer, resolve_canonical, http_put):
+    """The network half of push_card: sign in, find the practice on the roster, PUT the card, mark it sent."""
     creds = (resolve_bearer or _default_bearer)(org_id) or {}
     url, bearer = creds.get("url"), creds.get("bearer")
     if not (url and bearer):

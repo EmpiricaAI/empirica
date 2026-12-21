@@ -66,8 +66,9 @@ def test_a_session_no_store_holds_is_not_resumed_even_from_this_threads_own_file
     assert si._check_active_session_files(practice, ME) == {}
 
 
-def test_an_ended_session_in_a_shared_file_is_skipped_and_an_open_one_is_taken(si, box):
+def test_an_ended_session_in_a_shared_file_is_skipped_and_an_open_one_is_taken(si, box, monkeypatch):
     _home, practice, pointer = box
+    monkeypatch.setattr(si, "get_instance_id", lambda: "lab-pane")
     pointer("active_session_lab-pane", {"session_id": "ended-one", "project_path": str(practice)})
     assert si._check_active_session_files(practice, ME) == {}
     pointer("active_session_lab-pane", {"session_id": "open-one", "project_path": str(practice)})
@@ -82,8 +83,27 @@ def test_this_conversations_own_files_still_resume(si, box):
     assert si._check_active_session_files(practice, ME)["session_id"] == "open-one"
 
 
-def test_an_unreadable_store_keeps_the_old_behaviour(si, box, tmp_path):
+def test_an_unreadable_store_keeps_the_old_behaviour(si, box, tmp_path, monkeypatch):
     _home, _practice, pointer = box
+    monkeypatch.setattr(si, "get_instance_id", lambda: "pane")
     nowhere = tmp_path / "no-store"
     pointer("active_session_pane", {"session_id": "x", "project_path": str(nowhere)})
     assert si._check_active_session_files(nowhere, ME) == {"session_id": "x", "source": "active_session"}
+
+
+def test_another_panes_file_is_never_taken(si, box, monkeypatch):
+    """1.20.0 sweep: Claude Code's files are keyed by tmux pane, not by conversation, so another pane's open session in
+    the same practice was taken ahead of this pane's own file, in directory order."""
+    _home, practice, pointer = box
+    monkeypatch.setattr(si, "get_instance_id", lambda: "tmux_22")
+    pointer("active_session_tmux_21", {"session_id": "open-one", "project_path": str(practice)})
+    assert si._check_active_session_files(practice, ME) == {}
+    pointer("active_session_tmux_22", {"session_id": "open-one", "project_path": str(practice)})
+    assert si._check_active_session_files(practice, ME) == {"session_id": "open-one", "source": "active_session"}
+
+
+def test_no_known_instance_takes_no_shared_file(si, box, monkeypatch):
+    _home, practice, pointer = box
+    monkeypatch.setattr(si, "get_instance_id", lambda: None)
+    pointer("active_session_tmux_21", {"session_id": "open-one", "project_path": str(practice)})
+    assert si._check_active_session_files(practice, ME) == {}

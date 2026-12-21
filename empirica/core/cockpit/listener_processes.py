@@ -39,7 +39,9 @@ from pathlib import Path
 _LOOP_LISTEN_MARKER = "empirica loop listen"
 _LOG_TAIL_MARKER = "loop_fires.log"
 #: The session Monitor since 1.20: core follows the log itself (wake_tail), so the command names no file.
-_MESH_TAIL = re.compile(r"\bempirica mesh tail\s+['\"]?([^\s'\"]+)")
+#: The ai_id is the first argument that is not a flag: ``mesh tail --here`` (the plugin monitor) names none.
+_MESH_TAIL = re.compile(r"\bempirica mesh tail\s+['\"]?([^\s'\"-][^\s'\"]*)")
+_MESH_TAIL_HERE = re.compile(r"\bempirica mesh tail\s+--here\b")
 
 
 def own_ps_argv(fields: str) -> list[str]:
@@ -73,7 +75,11 @@ def walk_listener_processes() -> list[dict]:
         cmdline = parts[2]
         if _LOOP_LISTEN_MARKER in cmdline:
             kind = "loop_listen"
-        elif ("tail" in cmdline and _LOG_TAIL_MARKER in cmdline) or _MESH_TAIL.search(cmdline):
+        elif (
+            ("tail" in cmdline and _LOG_TAIL_MARKER in cmdline)
+            or _MESH_TAIL.search(cmdline)
+            or _MESH_TAIL_HERE.search(cmdline)
+        ):
             kind = "log_tail"
         else:
             continue

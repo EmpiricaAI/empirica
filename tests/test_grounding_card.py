@@ -153,3 +153,39 @@ def test_the_card_carries_the_practices_declared_profile_and_nothing_else_of_pro
         "description": "Core of Empirica", "domain": "software", "expertise": "transactions, hooks", "tags": ["cli", "mesh"]
     }  # fmt: skip
     assert gc.declared_profile({"ai_id": "lab"}) == {}
+
+
+def _no_network(*a, **k):
+    raise AssertionError("contacted Cortex with nothing new to send")
+
+
+def test_a_practice_with_no_postflight_yet_is_pushed_once_not_every_cycle(practice):
+    """1.20.0 sweep: with no POSTFLIGHT the marker check never matched, so the heartbeat signed in and PUT every 60 s."""
+    db = SessionDatabase(db_path=str(practice / ".empirica" / "sessions" / "sessions.db"))
+    db.conn.execute("DELETE FROM reflexes")
+    db.conn.commit()
+    db.close()
+    puts = []
+    first, _ = _push(practice, puts)
+    assert first["pushed"] and len(puts) == 1
+    again = gc.push_card(practice, resolve_bearer=_no_network, resolve_canonical=_no_network, http_put=_no_network)
+    assert again.get("unchanged") is True
+
+
+def test_a_refused_push_waits_before_asking_cortex_again(practice, monkeypatch):
+    now = {"t": 1_000_000.0}
+    monkeypatch.setattr(gc.time, "time", lambda: now["t"])
+    refused = gc.push_card(
+        practice,
+        resolve_bearer=lambda org: {"url": "https://c", "bearer": "t"},
+        resolve_canonical=lambda u, b, a: CANON,
+        http_put=lambda url, body, bearer: 503,
+    )
+    assert not refused["pushed"]
+    now["t"] += 60  # the next heartbeat
+    waiting = gc.push_card(practice, resolve_bearer=_no_network, resolve_canonical=_no_network, http_put=_no_network)
+    assert not waiting["pushed"] and waiting.get("unchanged") is True and "retry" in waiting["reason"]
+    now["t"] += gc.RETRY_AFTER  # long enough: it tries again
+    puts = []
+    result, _ = _push(practice, puts)
+    assert result["pushed"] and len(puts) == 1

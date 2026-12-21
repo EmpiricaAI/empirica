@@ -150,7 +150,17 @@ def _check_qdrant_available(
 
         _qdrant_available = True
         return True
-    except ImportError:
+    except ImportError as e:
+        # Cache only "qdrant_client is not installed". Any other ImportError (two threads importing it at once and one
+        # seeing a partially initialised module; a dependency of qdrant_client missing) may pass, so the next call
+        # retries: caching it disabled Qdrant for a long-running process's whole life (cortex, 2026-12-21, 181 x 503).
+        if not (isinstance(e, ModuleNotFoundError) and e.name == "qdrant_client"):
+            if not _qdrant_warned:  # once per process: a persistent failure still shows, without a line per call
+                logger.warning(
+                    "qdrant-client import failed (%s); semantic search off for this call, retried on the next", e
+                )
+                _qdrant_warned = True
+            return False
         if not _qdrant_warned:
             logger.debug(
                 "qdrant-client not installed. Semantic search disabled. Install with: pip install qdrant-client"

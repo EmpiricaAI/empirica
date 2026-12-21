@@ -16,9 +16,22 @@ def _this_practice() -> str | None:
 
 def handle_practice_state_command(args) -> int:
     from empirica.core import practice_state as ps
+    from empirica.core.practice_state import STATES
 
-    name = getattr(args, "name", None) or _this_practice()
+    name, state = getattr(args, "name", None), getattr(args, "state", None)
+    if name in STATES and state is None:  # `practice state dormant`: argparse fills the optional name first
+        name, state = None, name
+    name = name or _this_practice()
     as_json = getattr(args, "output", "human") == "json"
+    if state is None and (
+        getattr(args, "until", None) or getattr(args, "reason", None) or getattr(args, "pinned", False)
+    ):
+        msg = "--until, --reason and --pinned need a state to set (active, standby or dormant)"
+        print(
+            json.dumps({"ok": False, "error": msg}) if as_json else f"error: {msg}",
+            file=None if as_json else sys.stderr,
+        )
+        return 1
     if not name:
         msg = "no practice named, and this folder is not in one"
         print(
@@ -26,7 +39,6 @@ def handle_practice_state_command(args) -> int:
             file=None if as_json else sys.stderr,
         )
         return 1
-    state = getattr(args, "state", None)
     if state:
         try:
             ps.set_state(

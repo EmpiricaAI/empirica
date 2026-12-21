@@ -67,3 +67,27 @@ def test_session_start_in_a_dormant_practice(tmp_path, monkeypatch):
     assert si._dormant_headless_run("lab") is False
     st = ps.state_of("lab")
     assert st["state"] == "active" and "opened here" in st["reason"]
+
+
+def test_a_lone_state_word_sets_this_practices_state_and_flags_without_a_state_are_refused(
+    tmp_path, monkeypatch, capsys
+):
+    """1.20.0 sweep: `practice state dormant` parsed as a practice named "dormant" and printed it active, exit 0."""
+    import argparse
+
+    from empirica.cli.command_handlers import practice_state_commands as cmd
+    from empirica.cli.parsers.practice_parsers import add_practice_parsers
+    from empirica.core import practice_state as ps
+
+    monkeypatch.setattr(ps, "state_file", lambda: tmp_path / "practice-state.yaml")
+    monkeypatch.setattr(cmd, "_this_practice", lambda: "lab")
+    parser = argparse.ArgumentParser()
+    add_practice_parsers(parser.add_subparsers(dest="command"))
+
+    assert (
+        cmd.handle_practice_state_command(parser.parse_args(["practice", "state", "dormant", "--until", "2999-01-01"]))
+        == 0
+    )
+    assert ps.state_of("lab")["state"] == "dormant" and "dormant" not in ps.read_all()
+    assert cmd.handle_practice_state_command(parser.parse_args(["practice", "state", "--reason", "x"])) == 1
+    assert "need a state" in capsys.readouterr().err

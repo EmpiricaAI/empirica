@@ -64,7 +64,15 @@ def follow_from_end(
             except FileNotFoundError:
                 st = None
             if st is None or st.st_ino != inode or st.st_size < handle.tell():
-                handle.close()  # rotated, removed or truncated: the next file is read from its start
+                # rotated, removed or truncated. A writer still holding the old file may have appended after our empty
+                # read and before the stat: drain it first, then read the next file from its start.
+                tail = handle.read() if st is None or st.st_ino != inode else b""
+                handle.close()
+                if tail:
+                    *lines, rest = (pending + tail).split(b"\n")
+                    yield from (line.decode("utf-8", "replace") + "\n" for line in lines)
+                    if rest:
+                        yield rest.decode("utf-8", "replace") + "\n"
                 handle, pending = None, b""
                 continue
             sleep(poll)
@@ -99,15 +107,32 @@ def claim_follower(ai_id: str, environ=None):
         return None
     path = _lock_path(ai_id, claude_pid)
     _clear_dead_locks(path.parent)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(path, "a")  # noqa: SIM115 - held for the follower's life
-    except OSError:
-        return None
-    try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    handle = None
+    for attempt in range(4):
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handle = open(path, "a")  # noqa: SIM115 - held for the follower's life
+        except OSError:
+            return None
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            # held, or the arm hook's probe (follower_running) holding it for an instant: retry briefly before
+            # concluding another follower owns it
+            handle.close()
+            handle = None
+            if attempt < 3:
+                time.sleep(0.05)
+                continue
+            return False
+        try:  # a follower releasing unlinks the file: a lock on an unlinked inode is invisible to everyone else
+            if os.stat(path).st_ino == os.fstat(handle.fileno()).st_ino:
+                break
+        except OSError:
+            pass
         handle.close()
+        handle = None
+    if handle is None:
         return False
     try:  # the holder's pid, so `listener off` can stop a plugin monitor, which has no Monitor task id
         os.ftruncate(handle.fileno(), 0)

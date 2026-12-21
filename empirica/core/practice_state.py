@@ -40,7 +40,10 @@ def _until_passed(until: Any, today: date) -> bool:
     if not until:
         return False
     try:
-        day = until if isinstance(until, date) else date.fromisoformat(str(until)[:10])
+        if isinstance(until, datetime):  # a hand-written "2026-12-31 10:00" loads from YAML as a datetime
+            day = until.date()
+        else:
+            day = until if isinstance(until, date) else date.fromisoformat(str(until)[:10])
     except ValueError:
         return False
     return day < today

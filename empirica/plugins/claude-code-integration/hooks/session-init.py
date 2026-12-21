@@ -1203,9 +1203,6 @@ def _write_instance_projects(project_path: str, claude_session_id: str, empirica
         return False
 
 
-_HOST_ID_SHAPE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
-
-
 def _session_state_in_store(project_root: Path, session_id: str) -> str | None:
     """'open', 'ended' or 'missing' for ``session_id`` in this practice's store; None when the store cannot be read (the
     caller then keeps the old behaviour, so a locked store never blocks a start). A pointer file can outlive its session:
@@ -1252,18 +1249,19 @@ def _check_active_work_file(claude_session_id: str, project_root: Path | None = 
 def _check_active_session_files(project_root: Path, claude_session_id: str | None = None) -> dict:
     """An active_session file for this practice whose session this conversation may resume.
 
-    This conversation's own file first. Another file is taken only when it is not keyed by another conversation's id
-    (codex keys them by thread id) and its session is in this practice's store and open: the first match of any key
-    bound a resumed codex thread to another thread's July session that no store held (goal 62d369b7)."""
+    This conversation's own file first, then this terminal's (Claude Code keys them by tmux pane or tty, not by
+    conversation), and only when its session is in this practice's store and open. Any other file is another
+    conversation's or another pane's: the first match of any key bound a resumed codex thread to another thread's July
+    session that no store held (goal 62d369b7), and a pane to its neighbour's open session (1.20.0 sweep)."""
     home = Path.home() / ".empirica"
     own = home / f"active_session_{claude_session_id}" if claude_session_id else None
-    candidates = ([own] if own is not None and own.exists() else []) + [
-        f for f in home.glob("active_session_*") if own is None or f != own
-    ]
-    for as_file in candidates:
-        key = as_file.name.removeprefix("active_session_")
-        if as_file != own and _HOST_ID_SHAPE.match(key):
-            continue  # another conversation's binding
+    try:
+        instance = get_instance_id()
+    except Exception:
+        instance = None
+    terminal = home / f"active_session_{instance}" if instance else None
+    candidates = [f for f in (own, terminal) if f is not None and f.exists()]
+    for as_file in dict.fromkeys(candidates):
         try:
             with open(as_file) as f:
                 data = json.load(f)
