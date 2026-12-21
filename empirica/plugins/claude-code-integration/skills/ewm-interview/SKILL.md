@@ -42,6 +42,11 @@ cockpit) → After saving.
 
 ## Phase 1 — The work (every tier)
 
+**Read the org's profile first, when Cortex is signed in:** `empirica auth status --org-profile --output json`.
+A non-null `org_profile.profile` is what an org admin declared (type, size, codebases, live systems, systems of record,
+data location, goals). Use it as context: offer its codebases instead of asking, skip a question it already answers, and
+say in one line what you took from it. Never write it: only an admin changes it, in Cortex. Null, or no Cortex: ask as below.
+
 | Ask | Shape | Options |
 |---|---|---|
 | Which kinds of work do you do? (1 of 2) | multi | building or maintaining software · research and synthesis · writing and content · data and analysis |

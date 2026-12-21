@@ -230,9 +230,22 @@ def handle_auth_status_command(args) -> int:
             for slot, block in loader.cortex_oauth_sets()
         ],
     }
+    if getattr(args, "org_profile", False):
+        # The one network read here, and only on request: the org profile Cortex serves in /v1/users/me (2ebe1f39e),
+        # context for the onboarding interview (goal 11761d34). Core reads it and never writes it.
+        me: dict[str, Any] = {}
+        read = _verify_token(identity=me)
+        status["org_profile"] = me.get("org_profile") if read else None
+        if not read:
+            status["org_profile_note"] = "not read: no valid Cortex sign-in, or Cortex did not answer"
     if output == "json":
         print(json.dumps(status))
     else:
+        if "org_profile" in status:
+            profile = status["org_profile"]
+            print(
+                f"org profile:       {json.dumps(profile['profile']) if profile else status.get('org_profile_note', '(none declared)')}"
+            )
         print(f"cortex url:        {status['url'] or '(none)'}")
         print(f"oauth token:       {credential_lifecycle}")
         print(f"refresh token:     {'held (CLI is sole refresher)' if status['has_refresh_token'] else 'none'}")

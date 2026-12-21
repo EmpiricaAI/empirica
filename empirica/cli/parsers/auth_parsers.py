@@ -94,6 +94,11 @@ def add_auth_parsers(subparsers) -> None:
         help="Show this seat's credential state: oauth token validity, refresh custody, api_key presence, retirement-ready verdict",
     )
     status.add_argument("--output", choices=["human", "json"], default="human")
+    status.add_argument(
+        "--org-profile",
+        action="store_true",
+        help="Also read the org profile Cortex serves (type, size, codebases, live systems...), for onboarding; null when none",
+    )
 
     connectors = actions.add_parser(
         "connectors",
