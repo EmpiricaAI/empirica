@@ -845,3 +845,37 @@ def test_an_interim_reply_then_nothing_is_not_a_connection():
 
     proc = type("P", (), {"stdout": io.StringIO("HTTP/1.1 200 Connection established\r\n")})()
     assert listener_mod._read_http_status(proc) is None
+
+
+def _count_catchups(monkeypatch, message_events: int) -> int:
+    from empirica.config.credentials_loader import get_credentials_loader
+
+    loader = get_credentials_loader()
+    monkeypatch.setattr(
+        loader, "get_ntfy_config", lambda: {"url": "https://ntfy.test", "topic": "t", "user": "u", "password": "p"}
+    )
+    lines = [json.dumps({"event": "open", "id": "0"}), json.dumps({"event": "keepalive", "id": "1"})]
+    lines += [json.dumps({"event": "message", "id": f"m{i}", "title": "x"}) for i in range(message_events)]
+    opened: list = []
+
+    def factory(url, headers):
+        opened.append(url)
+        return _FakeProc(lines if not opened[1:] else [])
+
+    calls: list = []
+    monkeypatch.setattr(listener_mod, "_emit_catchup_events", lambda i, l, o: calls.append(1) or 0)
+    sleeps: list = []
+
+    def sleep(s):
+        sleeps.append(s)
+        if len(sleeps) >= 2:
+            raise ListenerStopped("test stop")
+
+    run_listener("cortex", output_stream=io.StringIO(), err_stream=io.StringIO(), _stream_factory=factory, _sleep=sleep)
+    return len(calls)
+
+
+def test_each_message_event_adds_exactly_one_catchup(monkeypatch):
+    """R5 test review: the >=3 lower bound was met by the startup and drop catch-ups alone, so deleting the per-message
+    _catchup() passed all 158 listener tests; a push would then deliver nothing until a reconnect."""
+    assert _count_catchups(monkeypatch, 2) - _count_catchups(monkeypatch, 0) == 2
