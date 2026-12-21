@@ -77,4 +77,9 @@ def test_enforcement_block_none_when_no_artifacts(monkeypatch):
     fake_db = types.SimpleNamespace(conn=types.SimpleNamespace(cursor=lambda: None))
     monkeypatch.setattr(ws, "_get_db_for_session", lambda sid: fake_db)
     monkeypatch.setattr(ws, "_retro_count_artifacts", lambda cur, sid, tx: {"finding": 0})
+    # The edge counter works here: before, the fake cursor made it raise and the outer except returned None, so
+    # deleting the zero-artifact guard still passed (R5 test review).
+    edges_counted = []
+    monkeypatch.setattr(ws, "_retro_count_edges", lambda *a: edges_counted.append(1) or {"total": 0})
     assert ws._weave_enforcement_block("s1", "tx1") is None  # 0 artifacts → None
+    assert edges_counted == []  # the guard returned before anything else was measured
