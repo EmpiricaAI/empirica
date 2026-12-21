@@ -28,7 +28,9 @@ To add one yourself:
 empirica provision-practice NAME --cockpit-profile PROFILE
 ```
 
-This creates the folder and its notebook, and adds a tab for it to that cockpit. Run
+This creates the folder and its notebook, and adds a tab for it to that cockpit. If you set your layout in a
+protocol's `cockpit` section, `empirica provision-practice --from-protocol FILE --cockpit-profile PROFILE` builds the
+whole cockpit from it instead, and never replaces a profile that already exists. Run
 `empirica provision-practice --help` for the options (what kind of practice it is, a second
 AI app beside the first, a backup remote). Then run `empirica cockpit launch --profile PROFILE`
 again: the new tab appears, and nothing running is restarted.

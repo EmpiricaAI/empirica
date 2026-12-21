@@ -99,6 +99,29 @@ practice already listed changes nothing. A profile you edited is backed up to
 `config-<profile>.yaml.bak` before it is rewritten (rewriting drops YAML comments), and
 one that no longer parses is refused rather than replaced.
 
+### From a protocol's `cockpit` section
+
+A workflow protocol (schema 0.5.0) can carry an optional `cockpit` section: `tabs` (practices, sites, monitor,
+artifacts, settings), `sites` (`{name, url}`, https only) and `practices` (`{practice, launch}`, `launch` one of
+`claude`, `codex`, `ecodex`). With it, `provision-practice --from-protocol FILE --cockpit-profile NAME` builds the
+whole profile instead of adding practices one by one: one window per tab in the order asked, each practice started
+with the plain program (a restart resumes it). The section only requests a layout and carries no command; a profile
+that already exists is never replaced (the practices are added to it as before), a tab whose tool is not installed
+(`term-browser` for sites, `artifact-view` for artifacts) is left out and the JSON's `cockpit.notes` says so, and a
+practice's model or second pane is not applied (also in the notes). Check it with
+`empirica cockpit status --profile NAME`.
+
+---
+
+## The docs pane
+
+A cockpit window can hold a docs pane: a pane that tags itself with the tmux option `@empirica_pane_role` set to
+`docs` and shows markdown. When a practice writes a `.md` file under your home folder inside tmux, a hook starts one
+detached `cockpit-doc PATH --practice <id>` (it never waits for it), and an edit of a file already shown is shown
+again. `empirica source-show --to pane` sends markdown there too. Nothing is ever typed into the docs pane: when
+`cockpit-doc` is not installed or does not take the file, `source-show` falls to a free shell pane or says there is
+none.
+
 ---
 
 ## Several cockpits: profiles

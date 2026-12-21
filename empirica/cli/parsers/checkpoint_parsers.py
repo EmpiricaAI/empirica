@@ -1801,7 +1801,9 @@ def add_checkpoint_parsers(subparsers):
             "(edges, supersession pointers, finding source_refs), then run "
             "`empirica rebuild` to re-point Qdrant. Also lazy-backfills "
             "content_hash/size/canonical_path on file-backed rows predating "
-            "migration 050. Dry-run by default; pass --apply to mutate."
+            "migration 050. Dry-run by default; pass --apply to mutate. The JSON also carries `reach`: for each shared source, "
+            "whether Cortex lists it, holds its text (and whether that text is older than the file), and shows it at the "
+            "scope it was shared at; a source Cortex holds archived is reported, never stamped as registered."
         ),
     )
     sources_reconcile_parser.add_argument(
@@ -1824,7 +1826,10 @@ def add_checkpoint_parsers(subparsers):
             "(<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; "
             "audio and video stay pointers) to cortex via "
             "POST /v1/sources/{id}/body, so a remote peer can fetch it — "
-            "sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash)."
+            "sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies "
+            "a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many "
+            "catalogue matches it would adopt and push (bodies_pending_adoption). Cortex refuses a replacement body for a "
+            "source whose file changed (409 hash_mismatch): the result names it."
         ),
     )
     sources_reconcile_parser.add_argument(

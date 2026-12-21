@@ -36,7 +36,7 @@ question when several fit.
 | They say | Run |
 |---|---|
 | "show me", "open it" (no place named) | `--to auto` (the default) |
-| "here", "in the terminal", "in the pane", "next to this" | `--to pane`: markdown, code and tables open with glow or bat in this tmux window's shell pane; images, PDFs and links in the cockpit's artifacts tab |
+| "here", "in the terminal", "in the pane", "next to this" | `--to pane`: markdown, code and tables go to the cockpit's docs pane when the window has one (markdown, through `cockpit-doc`) and otherwise open with glow or bat in this tmux window's shell pane (the docs pane is never typed into); images, PDFs and links in the cockpit's artifacts tab |
 | "in my browser", "open it properly" | `--to browser` |
 | "send it to my phone", "I'm heading out", "for later" | `--to phone` |
 | "share it with Bob", "send this to the client's team" | `--share-with <org.tenant.practice>` |
@@ -46,7 +46,7 @@ pane runs, and the phone when they are away (a local item stays here unless `--u
 
 ## When it does not go through
 
-- **`no_pane`**: neither pane its type needs runs (a free shell pane in this window for text, the artifacts tab for
+- **`no_pane`**: neither pane its type needs runs (a docs pane for markdown, or a free shell pane in this window for text, the artifacts tab for
   what a browser renders), and no viewer pane either. **Ask** before opening one, because it changes their tmux layout.
   On yes, rerun with `--create-pane`; otherwise offer `--to browser` (the page opens from `~/Downloads/empirica-show`).
 - **A local item to the phone** (`error: local`): it is refused by default, because a local item never leaves the

@@ -9,17 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Highlights
 
-- **The cockpit builds itself from a profile.** `empirica provision-practice --from-protocol FILE --cockpit-profile NAME` now
-  reads the protocol's new optional `cockpit` section (schema 0.5.0) and writes `~/.empirica/cockpit/config-NAME.yaml`: a
-  window per tab (practices, sites, monitor, artifacts, settings) in the order asked, each practice launched by the plain
-  program `claude`, `codex` or `ecodex`. The section requests a layout and carries no command; an existing profile is never
-  replaced; a tab whose tool is not installed is left out with a note.
-- **You can see what actually reached Cortex.** `sources-reconcile` reports, for every shared source, whether Cortex lists
-  it, holds its text, shows it at the scope it was shared at, and whether that text is older than the file. The `--push-bodies`
-  dry run lists the bodies it would send, by the rule the real run uses. A source Cortex holds archived is reported, no
-  longer stamped as registered.
-- **Onboarding data is published.** The preset and template catalogue is a hash-pinned JSON
-  (`empirica/schemas/practice_catalogue.json`) that Cortex and the Team app read, so the setup form cannot drift from core.
+- **The cockpit builds itself from a profile.** `provision-practice --from-protocol FILE --cockpit-profile NAME` reads the protocol's new optional `cockpit` section (schema 0.5.0) and writes the profile: a window per tab, each practice started by `claude`, `codex` or `ecodex`. It requests a layout and carries no command, and never replaces an existing profile.
+- **You can see what reached Cortex.** `sources-reconcile` reports, per shared source, whether Cortex lists it, holds its text, shows it at the scope it was shared at, and whether that text is older than the file. The `--push-bodies` dry run lists what it would send.
+- **Onboarding data is published.** The preset and template catalogue is a hash-pinned JSON that Cortex and the Team app read, so the setup form cannot drift from core.
 
 ### Added
 

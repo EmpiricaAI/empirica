@@ -112,4 +112,14 @@ Nothing to run by hand. Visible changes: sources take a `people` visibility (sha
 installs Cortex's plugin; MCP pinning refuses a tool that two registered servers both prefix, so rename one of them if you
 see that refusal.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 and 1.20.1.
+---
+
+## In 1.20.2
+
+Nothing to run by hand. Visible changes: a source's text now goes to Cortex when you share it (the older default-shared
+backlog stays a reviewed `sources-reconcile --apply --push-bodies` run, whose dry run lists what it would send);
+`sources-reconcile` reports what reached Cortex; session times are stored as zoned UTC (a value without a zone is read as
+UTC); the workflow protocol schema is 0.5.0 with an optional `cockpit` section, and `provision-practice --from-protocol
+--cockpit-profile` builds the cockpit from it. Older 0.3.0 and 0.4.0 protocols stay valid.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0, 1.20.1 and 1.20.2.

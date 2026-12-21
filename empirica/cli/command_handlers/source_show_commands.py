@@ -2,7 +2,9 @@
 (goal 30306836, David 2026-12-03).
 
 - pane: the cockpit's artifacts pane (``source-show --watch`` in a tmux pane, tagged @empirica_role=artifacts) renders it
-  by ``display_class``; when none runs, ``--create-pane`` opens one.
+  by ``display_class``; when none runs, ``--create-pane`` opens one. Markdown goes to the cockpit's docs pane (the pane
+  tagged @empirica_pane_role=docs) through ``cockpit-doc`` when there is one; nothing is ever typed into it, and when
+  ``cockpit-doc`` does not take the file it falls to a free shell pane (glow, bat, less) or reports no pane.
 - browser: a page only its owner can read, under ~/.empirica/show/, opened in the default browser.
 - phone: Cortex's ``POST /v1/show`` resolves it as the caller and sends one notification whose link opens a read-only
   view for 24 h (the link is never returned here). Needs Cortex and a non-local item.
