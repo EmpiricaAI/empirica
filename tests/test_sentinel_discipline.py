@@ -1116,3 +1116,29 @@ def test_a_goal_before_the_latest_prompt_still_does_not_count_in_a_long_transcri
         _call("Edit"),
     ]
     assert sd.planning_in_transcript(_transcript(tmp_path, *records)) is None
+
+
+# ── the ledger is the budget: an act that cannot be recorded is not allowed (R5 test review, goal c8e5c548) ──────────────
+
+
+def test_an_act_whose_record_cannot_be_written_is_refused_not_allowed_unrecorded(home):
+    """Discipline mode counts acts in a ledger. If the ledger cannot be written an allowed act would escape the budget and
+    the next PREFLIGHT would never declare it; the answer is a refusal that says why."""
+    sd.ledger_path("_t1", home[1]).parent.mkdir(parents=True, exist_ok=True)
+    sd.ledger_path("_t1", home[1]).mkdir()  # a directory where the file should be: open(..., 'a') raises OSError
+    verdict, why = _answer(home)
+    assert verdict == "deny" and "ledger cannot be written" in why and "unrecorded" in why
+
+
+def test_a_refused_unrecordable_act_leaves_no_partial_record(home):
+    sd.ledger_path("_t1", home[1]).parent.mkdir(parents=True, exist_ok=True)
+    blocker = sd.ledger_path("_t1", home[1])
+    blocker.mkdir()
+    _answer(home)
+    assert blocker.is_dir() and not list(blocker.iterdir())  # nothing was written into or beside it
+
+
+def test_the_same_act_is_allowed_and_recorded_once_the_ledger_is_writable(home):
+    """The positive control for the two above: the refusal comes from the ledger, not from the act."""
+    verdict, _why = _answer(home)
+    assert verdict == "allow" and len(sd.ledger("_t1")) == 1
