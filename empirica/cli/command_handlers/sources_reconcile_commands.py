@@ -357,6 +357,8 @@ def handle_sources_reconcile_command(args) -> int:
     apply = bool(getattr(args, "apply", False))
     converge = bool(getattr(args, "converge", False))
     push_bodies = bool(getattr(args, "push_bodies", False))
+    if getattr(args, "sync_bodies", False):  # standalone: needs no project
+        return _run_sync_bodies(args, output)
 
     project_id = getattr(args, "project_id", None)
     if not project_id:
@@ -614,6 +616,124 @@ def _check_body_current(out: dict, sid: str, path: str | None, body_hash: str) -
     elif now != body_hash.removeprefix("sha256:"):
         out["body_stale"] += 1
         out["stale_ids"].append(sid)
+
+
+def mark_auto_body(db_conn, source_id: str) -> None:
+    """Record that this source was shared since bodies travel by themselves (source_metadata.auto_body). It is what tells a
+    share-time upload that left no body (to retry) from the old default-shared backlog (which stays a reviewed run). Merged into
+    the row's metadata, idempotent, never raises."""
+    try:
+        row = db_conn.execute("SELECT source_metadata FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()
+        if row is None:
+            return
+        raw = row[0] if not hasattr(row, "keys") else row["source_metadata"]
+        try:
+            meta = json.loads(raw) if raw else {}
+        except ValueError:
+            meta = {}
+        if not isinstance(meta, dict):
+            meta = {}
+        if meta.get("auto_body") is True:
+            return
+        meta["auto_body"] = True
+        db_conn.execute("UPDATE epistemic_sources SET source_metadata = ? WHERE id = ?", (json.dumps(meta), source_id))
+        db_conn.commit()
+    except Exception:
+        return
+
+
+def sync_candidates(db_conn, remote_rows: list[dict] | None) -> list[dict]:
+    """The bodies that go up by themselves: {cortex_uuid, row, replace}. A source is picked when it is shared, listed on Cortex,
+    its file is here and sendable, and ONE of: Cortex says the body is behind (or the file's hash says so: replace), someone asked
+    for the text (body_wanted_at), or it has no body and core marked it at share time (a retry). A shared source with no body and
+    no marker is the old default-shared backlog and is NOT picked: that is a reviewed run (David 2026-12-21). Read-only."""
+    if not remote_rows:
+        return []
+    remote = {str(r.get("source_id") or r.get("id")): r for r in remote_rows}
+    rows = db_conn.execute(
+        "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url, source_metadata "
+        "FROM epistemic_sources "
+        "WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public', 'people') AND COALESCE(archived, 0) = 0"
+    ).fetchall()
+    keys = (
+        "id",
+        "cortex_uuid",
+        "size_bytes",
+        "canonical_path",
+        "mime_type",
+        "source_type",
+        "source_url",
+        "source_metadata",
+    )
+    picked: list[dict] = []
+    for raw in rows:
+        row = dict(raw) if hasattr(raw, "keys") else dict(zip(keys, raw, strict=False))
+        cu = str(row["cortex_uuid"])
+        listed = remote.get(cu)
+        if listed is None or _body_skip_reason(row):
+            continue
+        try:
+            meta = json.loads(row.get("source_metadata") or "{}")
+        except ValueError:
+            meta = {}
+        marked = isinstance(meta, dict) and meta.get("auto_body") is True
+        body_hash = listed.get("body_hash")
+        held = {cu: str(body_hash)} if body_hash else None
+        stale = bool(listed.get("body_behind")) or (held is not None and _held_state(cu, row, held) == "stale")
+        if stale:
+            picked.append({"cortex_uuid": cu, "row": row, "replace": True})
+        elif not body_hash and (listed.get("body_wanted_at") or marked):
+            picked.append({"cortex_uuid": cu, "row": row, "replace": False})
+    return picked
+
+
+def sync_bodies(db_conn, cortex_url, api_key, remote_rows: list[dict] | None, limit: int = 5) -> dict:
+    """Send what sync_candidates picks, at most ``limit`` per run, then the file's current hash for held bodies. One failure never
+    stops the rest. Returns {pushed, replaced, failed: [{id, error}], remaining, file_hashes_sent}."""
+    picked = sync_candidates(db_conn, remote_rows)
+    out: dict = {
+        "pushed": 0,
+        "replaced": 0,
+        "failed": [],
+        "remaining": max(0, len(picked) - limit),
+        "file_hashes_sent": 0,
+    }
+    for item in picked[:limit]:
+        result = _maybe_push_small_body(cortex_url, api_key, item["cortex_uuid"], item["row"], replace=item["replace"])
+        if result and result.get("pushed"):
+            out["pushed"] += 1
+            out["replaced"] += 1 if item["replace"] else 0
+        else:
+            out["failed"].append({"id": item["cortex_uuid"], "error": (result or {}).get("error") or "not sent"})
+    for update in file_hash_updates(db_conn, remote_rows)[:limit]:
+        if _patch_file_body_hash(cortex_url, api_key, update["cortex_uuid"], update["file_body_hash"]).get("sent"):
+            out["file_hashes_sent"] += 1
+    return out
+
+
+def _run_sync_bodies(args, output) -> int:
+    """sources-reconcile --sync-bodies: the automatic path, on its own (no adopt, no swap, no backlog)."""
+    from empirica.cli.command_handlers.projects_commands import _resolve_cortex_config
+    from empirica.data.session_database import SessionDatabase
+
+    cortex_url, api_key = _resolve_cortex_config(args)
+    if not (cortex_url and api_key):
+        _emit(output, {"ok": False, "error": "no Cortex sign-in on this machine (run `empirica auth login`)"})
+        return 1
+    remote_rows = _catalogue_rows(cortex_url, api_key)
+    if remote_rows is None:
+        _emit(
+            output,
+            {"ok": False, "error": "Cortex's catalogue could not be read as one complete list; nothing was sent"},
+        )
+        return 1
+    db = SessionDatabase()
+    try:
+        result = sync_bodies(db.conn, cortex_url, api_key, remote_rows, limit=int(getattr(args, "limit", None) or 5))
+    finally:
+        db.close()
+    _emit(output, {"ok": not result["failed"], "sync": result})
+    return 0 if not result["failed"] else 2
 
 
 def file_hash_updates(db_conn, remote_rows: list[dict] | None) -> list[dict]:

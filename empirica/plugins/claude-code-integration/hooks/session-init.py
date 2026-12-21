@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -324,6 +325,57 @@ def _resolve_cortex_creds() -> tuple[str, str]:
     except Exception:
         pass
     return "", ""  # OAuth only: no raw key fallback (goal 739e47b2)
+
+
+_SOURCE_SYNC_MIN_INTERVAL = 900  # seconds between two syncs of one practice's shared bodies
+
+
+def _start_source_sync(project_root, *, now=None, which=shutil.which, popen=subprocess.Popen) -> str:
+    """Start the practice's shared-body sync as one detached child, at most every 15 minutes (David 2026-12-21: shared sources
+    reach Cortex by themselves, replace-stale, retries and what Cortex asks for, never the old backlog: that is
+    `empirica sources-reconcile --sync-bodies`). Cheap and safe on the session's path: a stat, one read-only query, one Popen that
+    is never waited for; the stamp is written BEFORE the spawn so two sessions starting together do not both start one. Returns
+    why it did or did not (for the tests); never raises."""
+    try:
+        if not project_root:
+            return "no practice"
+        root = Path(project_root)
+        store = root / ".empirica" / "sessions" / "sessions.db"
+        if not store.exists():
+            return "no store"
+        stamp = root / ".empirica" / "source_sync.stamp"
+        moment = time.time() if now is None else now
+        if stamp.exists() and moment - stamp.stat().st_mtime < _SOURCE_SYNC_MIN_INTERVAL:
+            return "not due"
+        import sqlite3
+
+        conn = sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=2)
+        try:
+            shared = conn.execute(
+                "SELECT 1 FROM epistemic_sources WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public', 'people') "
+                "AND COALESCE(archived, 0) = 0 LIMIT 1"
+            ).fetchone()
+        finally:
+            conn.close()
+        if not shared:
+            return "no shared sources"
+        exe = which("empirica")
+        if not exe:
+            return "no cli"
+        stamp.touch()
+        if now is not None:
+            os.utime(stamp, (now, now))
+        popen(
+            [exe, "sources-reconcile", "--sync-bodies", "--output", "json"],
+            cwd=str(root),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return "started"
+    except Exception:
+        return "error"
 
 
 def _cortex_remote_sync(result: dict) -> None:
@@ -835,6 +887,9 @@ def create_session_and_bootstrap(ai_id: str, project_id: str | None = None, host
         except Exception as e:  # the session continues; the failure is said, not swallowed (goal 4103d1b1)
             result["cortex_sync"] = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}
             print(f"empirica: Cortex sync at session start did not run ({type(e).__name__})", file=sys.stderr)
+
+        # Step 4: shared sources reach Cortex by themselves (detached, rate-limited; the session never waits for it)
+        _start_source_sync(project_root)
 
     except subprocess.TimeoutExpired:
         result["error"] = "Command timed out"

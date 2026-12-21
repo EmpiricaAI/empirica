@@ -1842,6 +1842,19 @@ def add_checkpoint_parsers(subparsers):
         "--api-key", help="Cortex bearer (default: the OAuth sign-in from `empirica auth login`)"
     )
     sources_reconcile_parser.add_argument(
+        "--sync-bodies",
+        action="store_true",
+        help=(
+            "The automatic path, on its own: send what is behind its file (a replacement), what Cortex says someone asked for "
+            "(body_wanted_at), and what a share-time upload left without a body (marked at share time), at most --limit per run, "
+            "then the files' current hashes. Never the old default-shared backlog (that stays the reviewed --apply "
+            "--push-bodies run), never a local or archived source. Runs standalone."
+        ),
+    )
+    sources_reconcile_parser.add_argument(
+        "--limit", type=int, default=5, help="With --sync-bodies: at most this many bodies per run (default 5)"
+    )
+    sources_reconcile_parser.add_argument(
         "--register-shared",
         action="store_true",
         help=(
