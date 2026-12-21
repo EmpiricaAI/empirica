@@ -64,8 +64,12 @@ def _format_arg(action: argparse.Action) -> dict[str, Any]:
     primary = names[0]
     aliases = names[1:] if len(names) > 1 else []
 
-    # a positional with nargs "?" or "*" is optional (1.20.0 sweep: `mesh tail [instance]` was documented as required)
-    required = bool(getattr(action, "required", False)) or (is_positional and action.nargs not in ("?", "*"))
+    # A positional with nargs "?" or "*" is optional (1.20.0 sweep: `mesh tail [instance]` was documented as required).
+    # For positionals nargs decides alone: Python 3.11's argparse sets required=True on a "*" positional.
+    if is_positional:
+        required = action.nargs not in ("?", "*", argparse.REMAINDER)
+    else:
+        required = bool(getattr(action, "required", False))
 
     arg_type: str
     if is_flag:
