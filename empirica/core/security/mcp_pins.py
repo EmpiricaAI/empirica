@@ -119,13 +119,14 @@ def check(
         return None
     regs = registrations(root, claude_json, cwd)
     # A tool is mcp__<server key>__<tool>, and a server key may itself contain "__" (taking the second "__"-part let
-    # such a server through unseen, 1.20.0 sweep): match registered keys as prefixes, the longest wins.
+    # such a server through unseen, 1.20.0 sweep): match registered keys as prefixes; more than one match is refused.
     keyed = [(tool_server_key(n), n) for n in regs if tool_name.startswith(f"mcp__{tool_server_key(n)}__")]
     if not keyed:
         return None  # not from these files (a plugin server, a claude.ai connector): outside the pin for now
-    longest = max(len(k) for k, _ in keyed)
-    names = sorted(n for k, n in keyed if len(k) == longest)
-    if len(names) > 1:
+    names = sorted(n for _, n in keyed)
+    if (
+        len(names) > 1
+    ):  # any two registrations that both prefix the tool, alike or nested (my, my__server): 1.20.1 sweep
         # Two registrations Claude Code names alike: a pin on one must not admit the other (1.20.0 sweep)
         return (
             "deny",

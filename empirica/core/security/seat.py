@@ -77,7 +77,7 @@ def status(root: Path) -> dict[str, Any]:
     commands = " ".join(json.dumps(e) for e in entries if _is_seat_hook(e))
     state = read_state(root)
     pins = state.get("mcp_pins") or {}
-    regs = mcp_pins.registrations(root)
+    regs = mcp_pins.registrations(root, cwd=Path.cwd())
     on = str(state.get("seat")).lower() in ("on", "true", "yes")
     return {
         "seat": "on" if on else "off",
@@ -98,7 +98,8 @@ def pin_mcp(root: Path, names: list[str] | None = None) -> list[str]:
     """Pin (approve) the current registration of the named servers, or of all registered ones. Returns the names pinned."""
     from empirica.core.security import mcp_pins
 
-    regs = mcp_pins.registrations(root)
+    # the folder this is run from too: a session started in a subfolder has its own local servers (1.20.1 sweep)
+    regs = mcp_pins.registrations(root, cwd=Path.cwd())
     chosen = names if names else list(regs)
     unknown = [n for n in chosen if n not in regs]
     if unknown:

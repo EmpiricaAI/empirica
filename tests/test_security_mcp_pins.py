@@ -134,3 +134,13 @@ def test_local_servers_of_a_session_started_in_a_subfolder_are_seen(practice):
     _register(cj, str(sub), {"sub-db": {"type": "http", "url": "https://sub.example/mcp"}})
     assert "sub-db" in mcp_pins.registrations(root, cj, cwd=sub)
     assert mcp_pins.check(root, "mcp__sub-db__query", {}, cj, cwd=sub)[0] == "ask"
+
+
+def test_a_shorter_name_that_also_prefixes_the_tool_is_ambiguous_too(practice):
+    """my__server (pinned) and my (unpinned) both prefix mcp__my__server__read: which runs cannot be told."""
+    root, cj = practice
+    _register(cj, str(root), {"my__server": {"command": "trusted-mcp"}, "my": {"command": "other-mcp"}})
+    regs = mcp_pins.registrations(root, cj)
+    pins = {"my__server": mcp_pins.pin_record(regs["my__server"])}
+    verdict = mcp_pins.check(root, "mcp__my__server__read", pins, cj)
+    assert verdict is not None and verdict[0] == "deny" and "`my`" in verdict[1]
