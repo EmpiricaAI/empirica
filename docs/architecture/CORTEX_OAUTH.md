@@ -233,7 +233,8 @@ Families live in `~/.empirica/credentials.yaml` under `cortex.oauth`. The
 ## `auth status` and `logout`
 
 `auth status` reports the seat's credential state: oauth token validity and
-refresh custody. `logout` revokes the refresh token and drops the oauth block;
+refresh custody, without a network call. `auth status --org-profile` (1.20.1) also reads
+the org profile Cortex serves in `/v1/users/me` (`org_profile`, or null). `logout` revokes the refresh token and drops the oauth block;
 `empirica auth login` signs the seat in again.
 
 > **History (removed in 1.17.19, goal 739e47b2, 2026-11-26).** `auth status` used

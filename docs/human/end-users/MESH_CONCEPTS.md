@@ -51,6 +51,7 @@ A normal message system carries text plus envelope metadata (sender, timestamp, 
 | **Workflow arc** | `parent_id`, `thread_root_id` | Receiver sees the conversation arc, not a context-free ping |
 | **Trust gate** | `action_category` (REFLEX / OPERATIONAL / TACTICAL / STRATEGIC / IRREVERSIBLE) | Higher categories route through an ECO trust gate before the receiver wakes |
 | **Targets and acks** | On a multi-target proposal: `target_acks` and `pending_targets` | The sender sees which practices have answered and which still owe |
+| **Waiting time** | `pending_since` and `waiting_s` per target still owing (1.20.1) | How long each one has been waited on; `goals-ready --workload` uses it to name two practices waiting on each other |
 
 Two consequences fall out of this:
 

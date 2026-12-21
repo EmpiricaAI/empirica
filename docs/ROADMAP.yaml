@@ -453,9 +453,14 @@ items:
     falsifier: "At the 1.20.1 tag, two practices with open proposals awaiting each other show no mutual-wait item in goals-ready."
     horizon: "1.20.1"
     steered: true
-    status: predicted
+    status: shipped
+    resolved_in: "1.20.1"
     made_in: "1.18.10"
     revisions:
+      - "on": "2026-12-21"
+        from: 0.4
+        to: 0.4
+        reason: "Shipped in 1.20.1: goals-ready --workload names a peer whose message awaits my reply while my open request to it has had no reply, ranked first. The basis was partly wrong: the per-proposal waiting time turned out to be core's to compute (Cortex serves core's envelope), so it was built in core, not waited for. Checked by tests with near misses (acked parts, FYIs, answered and closed requests), not yet across two live practices."
       - "on": "2026-12-21"
         from: 0.4
         to: 0.4

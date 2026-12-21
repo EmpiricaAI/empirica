@@ -51,8 +51,10 @@ AI already trusts. With the seat on, a hook on every MCP tool call compares the 
 - **registered but never pinned**: Claude Code **asks**;
 - **unchanged**: silent.
 
-Registrations are read in Claude Code's precedence: this practice's entry in `~/.claude.json`, the repo's `.mcp.json`, the
-user's global servers. A pin never stores the values of environment variables or headers (secrets live there), so rotating
+Registrations are read in Claude Code's precedence: this practice's entry in `~/.claude.json` (and, since 1.20.1, the entry
+of the subfolder a session was started in), the repo's `.mcp.json`, the user's global servers. A tool is matched to its
+server by the server key's prefix in `mcp__<server>__<tool>`; when two registered servers both prefix the tool (look-alike
+names such as `my.server` and `my_server`, or nested ones such as `my` and `my__server`) the call is refused, naming both. A pin never stores the values of environment variables or headers (secrets live there), so rotating
 a token does not trip it. MCP tools that do not come from these files (plugin servers, claude.ai connectors) are outside the
 pin for now. Pinning the tool definitions themselves (each server's tools/list) is the next step.
 

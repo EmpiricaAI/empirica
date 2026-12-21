@@ -122,6 +122,9 @@ empirica skill-fetch --name "my-skill" --file ./downloaded.skill --tags "empiric
 ```
 
 With `--cortex`, it reads what Cortex serves this seat instead, using the sign-in from `empirica auth login`, and writes nothing.
+With `--cortex --install-plugin` (1.20.1) it installs Cortex's Claude Code plugin in `~/.claude/plugins/local/cortex`: every
+file is checked against the manifest's sha256, monitor commands must be plain-read `empirica` calls on a local allowlist, a
+new or changed monitor needs `--approve-monitors`, and the plugin is swapped in whole or not at all.
 A harness can call it from its session-start hook and cache by `sha256` and `version`:
 
 ```bash

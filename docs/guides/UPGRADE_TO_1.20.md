@@ -105,4 +105,11 @@ The full list, with each reason, is `empirica/config/deprecated_commands.yaml`.
 
 ---
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), section 1.20.0.
+## In 1.20.1
+
+Nothing to run by hand. Visible changes: sources take a `people` visibility (shared with people you name in Cortex);
+`goals-ready --workload` shows two practices waiting on each other as one item; `skill-fetch --cortex --install-plugin`
+installs Cortex's plugin; MCP pinning refuses a tool that two registered servers both prefix, so rename one of them if you
+see that refusal.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 and 1.20.1.

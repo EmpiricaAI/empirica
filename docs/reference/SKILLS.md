@@ -44,8 +44,8 @@ Core discipline — shipped in this plugin, not Cortex-gated.
 
 These need the Cortex mesh configured. Core is fully functional without them.
 The mesh protocol skills — `cortex-mailbox-poll`, `cortex-mailbox-send` — are
-distributed with the Cortex bundle, not this plugin: installing Cortex provides
-them alongside its MCP tools. (Written without the `/` here deliberately: the
+distributed with the Cortex bundle, not this plugin: `empirica skill-fetch --cortex
+--install-plugin` installs Cortex's plugin with them (1.20.1). (Written without the `/` here deliberately: the
 index guard treats backticked slash-commands as claims that this plugin ships
 them.) The governance and transaction-discipline skills below are **core** and
 ship in this plugin — they are not Cortex-gated.

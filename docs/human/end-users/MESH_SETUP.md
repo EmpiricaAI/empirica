@@ -256,6 +256,8 @@ the canonical form to put in `target_claudes`:
 ```bash
 empirica practice-context --output json | jq '.practices[].ai_id_mesh'
 # → "empirica.you.empirica"
+# Since 1.20.1 each own-org row also carries the practice's declared `profile` (description, domain, tags,
+# expertise) and its `footprint`; the table shows the domain.
 # → "empirica.you.empirica-cortex"
 # → "empirica.you.empirica-extension"
 # → "empirica.peer.empirica-mesh-support"

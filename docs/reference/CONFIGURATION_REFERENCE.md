@@ -313,7 +313,7 @@ A runner must print a JSON object with at least `passed` (bool) and `status` (`p
 | `ntfy` | `url`, `topic`, `user`, `password`, `token` | **Environment wins**: `ORCHESTRATION_NTFY_URL`, `_TOPIC`, `_USER`, `_PASS`, `_TOKEN`, then this block, then `backends.ntfy` in `~/.empirica/notify.yaml`, then the built-in server and topic |
 | `providers` | per-provider `api_key`, `base_url`, `default_model`, `available_models`, `auth_method` | |
 
-`empirica auth status` shows credential state without printing a token. `empirica auth token` prints a valid access token, refreshing it if needed; with several teams signed in and no `--org`, it names on stderr the team it chose and the others (stdout is unchanged).
+`empirica auth status` shows credential state without printing a token (`--org-profile` also reads the org profile Cortex serves). `empirica auth token` prints a valid access token, refreshing it if needed; with several teams signed in and no `--org`, it names on stderr the team it chose and the others (stdout is unchanged).
 
 ---
 
