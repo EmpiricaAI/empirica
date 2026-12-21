@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Practice states.** `empirica practice state [<practice>] active|standby|dormant`: a dormant practice's listener holds
   its events until it is active again, and a headless run in it gets no bootstrap context.
 - **An opt-in security seat.** `security-audit --seat on` asks before a package the repo does not depend on is installed
-  or run, with what the registry says, and refuses an MCP server whose registration changed until it is approved again.
+  or run, with what the registry says, and refuses a third-party MCP server registered in Claude Code whose registration
+  changed, until it is approved again. Empirica itself has no MCP server.
 - **`project-bootstrap` is lighter.** No Cortex call and no `workspace.db` write; the dependency graph only at
   `--depth full`; the post-compact re-ground uses `--depth moderate`.
 - **40 commands and one alias are deprecated.** Each prints a notice from 1.20.0 and goes in 1.21.0; the upgrade guide

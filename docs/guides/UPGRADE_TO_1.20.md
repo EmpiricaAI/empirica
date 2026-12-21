@@ -59,8 +59,8 @@ empirica security-audit --mcp-pin                # approve the MCP servers regis
 ```
 
 With the seat on, installing or running a package the repo does not already depend on asks first, and says what the
-registry reports (missing, new, rarely downloaded). An MCP server whose registration changed since it was pinned is
-refused until approved again. `--seat off` removes both hooks; nothing else in the settings file is touched. Reference:
+registry reports (missing, new, rarely downloaded). A third-party MCP server registered in Claude Code (a connector you
+added; Empirica has none of its own) whose registration changed since it was pinned is refused until approved again. `--seat off` removes both hooks; nothing else in the settings file is touched. Reference:
 [SECURITY_SEAT.md](../reference/SECURITY_SEAT.md).
 
 ## Behaviour a script could notice

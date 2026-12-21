@@ -39,6 +39,9 @@ The gate asks; it never blocks. An error of its own never stops the command and 
 
 ## MCP pinning
 
+Empirica has no MCP server of its own; this guards the third-party MCP servers a person has registered in Claude Code
+(connectors they added, in `~/.claude.json` or a repo's `.mcp.json`).
+
 An MCP server's registration (the command it runs, its arguments, URL and transport, and the names of its environment
 variables and headers) can change without anyone noticing, and a changed server can expose different tools under names the
 AI already trusts. With the seat on, a hook on every MCP tool call compares the server's registration with its pin:
