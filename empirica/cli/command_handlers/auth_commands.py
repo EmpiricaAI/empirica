@@ -243,8 +243,9 @@ def handle_auth_status_command(args) -> int:
     else:
         if "org_profile" in status:
             profile = status["org_profile"]
+            shown = profile.get("profile", profile) if isinstance(profile, dict) else profile  # any shape Cortex serves
             print(
-                f"org profile:       {json.dumps(profile['profile']) if profile else status.get('org_profile_note', '(none declared)')}"
+                f"org profile:       {json.dumps(shown) if shown else status.get('org_profile_note') or '(none declared)'}"
             )
         print(f"cortex url:        {status['url'] or '(none)'}")
         print(f"oauth token:       {credential_lifecycle}")

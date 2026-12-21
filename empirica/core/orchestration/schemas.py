@@ -959,6 +959,10 @@ class Proposal:
         (in new_targets, not in previous_targets) starts its wait; a target kept across a retarget keeps its wait from
         created_at. Mutual-wait detection matches on these (cortex prop_qyarpvglbrfmtdf67rxqdvtaoy, 2026-12-21)."""
         pending = self.pending_targets()
+        if not pending and not self.completed_at and len(self.distinct_targets()) == 1:
+            pending = (
+                self.distinct_targets()
+            )  # a single target waits too, though pending_targets lists only multi (1.20.1)
         if not pending:
             return {}, {}
         now = now or datetime.now(timezone.utc)
@@ -980,10 +984,13 @@ class Proposal:
                     continue
                 details = entry.get("details") if isinstance(entry.get("details"), dict) else {}
                 at = _parse(entry.get("at"))
+                added = details.get("new_targets")
+                before = details.get("previous_targets")
                 if (
                     at is not None
-                    and target in (details.get("new_targets") or [])
-                    and target not in (details.get("previous_targets") or [])
+                    and isinstance(added, list)  # a string would match as a substring (1.20.1 sweep)
+                    and target in added
+                    and target not in (before if isinstance(before, list) else [])
                     and (best is None or at > best)
                 ):
                     best, started = at, entry["at"]

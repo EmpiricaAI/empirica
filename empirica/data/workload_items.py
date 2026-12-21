@@ -253,7 +253,7 @@ def collect(
             }
         )
 
-    items.extend(mutual_waits(messages or [], outbox or [], answered or set(), read or set()))
+    items.extend(mutual_waits(messages or [], outbox or [], answered or set(), read or set(), is_self))
 
     for item in items:
         item.setdefault("practice", project_id)
@@ -271,7 +271,19 @@ def _open_to(p: dict, peer: str, replied: set[str]) -> bool:
     return (p.get("id") or p.get("proposal_id")) not in replied
 
 
-def mutual_waits(messages: list[dict], outbox: list[dict], answered: set[str], read: set[str]) -> list[dict]:
+def _when(value) -> float:
+    """Epoch seconds of an ISO time (zone honoured; a naive one read as UTC), or +inf when unreadable, so it is never
+    chosen as the older (1.20.1 sweep: comparing the text put 09:00+05:00 after 06:00Z)."""
+    try:
+        t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return float("inf")
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def mutual_waits(
+    messages: list[dict], outbox: list[dict], answered: set[str], read: set[str], is_self=None
+) -> list[dict]:
     """One item per peer that waits on my reply while I wait on its reply (roadmap 'mesh-mutual-waits', goal 39eda7df).
 
     Theirs: an accepted inbox message from the peer that I have not answered (a read collab_brief is not waiting).
@@ -284,19 +296,22 @@ def mutual_waits(messages: list[dict], outbox: list[dict], answered: set[str], r
         mid = m.get("id") or m.get("proposal_id")
         if m.get("status") not in (None, "accepted") or m.get("is_archived") or mid in answered:
             continue
-        if m.get("type") == "collab_brief" and mid in read:
+        if m.get("type") == "collab_brief":  # an FYI owes nothing on either side (1.20.1 sweep)
             continue
+        pending = m.get("pending_targets") or []
+        if pending and is_self is not None and not any(is_self(t) for t in pending):
+            continue  # a multi-target message whose part I have acked: not waiting on me (the message rule)
         peer = m.get("source_claude")
-        if peer and (peer not in theirs or str(m.get("created_at")) < str(theirs[peer].get("created_at"))):
+        if peer and (peer not in theirs or _when(m.get("created_at")) < _when(theirs[peer].get("created_at"))):
             theirs[peer] = m
     found = []
     for peer, their in sorted(theirs.items()):
         mine = [p for p in outbox if _open_to(p, peer, replied)]
         if not mine:
             continue
-        oldest = min(mine, key=lambda p: str((p.get("pending_since") or {}).get(peer) or p.get("created_at") or ""))
+        oldest = min(mine, key=lambda p: _when((p.get("pending_since") or {}).get(peer) or p.get("created_at")))
         my_since = (oldest.get("pending_since") or {}).get(peer) or oldest.get("created_at")
-        since = min((s for s in (my_since, their.get("created_at")) if s), key=str, default=None)
+        since = min((s for s in (my_since, their.get("created_at")) if s), key=_when, default=None)
         found.append(
             {
                 "kind": "mutual_wait",

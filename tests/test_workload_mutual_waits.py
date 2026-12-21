@@ -86,3 +86,22 @@ def test_the_ranker_puts_a_mutual_wait_first_and_says_why(conn):
     ranked = rank(items, now=NOW)
     assert ranked[0]["kind"] == "mutual_wait"
     assert any("each" in r and "other" in r for r in ranked[0]["reasons"])
+
+
+# ── 1.20.1 sweep ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_multi_target_message_i_already_acked_is_not_waiting_on_me(conn):
+    theirs = {**_in("p_in", PEER), "target_claudes": [ME, OTHER], "pending_targets": [OTHER]}
+    assert _mutual(conn, [theirs], [_out("p_out", [PEER])]) == []
+
+
+def test_an_fyi_from_the_peer_waits_on_nobody(conn):
+    fyi = {**_in("p_in", PEER), "type": "collab_brief"}
+    assert _mutual(conn, [fyi], [_out("p_out", [PEER])]) == []
+
+
+def test_the_older_wait_is_chosen_by_time_not_by_text(conn):
+    theirs = _in("p_in", PEER, created="2026-12-20T09:00:00+05:00")  # 04:00 UTC: older
+    found = _mutual(conn, [theirs], [_out("p_out", [PEER], created="2026-12-20T06:00:00Z")])
+    assert found[0]["awaiting_reply_since"] == "2026-12-20T09:00:00+05:00"

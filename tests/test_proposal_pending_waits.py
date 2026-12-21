@@ -69,3 +69,22 @@ def test_the_envelope_carries_both_fields():
     env = _p(["o.t.a", "o.t.b"]).to_wire()
     assert set(env["pending_since"]) == {"o.t.a", "o.t.b"} and set(env["waiting_s"]) == {"o.t.a", "o.t.b"}
     assert all(isinstance(v, int) for v in env["waiting_s"].values())
+
+
+def test_a_single_target_proposal_waits_too_and_a_retarget_restarts_it():
+    p = _p(["o.t.b"], [{"action": "retargeted", "at": "2026-12-21T11:00:00Z",
+                       "details": {"previous_targets": ["o.t.a"], "new_targets": ["o.t.b"]}}])  # fmt: skip
+    since, waiting = p.pending_waits(now=NOW)
+    assert since == {"o.t.b": "2026-12-21T11:00:00Z"} and waiting == {"o.t.b": 3600}
+
+
+def test_targets_given_as_a_string_are_not_matched_as_substrings():
+    audit = [
+        {
+            "action": "retargeted",
+            "at": "2026-12-21T11:00:00Z",
+            "details": {"previous_targets": "", "new_targets": "o.t.ab"},
+        }
+    ]
+    since, _ = _p(["o.t.a", "o.t.b"], audit).pending_waits(now=NOW)
+    assert since["o.t.a"] == "2026-12-21T10:00:00Z"

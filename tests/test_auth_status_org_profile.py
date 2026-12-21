@@ -43,3 +43,14 @@ def test_without_the_flag_status_stays_offline(monkeypatch, capsys):
     monkeypatch.setattr(ac, "_verify_token", boom)
     ac.handle_auth_status_command(SimpleNamespace(output="json"))
     assert "org_profile" not in json.loads(capsys.readouterr().out)
+
+
+def test_the_human_output_survives_any_profile_shape(monkeypatch, capsys):
+    for served in ({"type": "team"}, "flat text", {"version": 1, "profile": {"type": "team"}}):
+        monkeypatch.setattr(
+            ac,
+            "_verify_token",
+            lambda identity=None, org_id=None, s=served: identity.update({"org_profile": s}) or True,
+        )
+        ac.handle_auth_status_command(SimpleNamespace(output="human", org_profile=True))
+        assert "org profile:" in capsys.readouterr().out
