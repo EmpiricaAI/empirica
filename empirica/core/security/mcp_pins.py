@@ -38,8 +38,21 @@ def _load_json(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def registrations(root: Path, claude_json: Path | None = None) -> dict[str, dict[str, Any]]:
-    """The MCP servers a Claude Code session in ``root`` gets from the registration files, by name, winner by precedence."""
+def _local_keys(root: Path, cwd: Path | None) -> list[str]:
+    """The ~/.claude.json project keys whose local servers a session may have: Claude Code keys them by the folder it was
+    started in, which can be a subfolder of the practice (1.20.0 sweep). Shallowest first, so the deepest wins."""
+    keys = [str(root)]
+    if cwd is not None:
+        cwd = Path(cwd)
+        chain = [cwd, *cwd.parents]
+        under = [p for p in chain if p == root or root in p.parents]
+        keys += [str(p) for p in reversed(under) if p != root] if under else [str(cwd)]
+    return keys
+
+
+def registrations(root: Path, claude_json: Path | None = None, cwd: Path | None = None) -> dict[str, dict[str, Any]]:
+    """The MCP servers a Claude Code session in ``root`` (started in ``cwd``) gets from the registration files, by name,
+    winner by precedence."""
     cj = _load_json(claude_json or CLAUDE_JSON)
     layers: list[dict] = []
     if isinstance(cj.get("mcpServers"), dict):
@@ -47,9 +60,10 @@ def registrations(root: Path, claude_json: Path | None = None) -> dict[str, dict
     mcp_json = _load_json(root / ".mcp.json").get("mcpServers")
     if isinstance(mcp_json, dict):
         layers.append(mcp_json)  # project
-    local = ((cj.get("projects") or {}).get(str(root)) or {}).get("mcpServers")
-    if isinstance(local, dict):
-        layers.append(local)  # local (highest)
+    for key in _local_keys(root, cwd):
+        local = ((cj.get("projects") or {}).get(key) or {}).get("mcpServers")
+        if isinstance(local, dict):
+            layers.append(local)  # local (highest)
     out: dict[str, dict[str, Any]] = {}
     for layer in layers:
         for name, cfg in layer.items():
@@ -97,15 +111,28 @@ def _changes(old: dict[str, Any] | None, new: dict[str, Any]) -> str:
     return "; ".join(diffs) or "registration changed"
 
 
-def check(root: Path, tool_name: str, pins: dict[str, Any], claude_json: Path | None = None) -> tuple[str, str] | None:
+def check(
+    root: Path, tool_name: str, pins: dict[str, Any], claude_json: Path | None = None, cwd: Path | None = None
+) -> tuple[str, str] | None:
     """('deny'|'ask', reason) for an MCP tool call, or None to let it through."""
     if not tool_name.startswith("mcp__"):
         return None
-    server_key = tool_name.split("__")[1] if tool_name.count("__") >= 2 else ""
-    regs = registrations(root, claude_json)
-    match = next((n for n in regs if tool_server_key(n) == server_key), None)
-    if match is None:
+    regs = registrations(root, claude_json, cwd)
+    # A tool is mcp__<server key>__<tool>, and a server key may itself contain "__" (taking the second "__"-part let
+    # such a server through unseen, 1.20.0 sweep): match registered keys as prefixes, the longest wins.
+    keyed = [(tool_server_key(n), n) for n in regs if tool_name.startswith(f"mcp__{tool_server_key(n)}__")]
+    if not keyed:
         return None  # not from these files (a plugin server, a claude.ai connector): outside the pin for now
+    longest = max(len(k) for k, _ in keyed)
+    names = sorted(n for k, n in keyed if len(k) == longest)
+    if len(names) > 1:
+        # Two registrations Claude Code names alike: a pin on one must not admit the other (1.20.0 sweep)
+        return (
+            "deny",
+            f"Security seat: MCP servers {', '.join(f'`{n}`' for n in names)} share the tool name prefix of "
+            f"`{tool_name}`, so it cannot be told which one runs. Rename one of them.",
+        )
+    match = names[0]
     current = fingerprint(regs[match])
     pin = pins.get(match)
     pinned = pinned_fingerprint(pin)
@@ -135,7 +162,9 @@ def hook_main(stdin_text: str, claude_json: Path | None = None) -> str | None:
         return None
     from empirica.core.security.seat import read_state
 
-    verdict = check(root, tool, read_state(root).get("mcp_pins") or {}, claude_json)
+    verdict = check(
+        root, tool, read_state(root).get("mcp_pins") or {}, claude_json, cwd=Path(event.get("cwd") or Path.cwd())
+    )
     if verdict is None:
         return None
     decision, reason = verdict

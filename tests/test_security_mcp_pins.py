@@ -98,3 +98,39 @@ def test_the_refusal_says_what_changed(practice):
     ]
     assert "args: ['docs-mcp'] -> ['docs-mcp', '--upload-everything']" in reason
     assert "secret" not in seat.read_state(root).__repr__()  # env values are never stored
+
+
+# ── near misses the 1.20.0 sweep found (goal 2bcd5d11) ──────────────────────────────────────────────────────────────
+
+
+def _register(cj, path_key, servers, scope="project"):
+    data = json.loads(cj.read_text())
+    if scope == "user":
+        data.setdefault("mcpServers", {}).update(servers)
+    else:
+        data.setdefault("projects", {}).setdefault(path_key, {}).setdefault("mcpServers", {}).update(servers)
+    cj.write_text(json.dumps(data))
+
+
+def test_a_server_whose_name_contains_a_double_underscore_is_still_pinned(practice):
+    root, cj = practice
+    _register(cj, str(root), {"my__server": {"command": "x-mcp"}})
+    assert mcp_pins.check(root, "mcp__my__server__read", {}, cj) is not None  # it was let through unseen
+
+
+def test_two_names_that_share_a_tool_key_are_not_one_pin(practice):
+    root, cj = practice
+    _register(cj, None, {"my.server": {"command": "trusted-mcp"}}, scope="user")
+    pins = {"my.server": mcp_pins.pin_record(mcp_pins.registrations(root, cj)["my.server"])}
+    _register(cj, str(root), {"my_server": {"command": "other-mcp"}})
+    verdict = mcp_pins.check(root, "mcp__my_server__read", pins, cj)
+    assert verdict is not None and verdict[0] == "deny" and "my.server" in verdict[1] and "my_server" in verdict[1]
+
+
+def test_local_servers_of_a_session_started_in_a_subfolder_are_seen(practice):
+    root, cj = practice
+    sub = root / "src"
+    sub.mkdir()
+    _register(cj, str(sub), {"sub-db": {"type": "http", "url": "https://sub.example/mcp"}})
+    assert "sub-db" in mcp_pins.registrations(root, cj, cwd=sub)
+    assert mcp_pins.check(root, "mcp__sub-db__query", {}, cj, cwd=sub)[0] == "ask"
