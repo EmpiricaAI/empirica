@@ -83,7 +83,7 @@ def test_the_hook_starts_one_detached_child_and_never_waits(home, monkeypatch):
     monkeypatch.setattr(df.subprocess, "Popen", P)
     df.start_feed(_md(home))
     argv, kw = started[0]
-    assert argv[1:3] == ["-m", "empirica.core.docs_feed"] and kw["start_new_session"] is True
+    assert argv[1:3] == ["-I", df.__file__] and kw["start_new_session"] is True
     assert kw["stdout"] == df.subprocess.DEVNULL and kw["stderr"] == df.subprocess.DEVNULL
 
 
@@ -93,3 +93,34 @@ def test_a_failing_start_never_raises_into_the_hook(home, monkeypatch):
 
     monkeypatch.setattr(df.subprocess, "Popen", boom)
     df.start_feed(_md(home))  # must not raise
+
+
+# ── 1.20.2 sweep ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_child_runs_from_the_file_not_through_the_package_or_the_cwd(home, monkeypatch):
+    """`python -m empirica.core.docs_feed` imports the whole package and, from a folder holding an `empirica/` directory,
+    can import that one instead. The child needs only the standard library: it is started by file path."""
+    started = []
+    monkeypatch.setattr(df.subprocess, "Popen", lambda argv, **kw: started.append(argv))
+    df.start_feed(_md(home))
+    assert started[0][1:3] == ["-I", df.__file__] and "-m" not in started[0]
+
+
+def test_a_file_that_does_not_exist_is_not_fed(home):
+    ghost = str(home / "docs" / "ghost.md")
+    assert df.should_feed("Write", {"file_path": ghost}, ENV, pointers=home / "ptr", have_cockpit_doc=True) is None
+
+
+def test_an_edit_matches_a_pointer_written_with_the_unresolved_path(home):
+    """The pointer's path may be the symlinked spelling cockpit-doc was given; the resolved one must still find it."""
+    real = home / "docs" / "real.md"
+    real.write_text("# x")
+    link = home / "docs" / "link.md"
+    link.symlink_to(real)
+    ptr = home / "ptr"
+    ptr.mkdir()
+    (ptr / "20261221T120000Z--p--link.json").write_text(json.dumps({"path": str(link), "title": "t", "practice": "p"}))
+    assert df.should_feed("Edit", {"file_path": str(link)}, ENV, pointers=ptr, have_cockpit_doc=True) == str(
+        real.resolve()
+    )

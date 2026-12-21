@@ -28,11 +28,12 @@ def gate():
     "cmd", ["empirica investigate-create-branch x", "empirica release-ready", "empirica investigate-multi"]
 )
 def test_a_longer_verb_is_not_admitted_by_a_shorter_prefix(gate, cmd):
-    assert not any(cmd == p or cmd.startswith(p + " ") for p in gate.EMPIRICA_TIER2_PREFIXES)
+    # through the production function: a copy of its predicate here would still pass with the production fix reverted
+    assert gate.is_safe_empirica_command(cmd) is False
 
 
 @pytest.mark.parametrize(
     "cmd", ["empirica investigate --session-id s", "empirica finding-log --finding x", "empirica preflight-submit -"]
 )
 def test_the_prefixed_verbs_themselves_still_pass(gate, cmd):
-    assert any(cmd == p or cmd.startswith(p + " ") for p in gate.EMPIRICA_TIER2_PREFIXES)
+    assert gate.is_safe_empirica_command(cmd) is True

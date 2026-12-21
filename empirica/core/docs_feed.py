@@ -76,18 +76,24 @@ def should_feed(
     try:
         resolved = Path(path).resolve()
         resolved.relative_to(Path.home().resolve())
-    except (OSError, ValueError):
+        if not resolved.is_file():  # PostToolUse fires for a failed Write too: nothing to show
+            return None
+    except (OSError, ValueError, RuntimeError):
         return None
-    if tool == "Edit" and not _is_pointed_at(str(resolved), pointers or pointer_dir()):
-        return None
+    if tool == "Edit" and not (
+        _is_pointed_at(str(resolved), pointers or pointer_dir()) or _is_pointed_at(path, pointers or pointer_dir())
+    ):
+        return None  # a pointer may carry the spelling cockpit-doc was given (a symlink), not the resolved one
     return str(resolved)
 
 
 def start_feed(path: str) -> None:
     """Start the feed child detached, with no output and no wait. Never raises: a hook must not fail on this."""
     try:
+        # By file path with -I: this module needs only the standard library, so the child neither imports the whole empirica
+        # package nor puts the working folder (an `empirica/` there would shadow ours) or this file's folder on sys.path.
         subprocess.Popen(
-            [sys.executable, "-m", "empirica.core.docs_feed", path],
+            [sys.executable, "-I", __file__, path],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

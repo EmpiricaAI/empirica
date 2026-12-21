@@ -42,11 +42,11 @@ def _feed_docs_pane(tool: str, tool_input: dict) -> None:
     conditions hold, so every other tool call pays one string test; it starts a detached child and never waits."""
     import os
 
-    if tool not in ("Write", "Edit") or not os.environ.get("TMUX_PANE"):
-        return
-    if not str(tool_input.get("file_path") or "").lower().endswith(".md"):
-        return
-    try:
+    try:  # all of it: a payload of an odd shape must never make this hook exit non-zero (the v1.20.1 hook returned 0)
+        if tool not in ("Write", "Edit") or not os.environ.get("TMUX_PANE") or not isinstance(tool_input, dict):
+            return
+        if not str(tool_input.get("file_path") or "").lower().endswith(".md"):
+            return
         feed = _core_module("docs_feed")
         path = feed.should_feed(tool, tool_input, os.environ)
         if path:
@@ -60,12 +60,16 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
+    if not isinstance(payload, dict):  # a list, a string or null: nothing here to read
+        return 0
     try:
         sp = _source_prompt()
     except Exception:
         return 0
-    tool = payload.get("tool_name") or ""
-    tool_input = payload.get("tool_input") or {}
+    tool = payload.get("tool_name")
+    tool = tool if isinstance(tool, str) else ""
+    tool_input = payload.get("tool_input")
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
     session = payload.get("session_id") or ""
     _feed_docs_pane(tool, tool_input)
     try:

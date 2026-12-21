@@ -93,3 +93,49 @@ def test_the_hook_returns_before_a_slow_cockpit_doc_finishes(box):
     start = time.time()
     done = _run_hook(env, "Write", doc, home)
     assert done.returncode == 0 and time.time() - start < 5, "the hook waited on cockpit-doc"
+
+
+# ── 1.20.2 sweep: the hook returns 0 for every payload shape, whatever the docs feed does ─────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"tool_name": "Write", "tool_input": ["a"]},
+        {"tool_name": "Write", "tool_input": "x.md"},
+        {"tool_name": "Write", "tool_input": 5},
+        {"tool_name": "Write", "tool_input": None},
+        {"tool_name": "Write", "tool_input": {"file_path": 5}},
+        {"tool_name": "Write", "tool_input": {"file_path": ["x.md"]}},
+        {"tool_name": ["Write"], "tool_input": {"file_path": "x.md"}},
+        {"tool_input": {"file_path": "x.md"}},
+        {},
+        [1],
+        "text",
+        None,
+    ],
+)
+def test_the_hook_exits_zero_for_any_payload_shape(box, payload):
+    """v1.20.1 returned 0 for a non-dict tool_input; the feed's own test sat outside the try and made it exit 1."""
+    _home, env, log = box
+    done = subprocess.run(
+        [sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=60
+    )
+    assert done.returncode == 0, done.stderr[-300:]
+    assert not log.exists()  # nothing was fed
+
+
+def test_a_write_that_failed_feeds_nothing(box):
+    """PostToolUse fires for a failed Write too: a path that does not exist is not worth a child."""
+    home, env, log = box
+    done = _run_hook(env, "Write", home / "docs" / "never-written.md", home)
+    time.sleep(1.5)
+    assert done.returncode == 0 and not log.exists()
+
+
+def test_an_uppercase_extension_is_fed(box):
+    home, env, log = box
+    doc = home / "docs" / "PLAN.MD"
+    doc.write_text("# plan")
+    assert _run_hook(env, "Write", doc, home).returncode == 0
+    assert _wait_for(log).endswith("--practice empirica-core")
