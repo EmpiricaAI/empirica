@@ -5,6 +5,51 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.2] - 2026-12-21
+
+### Highlights
+
+- **The cockpit builds itself from a profile.** `empirica provision-practice --from-protocol FILE --cockpit-profile NAME` now
+  reads the protocol's new optional `cockpit` section (schema 0.5.0) and writes `~/.empirica/cockpit/config-NAME.yaml`: a
+  window per tab (practices, sites, monitor, artifacts, settings) in the order asked, each practice launched by the plain
+  program `claude`, `codex` or `ecodex`. The section requests a layout and carries no command; an existing profile is never
+  replaced; a tab whose tool is not installed is left out with a note.
+- **You can see what actually reached Cortex.** `sources-reconcile` reports, for every shared source, whether Cortex lists
+  it, holds its text, shows it at the scope it was shared at, and whether that text is older than the file. The `--push-bodies`
+  dry run lists the bodies it would send, by the rule the real run uses. A source Cortex holds archived is reported, no
+  longer stamped as registered.
+- **Onboarding data is published.** The preset and template catalogue is a hash-pinned JSON
+  (`empirica/schemas/practice_catalogue.json`) that Cortex and the Team app read, so the setup form cannot drift from core.
+
+### Added
+
+- Schema `workflow-protocol` 0.5.0 (revision 7): the closed `cockpit` section; a document that uses it must declare 0.5.0;
+  0.3.0 and 0.4.0 documents stay valid.
+- Markdown a practice writes inside a cockpit reaches the cockpit's docs pane (`cockpit-doc`), started as one detached child
+  that the hook never waits for; `source-show --to pane` sends markdown there and never types into that pane.
+- `sources-reconcile` JSON carries `reach` and, on a `--push-bodies` dry run, `bodies_would_push`, `bodies_not_sendable` and
+  `bodies_pending_adoption`.
+- `mesh tail --feed <name>` follows `~/.empirica/feeds/<name>.log`.
+- A shared source's text goes to Cortex when it is shared; the backlog of earlier default-shared sources stays a reviewed run.
+
+### Fixed
+
+- `source-prompt.py` exited 1 for a payload whose `tool_input` was not an object; it returns 0 for every shape again.
+- Session times: one parser reads the three stored conventions, every writer stores zoned UTC, a value without a zone is read as
+  UTC, an unreadable time is unknown rather than now, and a duration is never negative.
+- Sentinel: Tier-2 `empirica` verbs match whole words (`investigate` no longer admits `investigate-create-branch`); the
+  remote confidence gate reads an uncertainty of exactly 0.0 as a value, not as missing.
+- `listener off` reaps orphaned `mesh tail` followers; a request is answered only by the peer's own reply.
+- `update-artifacts --project-id` shares another practice's source with its text (it read the wrong database and sent none).
+- A catalogue answer that is not a list of rows reads as "not measured", not as an empty catalogue.
+- A POST of a changed file's body is refused by Cortex with `hash_mismatch`; the push result names it.
+
+### Tests
+
+- About 40 tests that asserted source text or re-implemented the code under test now run it: goals, CHECK, falsifier ids,
+  weave, calibration report, mailbox keys, listener catch-up, wake filters, egress guards, the plugin installer, the Sentinel's
+  gate and ledger, and the body push. Unit tests can no longer reach the network.
+
 ## [1.20.1] - 2026-12-21
 
 ### Highlights
