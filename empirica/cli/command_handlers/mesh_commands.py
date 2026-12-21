@@ -970,13 +970,23 @@ def handle_mesh_tail_command(args) -> int:
         sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
     import os
 
-    from empirica.core.loop_scheduler.wake_tail import follow_from_end
+    from empirica.core.loop_scheduler.wake_tail import claim_follower, follow_from_end, process_alive
 
+    lock = claim_follower(instances[0]) if len(instances) == 1 else None
+    if lock is False:
+        return (
+            0  # another follower in this Claude process already delivers this practice's wakes (plugin monitor or arm)
+        )
     parent = os.getppid()
+    claude_pid = os.environ.get("CLAUDE_PID")
+
+    def gone() -> bool:
+        # The Monitor that started us, or the Claude process it belongs to: a closed pipe is only noticed at the next write,
+        # and a quiet log would keep an orphan polling forever (mesh-support's probes, prop_dl3nbhrk, prop_ku3jtvgl).
+        return os.getppid() != parent or (bool(claude_pid) and not process_alive(claude_pid))
+
     try:
-        # Stop when the Monitor that started us is gone: a closed pipe is only noticed at the next write, and a quiet log
-        # would keep an orphan polling forever (mesh-support's probe, prop_dl3nbhrk).
-        for line in follow_from_end(LOOP_FIRES_LOG, stop=lambda: os.getppid() != parent):
+        for line in follow_from_end(LOOP_FIRES_LOG, stop=gone):
             if pattern.search(line):
                 sys.stdout.write(line)
                 sys.stdout.flush()

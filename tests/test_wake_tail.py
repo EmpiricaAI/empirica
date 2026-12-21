@@ -149,3 +149,74 @@ def test_here_follows_only_this_practice_and_stops_when_its_parent_goes(tmp_path
     assert seen["stop"]() is False
     monkeypatch.setattr(os, "getppid", lambda: 1)
     assert seen["stop"]() is True  # the Monitor that started it is gone
+
+
+# ── one follower per practice per Claude process (prop_ku3jtvgldrb6pi233k4ubk46iu) ─────────────────────────────────────
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    return tmp_path
+
+
+def test_the_second_follower_in_one_claude_process_finds_the_lock_held(home):
+    from empirica.core.loop_scheduler.wake_tail import claim_follower, follower_running
+
+    env = {"CLAUDE_PID": "4242"}
+    first = claim_follower("lab", env)
+    assert first and follower_running("lab", "4242")
+    assert claim_follower("lab", env) is False  # the plugin monitor holds it; a Monitor-tool arm exits quietly
+    assert claim_follower("lab", {"CLAUDE_PID": "5151"})  # another Claude process: its own follower
+    assert claim_follower("lab", {}) is None  # a person at a terminal: nothing to lock
+    first.close()
+    assert not follower_running("lab", "4242") and claim_follower("lab", env)  # flock frees itself when the holder dies
+
+
+def test_mesh_tail_exits_quietly_when_this_claude_already_follows_the_practice(home, monkeypatch, capsys):
+    import types
+
+    from empirica.cli.command_handlers import mesh_commands as mc
+    from empirica.core.loop_scheduler.wake_tail import claim_follower
+
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    held = claim_follower("lab")
+    assert held
+    called = []
+    monkeypatch.setattr(
+        "empirica.core.loop_scheduler.wake_tail.follow_from_end", lambda *a, **k: called.append(1) or iter(())
+    )
+    assert mc.handle_mesh_tail_command(types.SimpleNamespace(instance="lab", here=False)) == 0
+    assert called == [] and capsys.readouterr() == ("", "")
+    held.close()
+
+
+def test_the_arm_hook_sees_a_held_follower_and_does_not_wait_outside_the_cli(home, monkeypatch):
+    import importlib.util
+
+    from empirica.core.loop_scheduler.wake_tail import claim_follower
+
+    sys.path.insert(0, str(HOOKS.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("monitor_arm_lock", HOOKS / "session-monitor-arm.py")
+    hook = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(hook)
+    except SystemExit:
+        pass
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")
+    assert hook._plugin_follower_running("lab") is False
+    held = claim_follower("lab")
+    assert held and hook._plugin_follower_running("lab") is True
+    held.close()
+
+
+def test_the_plugin_declares_the_inbox_monitor_as_the_docs_define_it():
+    """A bare array at monitors/monitors.json; entries are strict objects (name, command, description, when)."""
+    import json
+
+    entries = json.loads((HOOKS.parent / "monitors" / "monitors.json").read_text())
+    assert isinstance(entries, list) and len(entries) == 1
+    (entry,) = entries
+    assert set(entry) <= {"name", "command", "description", "when"} and {"name", "command", "description"} <= set(entry)
+    assert entry["command"] == "empirica mesh tail --here"

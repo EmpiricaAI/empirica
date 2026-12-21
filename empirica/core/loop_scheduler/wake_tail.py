@@ -71,3 +71,72 @@ def follow_from_end(
     finally:
         if handle is not None:
             handle.close()
+
+
+# ── one follower per practice per Claude process ─────────────────────────────────────────────────────────────────────
+# The inbox runs as a plugin monitor in CLI sessions, and the session-start hook still offers a Monitor-tool arm where
+# plugin monitors do not run (VS Code, the SDK, -p). Both arms in one session share CLAUDE_PID, and /clear keeps it while
+# it changes the session id (mesh-support's real-session probe, prop_ku3jtvgldrb6pi233k4ubk46iu): so the lock is keyed on
+# (ai_id, CLAUDE_PID) and held with flock, which frees itself when the follower dies. The second follower exits quietly.
+
+
+def _lock_path(ai_id: str, claude_pid: str) -> Path:
+    safe = "".join(c if c.isalnum() or c in "-_." else "-" for c in ai_id)
+    return Path.home() / ".empirica" / "locks" / f"mesh-tail.{safe}.{claude_pid}.lock"
+
+
+def claim_follower(ai_id: str, environ=None):
+    """Take this Claude process's follower lock for ``ai_id``: an open file to keep for the follower's life, ``None`` when
+    there is nothing to lock (no CLAUDE_PID: a person at a terminal; no flock: Windows), or ``False`` when another follower
+    already holds it."""
+    env = os.environ if environ is None else environ
+    claude_pid = (env.get("CLAUDE_PID") or "").strip()
+    if not claude_pid:
+        return None
+    try:
+        import fcntl
+    except ImportError:
+        return None
+    path = _lock_path(ai_id, claude_pid)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(path, "a")  # noqa: SIM115 - held for the follower's life
+    except OSError:
+        return None
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return False
+    return handle
+
+
+def follower_running(ai_id: str, claude_pid: str) -> bool:
+    """Whether a follower for ``ai_id`` holds this Claude process's lock (the session-start hook's check)."""
+    try:
+        import fcntl
+    except ImportError:
+        return False
+    path = _lock_path(ai_id, claude_pid)
+    if not path.exists():
+        return False
+    try:
+        with open(path, "a") as handle:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return True
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        return False
+    return False
+
+
+def process_alive(pid: str | int | None) -> bool:
+    try:
+        os.kill(int(pid), 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError, ProcessLookupError):
+        return False
+    except PermissionError:
+        return True
+    return True

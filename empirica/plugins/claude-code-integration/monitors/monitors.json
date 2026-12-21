@@ -1,0 +1,7 @@
+[
+  {
+    "name": "empirica-inbox",
+    "command": "empirica mesh tail --here",
+    "description": "Empirica wake events for this practice (mesh messages, ECO decisions)"
+  }
+]

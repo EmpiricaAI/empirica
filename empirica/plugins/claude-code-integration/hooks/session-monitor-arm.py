@@ -68,6 +68,45 @@ def _has_active_listener_intent(instance_id: str) -> bool:
         return False
 
 
+def _claude_ancestors() -> set[str]:
+    """Pids above this hook, up to the Claude process (the hook runs as hook shell -> sh -> claude)."""
+    pids: set[str] = set()
+    pid = os.getppid()
+    for _ in range(6):
+        if pid <= 1:
+            break
+        pids.add(str(pid))
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            pid = int(stat.rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return pids
+
+
+def _plugin_follower_running(instance_id: str) -> bool:
+    """Whether this Claude process already runs a follower for ``instance_id`` (the plugin monitor, or an earlier arm before a
+    /clear), read from its flock (wake_tail.claim_follower). The plugin monitor starts about 0.2 s after this hook, so a CLI
+    session waits up to a second for it (mesh-support's real-session probe, prop_ku3jtvgldrb6pi233k4ubk46iu)."""
+    try:
+        import time
+
+        from empirica.core.loop_scheduler.wake_tail import follower_running
+
+        claude_pids = {os.environ["CLAUDE_PID"]} if os.environ.get("CLAUDE_PID") else _claude_ancestors()
+        if not claude_pids:
+            return False
+        waits = 10 if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" else 0
+        for i in range(waits + 1):
+            if any(follower_running(instance_id, pid) for pid in claude_pids):
+                return True
+            if i < waits:
+                time.sleep(0.1)
+    except Exception:
+        return False
+    return False
+
+
 def _has_live_log_tail(instance_id: str) -> bool:
     """True iff a live (non-orphan) loop_fires tail-Monitor for this ai_id is
     already running — a monitor is already bridging wakes into an active session.
@@ -82,6 +121,8 @@ def _has_live_log_tail(instance_id: str) -> bool:
     and are handled by `listener gc`; only a live-parent tail means an active
     session is already covered. Never raises.
     """
+    if _plugin_follower_running(instance_id):
+        return True
     try:
         from empirica.core.cockpit.listener_processes import (
             _ai_id_from_listener_cmdline,

@@ -233,6 +233,9 @@ def isolate_empirica_instance():
         # The real resolver now reads CLAUDE_CODE_SESSION_ID first (goal c492895d): a suite run inside Claude Code must
         # not see the developer's conversation through it either.
         mp.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+        # Nor the developer's Claude process: the wake follower's lock and the arm hook's wait key on these (prop_ku3jtvgl).
+        mp.delenv("CLAUDE_PID", raising=False)
+        mp.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
     except Exception:
         pass
 

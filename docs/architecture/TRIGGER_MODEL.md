@@ -36,6 +36,13 @@ should be this unless it genuinely cannot be.
 Monitor runs for at most 30 minutes (10 in `-p` runs); a `persistent` option is
 accepted and ignored. When it expires the session gets one notice and must arm it
 again, then run `empirica listener arm <task id>` so `listener off` can stop it.
+Since 1.20 the plugin declares the inbox as a monitor (`monitors/monitors.json`: `empirica mesh tail --here`), which a CLI
+session starts by itself with no 30-minute expiry; `--here` resolves the practice from `.empirica/project.yaml` and exits
+quietly where there is nothing to follow. Plugin monitors do not start in the VS Code extension, the SDK or `-p`, so the
+session-start hook still offers the Monitor-tool arm there. One follower per practice per Claude process holds a lock
+keyed on `CLAUDE_PID` (it survives `/clear`), so a second arm exits at once, and the hook offers no arm when it finds the
+lock held.
+
 The arm follows the log from its end (`empirica mesh tail <id>`, which reads the file itself: `tail -F -n 0` replays
 the whole log on rust-coreutils 0.2.2), so an event written while
 no Monitor runs is not delivered. With the OS listener service up, the event is
