@@ -1828,8 +1828,8 @@ def add_checkpoint_parsers(subparsers):
             "POST /v1/sources/{id}/body, so a remote peer can fetch it — "
             "sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies "
             "a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many "
-            "catalogue matches it would adopt and push (bodies_pending_adoption). Cortex refuses a replacement body for a "
-            "source whose file changed (409 hash_mismatch): the result names it."
+            "catalogue matches it would adopt and push (bodies_pending_adoption). A body Cortex holds that is older than "
+            "the file is REPLACED (owner only, X-Replace-Body), and the file's current hash is sent beside it."
         ),
     )
     sources_reconcile_parser.add_argument(

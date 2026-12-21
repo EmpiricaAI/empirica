@@ -51,7 +51,7 @@ from empirica.core.cortex_capability import unavailable_from_error
 CATALOGUE_LOOKUP_PATH = "/v1/sources/catalogue"
 RECONCILE_PATH = "/v1/sources/reconcile"
 
-# Bodies up to this size are pushed to cortex. Cortex keeps every body except audio and video up to its own cap
+# Bodies up to this size are pushed to cortex. Cortex keeps every body except video up to its own cap
 # (CORTEX_SOURCE_BODY_MAX_BYTES, default 50 MB, cortex 2cd39c22, David 2026-12-03: "1 MB is too little"), so the default
 # matches it; EMPIRICA_SMALL_BODY_THRESHOLD overrides. A 413 carries cortex's real limit (limit_bytes): it is learned for
 # the rest of the run, so a smaller cap on the server is followed without hard-coding it here.
@@ -75,18 +75,21 @@ def _upload_timeout(size: int) -> float:
     return 30.0 + max(0, size) / (256 * 1024) if size > 256 * 1024 else 30.0
 
 
-def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: bytes, mime_type: str | None) -> dict:
+def _push_source_body_to_cortex(
+    cortex_url, api_key, cortex_uuid: str, content: bytes, mime_type: str | None, replace: bool = False
+) -> dict:
     """Best-effort POST /v1/sources/{id}/body — upload a small source body so a
     remote peer can fetch it (P2 sync-when-small). Idempotent cortex-side
-    (dedupe on body_hash); server verifies its own SHA-256. Never raises."""
+    (dedupe on body_hash); server verifies its own SHA-256. Never raises.
+
+    ``replace`` is for a source whose file changed since its body was stored: Cortex refuses a different body (409
+    hash_mismatch) unless the OWNER sends ``X-Replace-Body: true`` (cortex 1d1aad426), then swaps the body, re-indexes and keeps
+    the id and every edge."""
+    headers = {"Content-Type": mime_type or "application/octet-stream", "Authorization": f"Bearer {api_key}"}
+    if replace:
+        headers["X-Replace-Body"] = "true"
     req = urllib.request.Request(
-        f"{cortex_url}/v1/sources/{cortex_uuid}/body",
-        data=content,
-        method="POST",
-        headers={
-            "Content-Type": mime_type or "application/octet-stream",
-            "Authorization": f"Bearer {api_key}",
-        },
+        f"{cortex_url}/v1/sources/{cortex_uuid}/body", data=content, method="POST", headers=headers
     )
     try:
         with urllib.request.urlopen(req, timeout=_upload_timeout(len(content))) as resp:
@@ -144,7 +147,9 @@ def _body_skip_reason(row: dict) -> str | None:
         return "too_large"
     from empirica.core.source_display import display_class
 
-    if display_class(row.get("mime_type"), row.get("source_type"), str(path)) in ("audio", "video"):
+    if (
+        display_class(row.get("mime_type"), row.get("source_type"), str(path)) == "video"
+    ):  # audio is kept (cortex 54319afa5)
         return "pointer_only"  # cortex keeps these as pointers
     try:
         from empirica.core.sources.canonical_path import resolve
@@ -161,7 +166,20 @@ def _pending_adoption_bodies(*, push_bodies: bool, apply: bool, confirmed: list)
     return len(confirmed) if (push_bodies and not apply) else 0
 
 
-def _bodies_to_push(db_conn, held: set[str] | None, already: set | None = None) -> tuple[list[dict], dict[str, int]]:
+def _held_state(cortex_uuid: str, row: dict, held) -> str:
+    """'absent' (Cortex does not hold this body: send it), 'current' (it holds the file's text: nothing to do) or 'stale' (it
+    holds an older text than the file now has: send the new one as a REPLACEMENT). A plain set of ids, or a row with no body hash,
+    carries nothing to compare, so it is 'current': a body is never guessed to be behind."""
+    if held is None or cortex_uuid not in held:
+        return "absent"
+    body_hash = held.get(cortex_uuid) if isinstance(held, dict) else None
+    if not body_hash:
+        return "current"
+    now = _file_sha256(row.get("canonical_path"))
+    return "current" if now is None or now == str(body_hash).removeprefix("sha256:") else "stale"
+
+
+def _bodies_to_push(db_conn, held, already: set | None = None) -> tuple[list[dict], dict[str, int]]:
     """(the bodies a real run would send, counts of the registered shared sources it would not, by reason). Sends nothing."""
     rows = db_conn.execute(
         "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url FROM epistemic_sources "
@@ -173,7 +191,8 @@ def _bodies_to_push(db_conn, held: set[str] | None, already: set | None = None) 
     for raw in rows:
         row = dict(raw) if hasattr(raw, "keys") else dict(zip(keys, raw, strict=False))
         cu = row["cortex_uuid"]
-        if cu in (already or set()) or (held is not None and cu in held):
+        state = _held_state(cu, row, held)
+        if cu in (already or set()) or state == "current":
             continue
         reason = _body_skip_reason(row)
         if reason:
@@ -186,12 +205,15 @@ def _bodies_to_push(db_conn, held: set[str] | None, already: set | None = None) 
                 "size_bytes": row["size_bytes"],
                 "mime_type": row["mime_type"],
                 "path": str(row["canonical_path"]),
+                "replace": state == "stale",
             }
         )
     return would, skipped
 
 
-def _maybe_push_small_body(cortex_url, api_key, cortex_uuid: str, row: dict | None) -> dict | None:
+def _maybe_push_small_body(
+    cortex_url, api_key, cortex_uuid: str, row: dict | None, replace: bool = False
+) -> dict | None:
     """Upload a source's body to cortex IF it is small (<= threshold) and has
     readable local content. Returns a per-source status dict, or None when
     skipped (too large / no size / no local path / unreadable). Best-effort."""
@@ -218,7 +240,8 @@ def _maybe_push_small_body(cortex_url, api_key, cortex_uuid: str, row: dict | No
         content = p.read_bytes()
     except OSError:
         return None
-    result = _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid, content, row.get("mime_type"))
+    extra = {"replace": True} if replace else {}
+    result = _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid, content, row.get("mime_type"), **extra)
     if result.get("status") == 413 and isinstance(result.get("limit_bytes"), int):
         _learned_limit = result["limit_bytes"]  # cortex's real cap: larger bodies are skipped for the rest of the run
     result["cortex_uuid"] = cortex_uuid
@@ -426,7 +449,18 @@ def handle_sources_reconcile_command(args) -> int:
             )
 
         # measured after any pushes above, so an --apply run reports what it achieved, not what it intended
-        reach = reach_report(db.conn, _catalogue_rows(cortex_url, api_key)) if (cortex_url and api_key) else None
+        remote_rows = _catalogue_rows(cortex_url, api_key) if (cortex_url and api_key) else None
+        reach = reach_report(db.conn, remote_rows)
+        # the file's current hash, beside the body's, so Cortex's screen can say a body is behind its file (cortex 1d1aad426)
+        hash_updates = file_hash_updates(db.conn, remote_rows)
+        file_hashes_sent = (
+            [
+                {"id": u["id"], **_patch_file_body_hash(cortex_url, api_key, u["cortex_uuid"], u["file_body_hash"])}
+                for u in hash_updates
+            ]
+            if (apply and hash_updates and cortex_url and api_key)
+            else []
+        )
         would_push: list[dict] = []
         body_skips: dict[str, int] = {}
         if push_bodies and not apply:
@@ -454,6 +488,14 @@ def handle_sources_reconcile_command(args) -> int:
             "aliased": aliased,
             "bodies_pushed": bodies_pushed,
             "reach": reach,
+            "file_hashes": (
+                {
+                    "sent": sum(1 for s in file_hashes_sent if s.get("sent")),
+                    "failed": [s for s in file_hashes_sent if not s.get("sent")],
+                }
+                if apply
+                else {"would_send": len(hash_updates)}
+            ),
             **(
                 {
                     "bodies_would_push": would_push,
@@ -548,14 +590,18 @@ def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
         return None
 
 
-def _catalogue_held(cortex_url, api_key) -> set[str] | None:
-    """Source ids whose body Cortex already holds, from this practice's catalogue; None when it cannot be read (then every
-    registered body is pushed, which Cortex deduplicates by body hash)."""
+def _catalogue_held(cortex_url, api_key) -> dict[str, str | None] | None:
+    """Source ids whose body Cortex already holds, each with the hash of the body it holds (None when the row carries none),
+    from this practice's catalogue; None when it cannot be read (then every registered body is pushed, which Cortex
+    deduplicates by body hash). A mapping, so `in` still asks 'is it held' and the hash says whether it is current."""
     rows = _catalogue_rows(cortex_url, api_key)
     if rows is None:
         return None
-    held = {r.get("source_id") or r.get("id") for r in rows if r.get("body_hash") or r.get("retained_at")}
-    return {h for h in held if h}
+    return {
+        str(r.get("source_id") or r.get("id")): (str(r["body_hash"]) if r.get("body_hash") else None)
+        for r in rows
+        if (r.get("source_id") or r.get("id")) and (r.get("body_hash") or r.get("retained_at"))
+    }
 
 
 def _check_body_current(out: dict, sid: str, path: str | None, body_hash: str) -> None:
@@ -568,6 +614,46 @@ def _check_body_current(out: dict, sid: str, path: str | None, body_hash: str) -
     elif now != body_hash.removeprefix("sha256:"):
         out["body_stale"] += 1
         out["stale_ids"].append(sid)
+
+
+def file_hash_updates(db_conn, remote_rows: list[dict] | None) -> list[dict]:
+    """The held bodies whose Cortex row does not yet carry the file's CURRENT sha256: one {id, cortex_uuid, file_body_hash} each.
+    Cortex stores it beside body_hash (PATCH file_body_hash, cortex 1d1aad426) so its screen can say a body is behind its file;
+    only this machine can read the file. Local and archived rows are never included. Read-only."""
+    if not remote_rows:
+        return []
+    remote = {str(r.get("source_id") or r.get("id")): r for r in remote_rows}
+    rows = db_conn.execute(
+        "SELECT id, cortex_uuid, canonical_path FROM epistemic_sources "
+        "WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public', 'people') AND COALESCE(archived, 0) = 0"
+    ).fetchall()
+    out: list[dict] = []
+    for raw in rows:
+        sid, cu, path = (raw["id"], raw["cortex_uuid"], raw["canonical_path"]) if hasattr(raw, "keys") else tuple(raw)
+        row = remote.get(str(cu))
+        if not row or not row.get("body_hash"):
+            continue
+        now = _file_sha256(path)
+        if now and row.get("file_body_hash") != now:
+            out.append({"id": sid, "cortex_uuid": cu, "file_body_hash": now})
+    return out
+
+
+def _patch_file_body_hash(cortex_url, api_key, cortex_uuid: str, file_body_hash: str) -> dict:
+    """PATCH /v1/sources/{id} {"file_body_hash": <64 hex>} (owner only). Never raises."""
+    req = urllib.request.Request(
+        f"{cortex_url.rstrip('/')}/v1/sources/{cortex_uuid}",
+        data=json.dumps({"file_body_hash": file_body_hash}).encode("utf-8"),
+        method="PATCH",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return {"sent": True, "status": resp.status}
+    except urllib.error.HTTPError as e:
+        return {"sent": False, "status": e.code, "error": f"HTTP {e.code}"}
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        return {"sent": False, "error": f"{type(e).__name__}: {e}"}
 
 
 def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
@@ -667,7 +753,7 @@ def push_body_now(cortex_url, api_key, source_id: str, cortex_uuid: str, conn=No
         return {"pushed": False, "error": f"{type(e).__name__}: {e}"}
 
 
-def _push_registered_bodies(db_conn, cortex_url, api_key, already: set, held: set[str] | None) -> list[dict]:
+def _push_registered_bodies(db_conn, cortex_url, api_key, already: set, held) -> list[dict]:
     """Push the body of every registered, shared, live source Cortex does not hold yet (audit 2026-12-04: --push-bodies
     reached only id-mismatch pairs, never the rows source-add registered, so no shared file ever reached Cortex). A
     source Cortex asked for (body_wanted_at) is among those it does not hold."""
@@ -681,9 +767,14 @@ def _push_registered_bodies(db_conn, cortex_url, api_key, already: set, held: se
             ("id", "cortex_uuid", "size_bytes", "canonical_path", "mime_type", "source_type", "source_url"), raw
         ))  # fmt: skip
         cu = row["cortex_uuid"]
-        if cu in already or (held is not None and cu in held):
+        state = _held_state(cu, row, held)
+        if cu in already or state == "current":
             continue
-        pushed = _maybe_push_small_body(cortex_url, api_key, cu, row)
+        pushed = (
+            _maybe_push_small_body(cortex_url, api_key, cu, row, replace=True)
+            if state == "stale"
+            else _maybe_push_small_body(cortex_url, api_key, cu, row)
+        )
         if pushed is not None:
             out.append(pushed)
     return out
@@ -1333,7 +1424,7 @@ def _render_reach(r: dict | None) -> list[str]:
     if r.get("body_stale"):
         lines.append(
             f"    ! {r['body_stale']} text(s) on Cortex are older than the file here "
-            "(Cortex refuses a replacement body: hash_mismatch against the registered hash): "
+            "(`sources-reconcile --apply --push-bodies` sends the current text as a replacement): "
             + ", ".join(i[:8] for i in r["stale_ids"][:8])
         )
     if r["registered_absent"]:

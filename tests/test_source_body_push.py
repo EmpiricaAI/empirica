@@ -279,11 +279,16 @@ def test_what_cannot_be_sent_is_counted_by_reason(tmp_path):
         (str(tmp_path / "deleted.md"),),
     )
     conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('clip', 'clip', 'shared', 0, 4, ?, 'video/mp4', 'media', NULL)",
+        (str(big),),
+    )
+    conn.execute(
         "INSERT INTO epistemic_sources VALUES ('talk', 'talk', 'shared', 0, 4, ?, 'audio/mpeg', 'media', NULL)",
         (str(big),),
     )
-    _would, skipped = rc._bodies_to_push(conn, held=None)
-    assert skipped == {"too_large": 1, "no_file": 1, "file_missing": 1, "pointer_only": 1}
+    would, skipped = rc._bodies_to_push(conn, held=None)
+    assert skipped == {"too_large": 1, "no_file": 1, "file_missing": 1, "pointer_only": 1}  # only video stays a pointer
+    assert "talk" in {w["cortex_uuid"] for w in would}  # audio is sent (cortex 54319afa5)
 
 
 # ── 1.20.2 sweep: the row is read from the database the caller is working in ─────────────────────────────────────────────
@@ -317,3 +322,148 @@ def test_the_visibility_sync_hands_its_own_connection_to_the_body_push(monkeypat
     monkeypatch.setattr(rc, "push_body_now", lambda u, k, sid, cu, conn=None: got.update(conn=conn) or {"pushed": True})
     told = gc._source_visibility_to_cortex(conn.cursor(), "s", "shared")
     assert told["cortex"] == "updated" and got["conn"] is conn
+
+
+# ── a held body follows its file (cortex 1d1aad426: X-Replace-Body and file_body_hash; David 2026-12-21: shared means it
+#    reaches Cortex by itself, text and file, audio included up to the cap) ─────────────────────────────────────────────
+
+
+def _sha(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _capture_request(monkeypatch):
+    seen = {}
+
+    def fake(req, timeout=None):
+        seen["headers"] = {k.lower(): v for k, v in req.header_items()}
+        seen["method"] = req.get_method()
+        seen["url"] = req.full_url
+
+        class R:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        return R()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    return seen
+
+
+def test_a_replacement_body_carries_the_replace_header_and_a_first_one_does_not(monkeypatch):
+    seen = _capture_request(monkeypatch)
+    rc._push_source_body_to_cortex("http://c", "k", "cx1", b"new", "text/markdown", replace=True)
+    assert (
+        seen["headers"]["x-replace-body"] == "true"
+        and seen["method"] == "POST"
+        and seen["url"].endswith("/v1/sources/cx1/body")
+    )
+    seen.clear()
+    rc._push_source_body_to_cortex("http://c", "k", "cx1", b"new", "text/markdown")
+    assert "x-replace-body" not in seen["headers"]
+
+
+def test_replace_is_passed_through_the_small_body_push(tmp_path):
+    f = tmp_path / "a.md"
+    f.write_text("body")
+    row = {"canonical_path": str(f), "size_bytes": 4, "mime_type": "text/markdown", "source_type": "document"}
+    with patch.object(rc, "_push_source_body_to_cortex", return_value={"pushed": True}) as push:
+        rc._maybe_push_small_body("http://c", "k", "cx1", row, replace=True)
+        rc._maybe_push_small_body("http://c", "k", "cx1", row)
+    assert push.call_args_list[0].kwargs["replace"] is True
+    assert "replace" not in push.call_args_list[1].kwargs  # a first upload keeps the older call shape
+
+
+@pytest.mark.parametrize(
+    "name, mime, expected",
+    [
+        ("talk.mp3", "audio/mpeg", None),
+        ("voice.wav", "audio/wav", None),
+        ("clip.mp4", "video/mp4", "pointer_only"),
+        ("a.md", "text/markdown", None),
+    ],
+)
+def test_audio_is_kept_within_the_cap_and_only_video_stays_a_pointer(tmp_path, name, mime, expected):
+    f = tmp_path / name
+    f.write_bytes(b"x" * 10)
+    row = {"canonical_path": str(f), "size_bytes": 10, "mime_type": mime, "source_type": "media"}
+    assert rc._body_skip_reason(row) == expected
+
+
+def test_a_held_body_behind_its_file_is_listed_for_replacement_and_a_current_one_is_not(tmp_path):
+    conn = _store_with_registered(tmp_path)  # 'held' (file text 'held') and 'missing' are registered and shared
+    would, _skipped = rc._bodies_to_push(conn, held={"held": _sha("an older upload")})
+    by_id = {w["cortex_uuid"]: w for w in would}
+    assert by_id["held"]["replace"] is True and by_id["missing"]["replace"] is False
+    current, _skipped = rc._bodies_to_push(conn, held={"held": _sha("held")})
+    assert [w["cortex_uuid"] for w in current] == ["missing"]  # held and current: nothing to send
+    assert [w["cortex_uuid"] for w in rc._bodies_to_push(conn, held={"held": None})[0]] == [
+        "missing"
+    ]  # no hash: not guessed stale
+    assert [w["cortex_uuid"] for w in rc._bodies_to_push(conn, held={"held"})[0]] == [
+        "missing"
+    ]  # a plain set of ids still works
+
+
+def test_the_real_push_replaces_what_the_listing_says_it_replaces(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    sent = []
+    with patch.object(
+        rc,
+        "_push_source_body_to_cortex",
+        side_effect=lambda u, k, cu, c, m, replace=False: sent.append((cu, replace)) or {"pushed": True},
+    ):
+        rc._push_registered_bodies(conn, "http://c", "k", already=set(), held={"held": _sha("older")})
+    assert sorted(sent) == [("held", True), ("missing", False)]
+
+
+def test_the_catalogue_held_map_carries_each_bodys_hash(monkeypatch):
+    rows = [{"source_id": "a", "body_hash": "h1"}, {"source_id": "b", "retained_at": "t"}, {"source_id": "c"}]
+    monkeypatch.setattr(rc, "_catalogue_rows", lambda u, k: rows)
+    assert rc._catalogue_held("u", "k") == {"a": "h1", "b": None}
+
+
+def test_the_files_current_hash_is_sent_for_a_held_body_whose_stored_hash_differs(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    remote = [
+        {"source_id": "held", "body_hash": _sha("held"), "file_body_hash": _sha("held")},  # already told
+        {"source_id": "missing", "body_hash": _sha("older"), "file_body_hash": None},  # never told, and behind
+    ]
+    updates = rc.file_hash_updates(conn, remote)
+    assert updates == [{"id": "missing", "cortex_uuid": "missing", "file_body_hash": _sha("missing")}]
+    assert (
+        rc.file_hash_updates(conn, [{"source_id": "loc", "body_hash": "x"}]) == []
+    )  # local rows are never told to Cortex
+
+
+def test_sending_a_file_hash_is_a_patch_of_that_one_field(monkeypatch):
+    seen = {}
+
+    def fake(req, timeout=None):
+        seen.update(method=req.get_method(), url=req.full_url, body=json.loads(req.data.decode()))
+
+        class R:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        return R()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    assert rc._patch_file_body_hash("http://c", "k", "cx1", "a" * 64)["sent"] is True
+    assert (
+        seen["method"] == "PATCH"
+        and seen["url"].endswith("/v1/sources/cx1")
+        and seen["body"] == {"file_body_hash": "a" * 64}
+    )
