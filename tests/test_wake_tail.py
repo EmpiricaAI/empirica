@@ -303,3 +303,26 @@ def test_the_arm_hook_names_the_session_folders_practice_first(tmp_path, monkeyp
     assert hook._session_folder_ai_id() == "empirica-web"
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     assert hook._session_folder_ai_id() is None  # no practice here: the resolver is the fallback
+
+
+def test_listener_off_can_stop_a_plugin_monitors_follower(tmp_path, monkeypatch):
+    """A plugin monitor has no Monitor task id; its follower records its pid in the lock file and stop_follower signals it."""
+    import subprocess
+    import time
+
+    from empirica.core.loop_scheduler import wake_tail as wt
+
+    code = (
+        "import time; from empirica.core.loop_scheduler.wake_tail import claim_follower; "
+        "h = claim_follower('lab', {'CLAUDE_PID': '777'}); print('held', flush=True); time.sleep(30)"
+    )
+    env = {**os.environ, "HOME": str(tmp_path)}
+    child = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, text=True)
+    assert child.stdout.readline().strip() == "held"
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    assert wt.stop_follower("lab", "777") == child.pid
+    child.wait(timeout=10)
+    assert child.returncode == -15  # ended by SIGTERM (the child sets no handler)
+    time.sleep(0.1)
+    assert not wt.follower_running("lab", "777")
+    assert wt.stop_follower("lab", "777") is None  # nothing left to stop

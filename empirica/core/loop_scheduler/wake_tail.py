@@ -109,6 +109,11 @@ def claim_follower(ai_id: str, environ=None):
     except OSError:
         handle.close()
         return False
+    try:  # the holder's pid, so `listener off` can stop a plugin monitor, which has no Monitor task id
+        os.ftruncate(handle.fileno(), 0)
+        os.write(handle.fileno(), str(os.getpid()).encode())
+    except OSError:
+        pass
     return handle
 
 
@@ -189,3 +194,19 @@ def idle_until_claude_exits(environ=None) -> None:
     if not claude_pid.isdigit():
         return
     os.execvp("sh", ["sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 30; done', claude_pid])  # noqa: S606 - a fixed loop, the pid is digits
+
+
+def stop_follower(ai_id: str, claude_pid: str | None = None) -> int | None:
+    """Stop this Claude process's follower for ``ai_id`` (a plugin monitor has no task id to TaskStop): SIGTERM the pid its
+    lock file records, which removes the file on the way out. Returns the pid signalled, or None. Never raises."""
+    import signal
+
+    claude_pid = claude_pid or os.environ.get("CLAUDE_PID", "")
+    if not claude_pid or not follower_running(ai_id, claude_pid):
+        return None
+    try:
+        pid = int(_lock_path(ai_id, claude_pid).read_text().strip())
+        os.kill(pid, signal.SIGTERM)
+    except (OSError, ValueError):
+        return None
+    return pid

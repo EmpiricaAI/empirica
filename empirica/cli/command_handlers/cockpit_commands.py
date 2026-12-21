@@ -2394,6 +2394,12 @@ def handle_listener_off_command(args) -> int:
         walk_orphan_listener_processes(ai_id) if ai_id else [],
         apply=True,
     )
+    # The plugin monitor's follower (`mesh tail --here`) has no Monitor task id: stop it by the pid its lock file records.
+    from empirica.core.loop_scheduler.wake_tail import stop_follower
+
+    stopped_follower = stop_follower(ai_id.split(".")[-1]) if ai_id else None
+    if stopped_follower:
+        reaped = [*reaped, {"pid": stopped_follower, "kind": "plugin_monitor_follower"}]
 
     active_path = listener_active_path(instance_id, name)
     if not active_path.exists():
