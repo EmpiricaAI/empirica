@@ -140,3 +140,64 @@ def test_reconcile_registers_people_sources_and_marks_praxic_ones():
     text = (Path(__file__).parent.parent / "empirica/cli/command_handlers/sources_reconcile_commands.py").read_text()
     assert text.count("visibility IN ('shared', 'public', 'people')") == 2
     assert 'ai_generated=r.get("epistemic_layer") == "praxic"' in text
+
+
+# ── readers that turned a stored 'people' into 'local' (1.20.1 sweep) ────────────────────────────────────────────
+
+
+def test_source_show_resolves_a_people_source_as_people():
+    import sqlite3
+
+    from empirica.cli.command_handlers import source_show_commands as ss
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, visibility TEXT, cortex_uuid TEXT)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('aaaaaaaa-1', 'people', 'cx-1')")
+    for table in (
+        "project_findings",
+        "project_unknowns",
+        "project_dead_ends",
+        "mistakes_made",
+        "assumptions",
+        "decisions",
+    ):
+        conn.execute(f"CREATE TABLE {table} (id TEXT, visibility TEXT)")
+    item = ss.resolve(conn, "aaaaaaaa-1")
+    assert item and item["visibility"] == "people"
+
+
+def test_archiving_a_source_keeps_a_people_sibling_people_on_cortex(monkeypatch):
+    import sqlite3
+
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+    from empirica.cli.command_handlers import graph_commands as gc
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, visibility TEXT, cortex_uuid TEXT, archived INTEGER)")
+    conn.executemany("INSERT INTO epistemic_sources VALUES (?, ?, 'cu', 0)", [("a", "shared"), ("b", "people")])
+    sent = {}
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.update(body) or (200, {}))
+    alc._archive_on_cortex(conn.cursor(), "a", "superseded", None)
+    assert sent.get("visibility") == "people"
+
+
+def test_visibility_notes_keep_a_people_source():
+    import sqlite3
+
+    from empirica.core.canonical.empirica_git import graph_note_export as gne
+
+    assert "people" in gne._TIERS
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, visibility TEXT)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s1', 'people')")
+    shards = gne._visibility_shards(conn)
+    assert any(v.get("s1") == "people" for v in shards.values())
+
+
+def test_a_mesh_content_source_keeps_people():
+    from empirica.core.mesh_content_source import MeshContentSource
+
+    row = {"id": "s", "visibility": "people", "title": "t", "source_type": "document", "source_url": None}
+    src = MeshContentSource.from_row(row, "o.t.p")
+    assert src.visibility == "people" and src.is_shareable()

@@ -346,7 +346,7 @@ VISIBILITY_TABLES = (
     "epistemic_sources",
     "goals",
 )
-_TIERS = ("shared", "public", "local")
+_TIERS = ("shared", "public", "people", "local")  # people: sources only (1.20.1)
 
 
 def _visibility_shard(artifact_id: str) -> str:
@@ -569,7 +569,7 @@ def _visibility_shards(conn) -> dict[str, dict[str, str]]:
     for table in VISIBILITY_TABLES:
         try:
             rows = conn.execute(
-                f"SELECT id, visibility FROM {table} WHERE visibility IN ('shared', 'public')"
+                f"SELECT id, visibility FROM {table} WHERE visibility IN ('shared', 'public', 'people')"
             ).fetchall()
         except Exception:  # a table or column this store lacks
             continue

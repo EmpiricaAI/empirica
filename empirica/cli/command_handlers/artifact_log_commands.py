@@ -3715,19 +3715,19 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
         return _push_source_archive_to_cortex(full_id, reason, target_id)
     cuuid = row[0] if row else None
     if not cuuid:
-        from empirica.data.visibility import normalize_visibility
+        from empirica.data.visibility import source_reaches_cortex
 
         # A shared source synced before cortex_uuid was recorded may still be on Cortex under its local id: archive it
         # there as before. A local one never reached Cortex (1.18.1 sweep).
-        if row and normalize_visibility(row[1]) in ("shared", "public"):
+        if row and source_reaches_cortex(row[1]):
             result = _push_source_archive_to_cortex(full_id, reason, target_id)
             # 404: Cortex never received it, so there is nothing to archive there (not a sync failure)
             return None if (result or {}).get("status") == 404 else result
         return None
-    from empirica.data.visibility import normalize_visibility
+    from empirica.data.visibility import normalize_source_visibility
 
     siblings = [
-        normalize_visibility(r[0])
+        normalize_source_visibility(r[0])
         for r in cur.execute(
             "SELECT visibility FROM epistemic_sources WHERE cortex_uuid = ? AND id != ? AND COALESCE(archived, 0) = 0",
             (cuuid, full_id),
@@ -3736,7 +3736,7 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
     if siblings:
         from empirica.cli.command_handlers.graph_commands import _cortex_creds, _patch_json
 
-        rank = {"local": 0, "shared": 1, "public": 2}
+        rank = {"local": 0, "people": 1, "shared": 2, "public": 3}  # people: named people of the org (1.20.1)
         tier = max(siblings, key=lambda v: rank.get(v, 0))
         url, key = _cortex_creds()
         if not (url and key):

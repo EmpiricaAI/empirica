@@ -1500,7 +1500,7 @@ def add_checkpoint_parsers(subparsers):
         help=(
             "Local media/binary file (image, etc.) to register AND upload to "
             "cortex as a blob, so peers can fetch it cross-tenant via "
-            "`source-get`. Implies --path. Needs --visibility shared or public: "
+            "`source-get`. Implies --path. Needs --visibility shared, public or people: "
             "at local the source is recorded and the file stays on this machine "
             "(producer half of media-bearing sources)."
         ),

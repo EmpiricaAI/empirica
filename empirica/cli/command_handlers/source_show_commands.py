@@ -210,7 +210,7 @@ def _one(conn, sql: str, ref: str) -> tuple | None:
 def resolve(conn, ref: str) -> dict | None:
     """{kind, ref, visibility, id} for an id held here: a source (by id, then cortex_uuid), else an artifact. A prefix
     must be unique across all of them: one that matches a source and an artifact resolves nothing (sweep 2)."""
-    from empirica.data.visibility import normalize_visibility
+    from empirica.data.visibility import normalize_source_visibility, normalize_visibility
 
     matches: list[dict] = []
     row = _one(conn, "SELECT id, visibility, cortex_uuid FROM epistemic_sources WHERE id", ref) or _one(
@@ -218,7 +218,7 @@ def resolve(conn, ref: str) -> dict | None:
     )
     if row:
         matches.append(
-            {"kind": "source", "id": row[0], "ref": row[2] or row[0], "visibility": normalize_visibility(row[1])}
+            {"kind": "source", "id": row[0], "ref": row[2] or row[0], "visibility": normalize_source_visibility(row[1])}
         )
     for table in ARTIFACT_TABLES:
         row = _one(conn, f"SELECT id, visibility FROM {table} WHERE id", ref)
@@ -299,7 +299,7 @@ def search(conn, query: str, limit: int = 200) -> list[dict]:
     description or address 1. Archived sources are left out. Lexical on purpose: it runs without Qdrant, and a person
     names what they remember of a title."""
     from empirica.core.source_view import ARTIFACT_TYPES
-    from empirica.data.visibility import normalize_visibility
+    from empirica.data.visibility import normalize_source_visibility, normalize_visibility
 
     words = [w for w in _words(query) if w not in _STOP_WORDS] or _words(query)
     if not words:
@@ -325,7 +325,7 @@ def search(conn, query: str, limit: int = 200) -> list[dict]:
         for r in rows:
             found.append(
                 {
-                    "kind": "source", "id": r[0], "ref": r[5] or r[0], "visibility": normalize_visibility(r[4]),
+                    "kind": "source", "id": r[0], "ref": r[5] or r[0], "visibility": normalize_source_visibility(r[4]),
                     "type": "source", "title": r[1] or r[3] or r[0],
                     "score": score(r[1] or "", f"{r[2] or ''} {r[3] or ''}"),
                 }

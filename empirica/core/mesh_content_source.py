@@ -22,9 +22,9 @@ from empirica.core.mesh_content import (
     DEFAULT_RENDER_SIZE_CAP,
     RenderResult,
     canonical_address,
-    normalize_visibility,
     truncate_to_cap,
 )
+from empirica.data.visibility import normalize_source_visibility
 
 
 @dataclass
@@ -102,7 +102,7 @@ class MeshContentSource:
             source_url=_get("source_url"),
             doc_path=_get("doc_path") or _get("path"),
             source_type=_get("source_type") or "document",
-            visibility=normalize_visibility(_get("visibility")),
+            visibility=normalize_source_visibility(_get("visibility")),
             archived=bool(_get("archived", 0)),
             created_by_actor=_get("created_by_actor") or _get("discovered_by_ai"),
         )
