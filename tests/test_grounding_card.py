@@ -226,3 +226,12 @@ def test_no_open_falsifier_has_no_oldest():
     conn.execute("INSERT INTO falsifiers VALUES ('c', 'P', 'survived', 1780000000.0)")
     counts = gc.epistemic_counts(conn, "P")
     assert counts["falsifiers_open"] == 0 and counts["falsifier_oldest_open_at"] is None
+
+
+def test_expertise_may_be_a_list_like_tags():
+    """Cortex keeps lists of up to 20 items of 80 characters; a list of expertise was dropped without a word."""
+    out = gc.declared_profile({"expertise": ["hooks", " ", "x" * 200] + [f"e{i}" for i in range(30)], "domain": "d"})
+    assert (
+        out["expertise"][0] == "hooks" and len(out["expertise"]) == 20 and all(len(e) <= 80 for e in out["expertise"])
+    )
+    assert gc.declared_profile({"expertise": "auth and identity"})["expertise"] == "auth and identity"

@@ -119,9 +119,10 @@ def declared_profile(cfg: dict[str, Any]) -> dict[str, Any]:
         value = cfg.get(key)
         if isinstance(value, str) and value.strip():
             out[key] = value.strip()[:600]
-    tags = cfg.get("tags")
-    if isinstance(tags, list):
-        out["tags"] = [str(t) for t in tags if str(t).strip()][:20]
+    for key in ("tags", "expertise"):  # lists, as Cortex keeps them: 20 items of up to 80 characters
+        value = cfg.get(key)
+        if isinstance(value, list):
+            out[key] = [str(t).strip()[:80] for t in value if str(t).strip()][:20]
     return out
 
 
