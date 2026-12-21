@@ -125,3 +125,50 @@ def test_a_local_source_is_never_registered_even_with_cortex_signed_in(monkeypat
     )
     assert _register_shared_source_if_applicable(_args(), "s", "p", "t", "document", "local", IDENTITY, None) is None
     assert called == []
+
+
+# ── a source Cortex holds archived is not 'registered' (cortex 1cc63d154; 8 of core's shared rows were stamped, archived on
+# Cortex on 8 Dec, and in no list; registering again adopted the row and answered success) ───────────────────────────────
+
+_ARCHIVED_ANSWER = {
+    "source": {"id": "src-1"},
+    "adopted_status": "adopted",
+    "archived": True,
+    "listed": False,
+    "archived_at": "2026-12-08T15:47:49+00:00",
+    "archive_reason": "user_deleted",
+    "note": "This source is archived in Cortex: registering it again does not restore it and the lists leave it out.",
+}
+
+
+def test_an_archived_answer_is_reported_not_registered(monkeypatch):
+    _capture(monkeypatch, body=_ARCHIVED_ANSWER)
+    res = _register_source_in_cortex("https://c", "k", "src-1", "p", "t", "document", "shared", IDENTITY)
+    assert res["registered"] is False and res["archived_on_cortex"] is True
+    assert res["archive_reason"] == "user_deleted" and str(res["archived_at"]).startswith("2026-12-08")
+    assert "archived in Cortex" in res["error"]
+
+
+def test_a_live_answer_is_unchanged(monkeypatch):
+    _capture(monkeypatch, body={"source": {"id": "src-1"}, "adopted_status": "minted", "archived": False})
+    res = _register_source_in_cortex("https://c", "k", "src-1", "p", "t", "document", "shared", IDENTITY)
+    assert res["registered"] is True and "archived_on_cortex" not in res
+
+
+def test_an_archived_source_is_never_stamped_as_registered(monkeypatch, tmp_path):
+    """The stamp is what made 8 rows read 'registered' for two weeks: the helper that stamps must not run for them."""
+    from unittest.mock import patch
+
+    stamped = []
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.projects_commands._resolve_cortex_config", lambda args: ("https://c", "k")
+    )
+    with (
+        patch(
+            "empirica.cli.command_handlers.artifact_log_commands._register_source_in_cortex",
+            return_value={"registered": False, "archived_on_cortex": True, "error": "archived"},
+        ),
+        patch("empirica.data.session_database.SessionDatabase", side_effect=lambda *a, **k: stamped.append(1)),
+    ):
+        res = _register_shared_source_if_applicable(_args(), "s", "p", "t", "document", "shared", IDENTITY, None)
+    assert res["registered"] is False and stamped == []

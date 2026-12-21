@@ -3288,6 +3288,18 @@ def _register_source_in_cortex(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = json.loads(resp.read().decode("utf-8") or "{}")
             src = body.get("source") or {}
+            if body.get("archived"):
+                # Cortex adopts an archived row like any other (the id exists) but lists nothing and restores nothing, so
+                # stamping it registered made 8 shared sources read as 'registered' for two weeks (cortex 1cc63d154)
+                return {
+                    "registered": False,
+                    "archived_on_cortex": True,
+                    "status": resp.status,
+                    "uuid": src.get("id") or source_id,
+                    "archived_at": body.get("archived_at"),
+                    "archive_reason": body.get("archive_reason"),
+                    "error": body.get("note") or "archived in Cortex: registering it again does not restore it",
+                }
             return {
                 "registered": True,
                 "status": resp.status,
