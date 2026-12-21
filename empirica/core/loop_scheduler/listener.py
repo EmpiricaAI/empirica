@@ -711,6 +711,13 @@ def _emit_catchup_events(
     # The pause check runs BEFORE the poll so the poll cursor does not advance:
     # events that arrive while paused are delivered on unpause, not dropped.
     paused = _paused_listener_names(instance_id)
+    try:  # a dormant practice is paused too, read from its declaration, never copied into a pause file (spec v1.0, 512d7727)
+        from empirica.core.practice_state import is_dormant
+
+        if is_dormant(instance_id):
+            paused = [*paused, "practice dormant"]
+    except Exception as e:
+        logger.warning(f"practice state unreadable (treating as active): {type(e).__name__}: {e}")
     if paused:
         logger.info(f"catch-up skipped — listener paused ({', '.join(paused)}); events wait for unpause")
         return 0

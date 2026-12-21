@@ -100,3 +100,53 @@ def test_unreadable_registry_fails_open_and_warns(instance, monkeypatch, caplog)
     assert n == 1
     assert "pause check failed" in caplog.text
     assert "registry unreadable" in caplog.text
+
+
+# ── a dormant practice is paused, from its declaration (practice-states spec v1.0, goal 512d7727) ──────────────────────
+
+
+def test_a_dormant_practice_waits_and_each_event_arrives_once_when_active_again(instance, monkeypatch):
+    """Events that arrive while dormant are not polled (the cursor stays), and the first poll after it is active again
+    delivers each of them once; a second poll delivers nothing."""
+    import types
+
+    from empirica.core import practice_state as ps
+
+    waiting = ["prop_a", "prop_b"]
+    cursor = {"at": 0}
+
+    class _Ev:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def to_log_line(self):
+            return f'{{"event_type": "proposal_event", "proposal_id": "{self.pid}"}}'
+
+    def poll(instance_id, loop_name, url, key, raise_on_unreachable=False):
+        new = waiting[cursor["at"] :]
+        cursor["at"] = len(waiting)
+        return [_Ev(p) for p in new]
+
+    fake_cp = types.SimpleNamespace(poll_and_diff=poll, ContentPollUnreachable=RuntimeError)
+    monkeypatch.setitem(__import__("sys").modules, "empirica.core.loop_scheduler.content_poll", fake_cp)
+
+    ps.set_state("seat-1", "dormant", reason="parked")
+    out = io.StringIO()
+    assert listener_mod._emit_catchup_events("seat-1", "cortex-mailbox-poll", output_stream=out) == 0
+    assert out.getvalue() == "" and cursor["at"] == 0  # not polled: the events wait
+
+    ps.set_state("seat-1", "active")
+    out = io.StringIO()
+    assert listener_mod._emit_catchup_events("seat-1", "cortex-mailbox-poll", output_stream=out) == 2
+    assert out.getvalue().count("prop_a") == 1 and out.getvalue().count("prop_b") == 1
+    again = io.StringIO()
+    assert listener_mod._emit_catchup_events("seat-1", "cortex-mailbox-poll", output_stream=again) == 0
+
+
+def test_standby_and_an_expired_dormant_still_poll(instance):
+    from empirica.core import practice_state as ps
+
+    ps.set_state("seat-1", "standby")
+    assert listener_mod._emit_catchup_events("seat-1", "cortex-mailbox-poll", output_stream=io.StringIO()) == 1
+    ps.set_state("seat-1", "dormant", until="2020-01-01")  # lapsed: active again
+    assert listener_mod._emit_catchup_events("seat-1", "cortex-mailbox-poll", output_stream=io.StringIO()) == 1

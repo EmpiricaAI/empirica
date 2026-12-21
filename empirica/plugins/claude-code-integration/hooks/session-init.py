@@ -957,6 +957,26 @@ def _foreign_owner_holds_pointer(
         return False
 
 
+def _dormant_headless_run(ai_id: str | None) -> bool:
+    """Practice states (spec v1.0, goal 512d7727). True when ``ai_id`` is dormant and this run is headless (claude -p, the
+    SDK, an autonomy or cron run): it gets no bootstrap context. A person opening an interactive session in a dormant
+    practice is 'a pane opened by hand', which promotes it to active, recorded with the reason. Never raises: a state that
+    cannot be read is active."""
+    if not ai_id:
+        return False
+    try:
+        from empirica.core.practice_state import is_dormant, set_state
+
+        if not is_dormant(ai_id):
+            return False
+        if _headless_run():
+            return True
+        set_state(ai_id, "active", reason="a session was opened here while it was dormant")
+    except Exception:
+        return False
+    return False
+
+
 def _headless_run() -> bool:
     """Whether this session is a headless run (`claude -p`, an SDK call) rather than the pane's interactive conversation.
 
@@ -2143,6 +2163,11 @@ def main():
     os.chdir(project_root)
     _write_codex_pane_record(project_root, claude_session_id)  # codex panes only; resumes the pane's own session
     ai_id = _resolve_ai_id_for_session(project_root)
+    if _dormant_headless_run(ai_id):
+        print(
+            json.dumps({})
+        )  # a dormant practice: a headless run starts with no bootstrap context (spec v1.0, 512d7727)
+        sys.exit(0)
 
     # Housekeeping
     _run_stale_cleanup(claude_session_id)

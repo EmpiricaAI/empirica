@@ -23,8 +23,8 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.19.2
-**Generated:** 2026-12-20 23:53:09 UTC
-**Total commands:** 236 (across 23 categories)
+**Generated:** 2026-12-21 01:29:56 UTC
+**Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
 `empirica <command> --help` — the generator extracts the same `help`
@@ -5449,6 +5449,31 @@ Plugin layer: place files, register automations, grant ntfy topics, check env
   Tenant slug for the subscriber grant user
 - `--output` — optional · type=`choice` · choices={json, text} · default=`json`
   Output format (default: json)
+
+
+#### `empirica practice`
+
+A practice's declared state: active, standby or dormant
+
+**Subcommands:**
+
+##### `empirica practice state`
+
+Read or set a practice's state (active, standby, dormant); with no state, prints it
+
+**Arguments:**
+
+- `name` — **required**
+  The practice (its ai_id); default: the practice of this folder
+- `state` — **required** · type=`choice` · choices={active, standby, dormant}
+  The state to set
+- `--until` — optional
+  YYYY-MM-DD: the state lapses to active after this date
+- `--reason` — optional
+  Why, in a few words
+- `--pinned` — optional · flag
+  Exempt from demotions autonomy proposes
+- `--output` — optional · type=`choice` · choices={human, json} · default=`human`
 
 
 #### `empirica project-register`

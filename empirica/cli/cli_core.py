@@ -166,6 +166,7 @@ from .command_handlers.message_commands import (
 )
 from .command_handlers.module_commands import handle_module_group_command
 from .command_handlers.practice_context_commands import handle_practice_context_command
+from .command_handlers.practice_state_commands import handle_practice_group_command
 from .command_handlers.query_commands import handle_query_command
 from .command_handlers.release_commands import handle_release_command, handle_release_ready_command
 from .command_handlers.rust_docs_commands import handle_rust_docs_assess
@@ -209,6 +210,7 @@ from .parsers import (
     add_monitor_parsers,
     add_notify_parsers,
     add_onboarding_parsers,
+    add_practice_parsers,
     add_profile_parsers,
     add_projects_parsers,
     add_provision_practice_parsers,
@@ -484,6 +486,7 @@ def create_argument_parser():
     add_auth_parsers(subparsers)
     add_bus_parsers(subparsers)
     add_mesh_parsers(subparsers)
+    add_practice_parsers(subparsers)
     add_cockpit_parsers(subparsers)
     add_cockpit_launcher_parsers(subparsers)
     add_chat_parsers(subparsers)
@@ -1237,6 +1240,8 @@ def main(args=None):
             "cockpit": handle_cockpit_group_command,
             # Unified mesh diagnostic + control surface
             "mesh": handle_mesh_group_command,
+            # A practice's declared state (practice-states spec v1.0)
+            "practice": handle_practice_group_command,
             # AI service scanner (proposal: PROPOSAL_AI_SERVICE_SCANNER.md)
             # Phase 1: scan (one-shot). Phase 3: scan-history/show/diff verbs.
             "scan": handle_scan_command,
