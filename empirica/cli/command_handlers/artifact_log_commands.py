@@ -2816,7 +2816,6 @@ def handle_source_add_command(args):
         import uuid
 
         from empirica.data.session_database import SessionDatabase
-        from empirica.data.visibility import normalize_visibility
 
         title = args.title
         description = getattr(args, "description", None)
@@ -2832,7 +2831,9 @@ def handle_source_add_command(args):
         # Normalize visibility once at the CLI boundary so the INSERT carries
         # the canonical tier. None and bogus values become 'local', the default (data/visibility.py), so nothing is
         # promoted by a typo, and a local source's --media file stays on this machine.
-        visibility = normalize_visibility(getattr(args, "visibility", None))
+        from empirica.data.visibility import normalize_source_visibility
+
+        visibility = normalize_source_visibility(getattr(args, "visibility", None))
         session_id = getattr(args, "session_id", None)
         project_id = getattr(args, "project_id", None)
         output_format = getattr(args, "output", "human")
@@ -3186,7 +3187,9 @@ def _register_shared_source_if_applicable(
     configured. On success, stamps cortex_uuid=source_id so the row is marked
     cortex-registered (daemon resolves id OR cortex_uuid).
     """
-    if media_path or visibility not in ("shared", "public"):
+    from empirica.data.visibility import source_reaches_cortex
+
+    if media_path or not source_reaches_cortex(visibility):
         return None
     from empirica.cli.command_handlers.projects_commands import _resolve_cortex_config
 
@@ -3196,7 +3199,7 @@ def _register_shared_source_if_applicable(
     try:
         result = _register_source_in_cortex(
             cortex_url, api_key, source_id, project_id, title, source_type, visibility, identity,
-            url=url, description=description,
+            url=url, description=description, ai_generated=bool(getattr(args, "praxic", False)),
         )  # fmt: skip
         if result.get("registered"):
             from empirica.data.session_database import SessionDatabase
@@ -3229,6 +3232,7 @@ def _register_source_in_cortex(
     timeout: float = 30.0,
     url: str | None = None,
     description: str | None = None,
+    ai_generated: bool = False,
 ):
     """POST /v1/sources/register — mint a shared source in cortex's catalogue.
 
@@ -3257,6 +3261,8 @@ def _register_source_in_cortex(
         payload["url"] = url
     if description:
         payload["description"] = description
+    if ai_generated:  # output the AI produced (source-add --praxic); David 2026-12-21, cortex 1c72a7101
+        payload["ai_generated"] = True
     for k, col in (
         ("content_hash", "content_hash"),
         ("size_bytes", "size_bytes"),

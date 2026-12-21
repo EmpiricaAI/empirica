@@ -850,7 +850,7 @@ def _push_body_if_held(source_id: str, held_cache: dict) -> bool | None:
             data = dict(zip([d[0] for d in cur.description], row, strict=False)) if row else {}
         finally:
             db.close()
-        if not data.get("cortex_uuid") or data.get("visibility") not in ("shared", "public"):
+        if not data.get("cortex_uuid") or data.get("visibility") not in ("shared", "public", "people"):
             return None
         cortex_url, bearer = _resolve_cortex_config(SimpleNamespace())
         if not (cortex_url and bearer):

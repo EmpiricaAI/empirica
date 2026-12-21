@@ -1531,8 +1531,8 @@ def add_checkpoint_parsers(subparsers):
     )
     source_add_parser.add_argument(
         "--visibility",
-        choices=["public", "shared", "local"],
-        help="Visibility tier (default: local — sharing is opt-in). public=world-shareable, shared=org-visible, local=kept off Cortex; the other practices on this machine can read it. Required for cross-mesh source-map participation.",
+        choices=["public", "shared", "people", "local"],
+        help="Visibility tier (default: local — sharing is opt-in). public=world-shareable, shared=org-visible, people=the people of the org you name in Cortex, local=kept off Cortex; the other practices on this machine can read it. Required for cross-mesh source-map participation.",
     )
     source_add_parser.add_argument("--session-id", help="Session ID (auto-derived from transaction)")
     source_add_parser.add_argument("--project-id", help="Project ID (auto-derived from context)")

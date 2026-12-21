@@ -205,14 +205,15 @@ def value_problems(artifact_type: str, body: dict) -> dict[str, str]:
     value stored `sharred`, an impact of 7.5 and a goal status of `banana` while reporting success.
     """
     from empirica.data.epistemic_source import EPISTEMIC_SOURCES
-    from empirica.data.visibility import VISIBILITY_TIERS
+    from empirica.data.visibility import SOURCE_VISIBILITY_TIERS, VISIBILITY_TIERS
 
     problems: dict[str, str] = {}
     for field, value in body.items():
         if field not in updatable_fields(artifact_type):
             continue
-        if field == "visibility" and value not in VISIBILITY_TIERS:
-            problems[field] = f"{value!r} is not one of {', '.join(VISIBILITY_TIERS)}"
+        tiers = SOURCE_VISIBILITY_TIERS if artifact_type == "source" else VISIBILITY_TIERS
+        if field == "visibility" and value not in tiers:
+            problems[field] = f"{value!r} is not one of {', '.join(tiers)}"
         elif field == "epistemic_source" and value not in EPISTEMIC_SOURCES:
             problems[field] = f"{value!r} is not one of {', '.join(EPISTEMIC_SOURCES)}"
         elif field in ("impact", "confidence") and (

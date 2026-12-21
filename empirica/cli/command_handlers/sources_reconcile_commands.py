@@ -175,6 +175,7 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
             "source_url",
             "description",
             "source_metadata",
+            "epistemic_layer",
         )
         # Practice-scoped candidate read (same class as 75f0663c5). A practice's
         # project_id drifts, so `WHERE project_id = ?` made a bare run report
@@ -194,7 +195,7 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
         rows = db.conn.execute(
             f"SELECT {', '.join(cols)} FROM epistemic_sources "
             f"WHERE {scoped} AND COALESCE(archived, 0) = 0 "
-            "AND visibility IN ('shared', 'public') AND cortex_uuid IS NULL",
+            "AND visibility IN ('shared', 'public', 'people') AND cortex_uuid IS NULL",
             params,
         ).fetchall()
         rows = [dict(raw) if hasattr(raw, "keys") else dict(zip(cols, raw, strict=False)) for raw in rows]
@@ -205,7 +206,7 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
             web = r.get("source_url") if str(r.get("source_url") or "").startswith(("http://", "https://")) else None
             res = _register_source_in_cortex(
                 cortex_url, api_key, r["id"], project_id, r["title"], r["source_type"], r["visibility"], identity,
-                url=web, description=r.get("description"),
+                url=web, description=r.get("description"), ai_generated=r.get("epistemic_layer") == "praxic",
             )  # fmt: skip
             if res.get("registered"):
                 # Registered under the ACTIVE project_id, not the row's stored one.
@@ -436,7 +437,7 @@ def _push_registered_bodies(db_conn, cortex_url, api_key, already: set, held: se
     source Cortex asked for (body_wanted_at) is among those it does not hold."""
     rows = db_conn.execute(
         "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url FROM epistemic_sources "
-        "WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public') AND COALESCE(archived, 0) = 0"
+        "WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public', 'people') AND COALESCE(archived, 0) = 0"
     ).fetchall()
     out: list[dict] = []
     for raw in rows:

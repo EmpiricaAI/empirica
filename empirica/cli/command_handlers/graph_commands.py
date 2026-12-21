@@ -2960,19 +2960,20 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
         return (
             None  # an archived source is off Cortex (or held open by a live sibling); its visibility edit stays local
         )
+    # sources take 'people' too; imported once, so a row with no stored tier cannot leave the name unbound below
+    from empirica.data.visibility import normalize_source_visibility as normalize_visibility
+
     row = cursor.execute("SELECT cortex_uuid, visibility FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()
     cuuid = row[0] if row else None
     if row and row[1]:
         # What the local row holds after the commit, never the request's value: a value update-artifacts rejected
         # ('Shared') would otherwise still reach Cortex (1.17.22 sweep B1).
-        from empirica.data.visibility import normalize_visibility
-
         visibility = normalize_visibility(row[1])
     own = visibility  # this row's own tier after the commit
     if cuuid:
         # Several local rows can share one Cortex row (Cortex hash-matches within a practice, 8e8a260b): Cortex shows
         # the most open tier any of them holds, so one row moving to local never hides a sibling still shared (B3).
-        rank = {"local": 0, "shared": 1, "public": 2}
+        rank = {"local": 0, "people": 1, "shared": 2, "public": 3}
         tiers = [visibility] + [
             normalize_visibility(r[0])
             for r in cursor.execute(
@@ -2982,7 +2983,7 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
         ]
         visibility = max(tiers, key=lambda v: rank.get(v, 0))
     if not cuuid:
-        if visibility in ("shared", "public"):
+        if visibility in ("shared", "public", "people"):
             return {
                 "cortex": "not_registered",
                 "hint": "Cortex does not have this source yet: `empirica sources-reconcile --register-shared` sends it",
@@ -3008,7 +3009,7 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
 
 def _tell_cortex_visibility(cursor, changes: list[tuple[str, str]], errors: list) -> list[dict]:
     """Each changed source's visibility, told to Cortex; a change Cortex did not take is also an error line."""
-    from empirica.data.visibility import normalize_visibility
+    from empirica.data.visibility import normalize_source_visibility as normalize_visibility
 
     out = []
     for sid, vis in changes:

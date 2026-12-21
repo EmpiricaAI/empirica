@@ -177,4 +177,4 @@ class MeshContentSource:
         promotion path: only `shared` / `public` sources promote; `local`
         stays local.
         """
-        return self.visibility in ("shared", "public")
+        return self.visibility in ("shared", "public", "people")  # people: named people of the org, synced like shared

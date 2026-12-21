@@ -47,3 +47,21 @@ def normalize_visibility(value: str | None) -> str:
     if v in VISIBILITY_TIERS:
         return v
     return DEFAULT_VISIBILITY
+
+
+#: Sources take one more tier (David, 2026-12-21; cortex a516b40d3): ``people``, shared with people of the same org that the
+#: owner names in Cortex. Who is named stays in Cortex. No other artifact type takes it.
+SOURCE_VISIBILITY_TIERS: tuple[str, ...] = (*VISIBILITY_TIERS, "people")
+#: The source tiers that reach Cortex: registered, and their bodies pushed. ``people`` syncs like ``shared``.
+SOURCE_SYNCED_TIERS: tuple[str, ...] = ("shared", "public", "people")
+
+
+def normalize_source_visibility(value: str | None) -> str:
+    """A source's tier: one of SOURCE_VISIBILITY_TIERS, else the default (never widened)."""
+    v = str(value).strip().lower() if value is not None else ""
+    return v if v in SOURCE_VISIBILITY_TIERS else normalize_visibility(value)
+
+
+def source_reaches_cortex(value: str | None) -> bool:
+    """Whether a source at this tier is registered on Cortex and its body pushed."""
+    return value is not None and str(value).strip().lower() in SOURCE_SYNCED_TIERS

@@ -258,6 +258,7 @@ flowchart LR
 | `--visibility local` (default) | kept off Cortex; your other practices on this machine can still search it | you, on this machine |
 | `--visibility shared` | marks findings, unknowns, dead ends for federation | the organisation's practices |
 | `--visibility public` | the same, wider | anyone with a Cortex account |
+| `--visibility people` (sources only, 1.20.1) | registers the source on Cortex like `shared`, readable only by the people of the org its owner names there (who is named stays in Cortex) | you and the people you name |
 | lesson `sharing_policy` | `private`, `project`, `org`, `public`, `licensed`; `org` and `public` federate | as named |
 | `project-search --global` | searches `global_learnings` and this machine's other practices | the searcher |
 | `--project-id` | logs straight into another practice | that practice |

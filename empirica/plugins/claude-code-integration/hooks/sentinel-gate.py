@@ -1361,7 +1361,7 @@ DISCIPLINE_JUDGED_OPTIONS = {"--merge-branch", "--delete-branch", "--media"}
 
 
 def _shares_beyond_this_machine(tokens: list[str]) -> bool:
-    """source-add with --visibility shared or public registers the source on Cortex at call time (POST
+    """source-add with --visibility shared, public or people registers the source on Cortex at call time (POST
     /v1/sources/register), a network send, so it is judged (ecodex sweep, goal befb499f). A *-log verb records locally and
     sync sends later, so it stays free; local visibility sends nothing."""
     if len(tokens) < 2 or tokens[1] != "source-add":
@@ -1370,7 +1370,7 @@ def _shares_beyond_this_machine(tokens: list[str]) -> bool:
         name, _, value = token.partition("=")
         if name.startswith("--vis") and "--visibility".startswith(name):
             value = value or (tokens[i + 1] if i + 1 < len(tokens) else "")
-            if value.strip("'\"").lower() in ("shared", "public"):
+            if value.strip("'\"").lower() in ("shared", "public", "people"):
                 return True
     return False
 

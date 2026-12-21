@@ -1,0 +1,142 @@
+"""Two Cortex source contracts of 21 Dec 2026 (David's rulings, via workspace and cortex):
+
+- ai_generated: a source registered from `source-add --praxic` (output the AI produced) carries `ai_generated: true` on
+  POST /v1/sources/register; a --noetic source (one that was read) never does (cortex 1c72a7101).
+- visibility 'people': shared with named people of the same org. Sources only; it syncs like 'shared' (register, push
+  the body), and core never widens it (cortex a516b40d3). Who is named stays in Cortex.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.request
+from types import SimpleNamespace
+
+import pytest
+
+from empirica.cli.command_handlers.artifact_log_commands import (
+    _register_shared_source_if_applicable,
+    _register_source_in_cortex,
+)
+from empirica.data.artifact_fields import value_problems
+from empirica.data.visibility import normalize_source_visibility, normalize_visibility, source_reaches_cortex
+
+IDENTITY = {"content_hash": "sha256:abc", "size_bytes": 1, "canonical_path": None, "mime_type": "text/markdown"}
+
+
+class _Resp:
+    status = 200
+
+    def read(self):
+        return json.dumps({"source": {"id": "s"}, "adopted_status": "minted"}).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    bodies = []
+
+    def fake(req, timeout=None):
+        bodies.append(json.loads(req.data.decode()))
+        return _Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    return bodies
+
+
+def test_a_praxic_source_is_registered_as_ai_generated(sent):
+    _register_source_in_cortex("https://c", "k", "s", "p", "Report", "document", "shared", IDENTITY, ai_generated=True)
+    assert sent[-1]["ai_generated"] is True
+
+
+def test_a_noetic_source_carries_no_mark(sent):
+    _register_source_in_cortex("https://c", "k", "s", "p", "RFC", "document", "shared", IDENTITY)
+    assert "ai_generated" not in sent[-1]
+
+
+@pytest.mark.parametrize("direction, marked", [("praxic", True), ("noetic", False)])
+def test_source_add_passes_its_direction(monkeypatch, direction, marked):
+    import empirica.cli.command_handlers.projects_commands as pc
+
+    seen = {}
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args: ("https://c", "k"))
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.artifact_log_commands._register_source_in_cortex",
+        lambda *a, **k: seen.update(k) or {"registered": False},
+    )
+    args = SimpleNamespace(praxic=direction == "praxic", noetic=direction == "noetic")
+    _register_shared_source_if_applicable(args, "s", "p", "t", "document", "shared", IDENTITY, None)
+    assert bool(seen.get("ai_generated")) is marked
+
+
+def test_people_is_a_source_tier_only():
+    assert normalize_source_visibility("people") == "people"
+    assert normalize_source_visibility("People ") == "people"
+    assert normalize_visibility("people") == "local"  # findings, goals and the rest never take it
+    assert value_problems("source", {"visibility": "people"}) == {}
+    assert "visibility" in value_problems("finding", {"visibility": "people"})
+
+
+@pytest.mark.parametrize(
+    "tier, reaches", [("people", True), ("shared", True), ("public", True), ("local", False), (None, False)]
+)
+def test_people_reaches_cortex_like_shared(tier, reaches):
+    assert source_reaches_cortex(tier) is reaches
+
+
+def test_a_people_source_registers_with_its_own_tier(monkeypatch):
+    import empirica.cli.command_handlers.projects_commands as pc
+
+    seen = {}
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args: ("https://c", "k"))
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.artifact_log_commands._register_source_in_cortex",
+        lambda *a, **k: seen.update(visibility=a[6]) or {"registered": False},
+    )
+    _register_shared_source_if_applicable(SimpleNamespace(), "s", "p", "t", "document", "people", IDENTITY, None)
+    assert seen["visibility"] == "people"  # never widened to shared
+
+
+def test_the_sentinel_judges_a_people_source_add_as_a_network_send():
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    hooks = Path(__file__).parent.parent / "empirica" / "plugins" / "claude-code-integration" / "hooks"
+    sys.path.insert(0, str(hooks.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("sentinel_gate_people", hooks / "sentinel-gate.py")
+    gate = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(gate)
+    except SystemExit:
+        pass
+    assert gate._shares_beyond_this_machine(["empirica", "source-add", "--visibility", "people"])
+    assert not gate._shares_beyond_this_machine(["empirica", "source-add", "--visibility", "local"])
+
+
+def test_a_people_source_is_told_to_cortex_as_people(monkeypatch):
+    import sqlite3
+
+    from empirica.cli.command_handlers import graph_commands as gc
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s', 'cu', 'people', 0)")
+    sent = {}
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: sent.update(body) or (200, {}))
+    told = gc._source_visibility_to_cortex(conn.cursor(), "s", "people")
+    assert told["cortex"] == "updated" and sent == {"visibility": "people"}
+
+
+def test_reconcile_registers_people_sources_and_marks_praxic_ones():
+    from pathlib import Path
+
+    text = (Path(__file__).parent.parent / "empirica/cli/command_handlers/sources_reconcile_commands.py").read_text()
+    assert text.count("visibility IN ('shared', 'public', 'people')") == 2
+    assert 'ai_generated=r.get("epistemic_layer") == "praxic"' in text
