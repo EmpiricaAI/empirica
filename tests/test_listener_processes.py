@@ -291,3 +291,16 @@ def test_ps_lists_only_this_users_processes(monkeypatch):
     monkeypatch.setattr("empirica.core.cockpit.listener_processes.subprocess.run", run)
     lp.walk_listener_processes()
     assert seen["argv"][:3] == ["ps", "-u", str(os.getuid())] and "-e" not in seen["argv"]
+
+
+def test_orphan_walk_finds_an_orphaned_mesh_tail_follower_and_no_near_miss():
+    """1.20.x test review: the scoped walk knew only --instance and the old grep marker, so `listener off` never reaped
+    an orphaned `empirica mesh tail <ai_id>` (the session Monitor's command since 1.20)."""
+    ps = (
+        " 3000     1 /usr/bin/python3 /venv/bin/empirica mesh tail empirica\n"
+        " 3001     1 /usr/bin/python3 /venv/bin/empirica mesh tail empirica-outreach\n"
+        " 3002     1 /usr/bin/python3 /venv/bin/empirica mesh tail --here\n"
+    )
+    with _patched_ps(ps):
+        orphans = walk_orphan_listener_processes("empirica")
+    assert [p["pid"] for p in orphans] == [3000]

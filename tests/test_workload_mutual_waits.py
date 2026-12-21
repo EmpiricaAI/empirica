@@ -105,3 +105,10 @@ def test_the_older_wait_is_chosen_by_time_not_by_text(conn):
     theirs = _in("p_in", PEER, created="2026-12-20T09:00:00+05:00")  # 04:00 UTC: older
     found = _mutual(conn, [theirs], [_out("p_out", [PEER], created="2026-12-20T06:00:00Z")])
     assert found[0]["awaiting_reply_since"] == "2026-12-20T09:00:00+05:00"
+
+
+def test_a_reply_from_another_peer_does_not_answer_my_request_to_this_one(conn):
+    """1.20.x test review: any reply to my two-peer request counted as answered, so OTHER's reply hid PEER's standoff."""
+    other_reply = {**_in("p_reply", OTHER, parent="p_out"), "type": "code_change_request"}
+    found = _mutual(conn, [_in("p_in", PEER), other_reply], [_out("p_out", [PEER, OTHER])])
+    assert [f["peer"] for f in found] == [PEER]

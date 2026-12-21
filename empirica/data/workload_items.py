@@ -260,7 +260,7 @@ def collect(
     return items
 
 
-def _open_to(p: dict, peer: str, replied: set[str]) -> bool:
+def _open_to(p: dict, peer: str, replied: set[tuple[str, str]]) -> bool:
     """Whether my outbox proposal ``p`` still waits on ``peer``: open, addressed to it, not acked by it, not replied to."""
     if p.get("completed_at") or p.get("is_archived") or p.get("status") not in (None, "accepted"):
         return False
@@ -268,7 +268,7 @@ def _open_to(p: dict, peer: str, replied: set[str]) -> bool:
         return False
     if peer not in (p.get("target_claudes") or []) or peer in (p.get("target_acks") or {}):
         return False
-    return (p.get("id") or p.get("proposal_id")) not in replied
+    return ((p.get("id") or p.get("proposal_id")), peer) not in replied  # only THIS peer's reply answers it
 
 
 def _when(value) -> float:
@@ -290,7 +290,7 @@ def mutual_waits(
     Mine: an open typed proposal (a request, not a collab_brief) to the peer that it has neither acknowledged nor
     replied to (an inbox message whose parent is mine). The wait starts at the older of the two: my proposal's ``pending_since`` for that peer when the
     envelope carries it (core 1.20.1), else its ``created_at``."""
-    replied = {m.get("parent_id") for m in messages if m.get("parent_id")}
+    replied = {(m.get("parent_id"), m.get("source_claude")) for m in messages if m.get("parent_id")}
     theirs: dict[str, dict] = {}
     for m in messages:
         mid = m.get("id") or m.get("proposal_id")

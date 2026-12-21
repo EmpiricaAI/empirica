@@ -200,7 +200,14 @@ def walk_orphan_listener_processes(ai_id: str | None = None) -> list[dict]:
         # `--instance empirica-outreach` (slug prefixes are common).
         instance_re = re.compile(rf"--instance\s+{re.escape(ai_id)}(?=[\s;'\"]|$)")
         tail_marker = f'"instance_id": "{ai_id}"'
-        orphans = [p for p in orphans if instance_re.search(p["cmdline"]) or tail_marker in p["cmdline"]]
+        # the session Monitor's command since 1.20 (`empirica mesh tail <ai_id>`): its parsed ai_id must equal ours exactly
+        orphans = [
+            p
+            for p in orphans
+            if instance_re.search(p["cmdline"])
+            or tail_marker in p["cmdline"]
+            or (_MESH_TAIL.search(p["cmdline"]) and _ai_id_from_listener_cmdline(p["cmdline"]) == ai_id)
+        ]
     # Drop live launchd-supervised workers — on macOS they're reparented to
     # PID 1 and would otherwise be mis-flagged as orphans and reaped.
     return [p for p in orphans if not _is_supervised_listener(p)]
