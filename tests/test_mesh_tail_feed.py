@@ -49,3 +49,17 @@ def test_feed_cannot_be_combined_with_an_instance_or_here(home, monkeypatch):
 def test_the_plugin_allowlist_accepts_the_feed_form():
     assert cortex_plugin.monitor_command_allowed("empirica mesh tail --feed fleet-board")
     assert not cortex_plugin.monitor_command_allowed("empirica mesh tail --feed ../x")
+
+
+def test_an_instance_follower_never_delivers_a_longer_named_practices_wakes(home, monkeypatch, capsys):
+    """R5 test review: the only near miss was 'other'; without the closing quote in the filter, `lab` matched lab-2."""
+
+    def follow(path, stop=None, **k):
+        yield '{"instance_id": "lab-2", "event_type": "proposal_event"}\n'
+        yield '{"instance_id": "lab", "event_type": "proposal_event"}\n'
+        yield '{"instance_id": "xlab", "event_type": "proposal_event"}\n'
+
+    monkeypatch.setattr("empirica.core.loop_scheduler.wake_tail.follow_from_end", follow)
+    assert mc.handle_mesh_tail_command(SimpleNamespace(instance="lab", here=False, feed=None)) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out == ['{"instance_id": "lab", "event_type": "proposal_event"}']

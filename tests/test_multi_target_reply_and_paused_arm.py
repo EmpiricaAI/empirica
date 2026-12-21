@@ -268,3 +268,10 @@ def test_arming_a_listener_that_is_not_paused_has_no_warning(listener_home, caps
     rc = handle_listener_arm_command(_listener_args(task_id="tk_live"))
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and "warning" not in out
+
+
+def test_a_repeat_ack_on_a_finished_multi_target_proposal_reports_it_closed(capsys):
+    """R5 test review: already_acked was only tested with someone still pending, so `parent_closed = False` always
+    passed; a finished proposal was never reported closed."""
+    _, _, out, _ = _reply(THREE, capsys, complete_resp={"ok": True, "note": "already_acked", "pending_targets": []})
+    assert out["parent_acked"] is True and out["parent_closed"] is True
