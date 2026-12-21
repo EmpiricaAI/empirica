@@ -95,7 +95,7 @@ def test_the_minimum_is_a_version_and_a_name():
         (("practices", 0, "harness"), "cursor"),
         (("practices", 0, "name"), "Bad Name"),
         (("schema_version",), "0.2.0"),
-        (("schema_version",), "0.5.0"),
+        (("schema_version",), "0.6.0"),
         (("user_profile", "created"), "17/11/2026"),
     ],
 )
@@ -215,3 +215,55 @@ def test_the_published_hash_and_revision_match_the_file():
 
     assert hashlib.sha256(wp.SCHEMA_PATH.read_bytes()).hexdigest() == wp.SCHEMA_SHA256
     assert wp.schema()["$comment"].startswith(f"revision {wp.SCHEMA_REVISION}.")
+
+
+# ── the closed `cockpit` section (goal b41b1e2c; enums agreed with mesh-support, extension and cortex 2026-12-21) ──────
+
+
+def _with_cockpit(cockpit):
+    from empirica.core import workflow_protocol as wp
+
+    doc = {"schema_version": "0.5.0", "user_profile": {"name": "Dana"}}
+    doc["cockpit"] = cockpit
+    return wp.validate(doc)
+
+
+GOOD = {
+    "tabs": ["practices", "sites", "monitor"],
+    "sites": [{"url": "https://app.getempirica.com", "name": "Team app"}],
+    "practices": [{"practice": "empirica-core", "launch": "claude"}, {"practice": "docs", "launch": "ecodex"}],
+}
+
+
+def test_a_valid_cockpit_section_validates():
+    assert _with_cockpit(GOOD) == []
+    assert _with_cockpit({}) == []  # every key optional
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"tabs": ["practices", "nope"]},  # an unknown tab
+        {"tabs": ["sites", "sites"]},  # tabs are unique
+        {"sites": [{"url": "http://x.example", "name": "x"}]},  # https only
+        {"sites": [{"url": "file:///etc/passwd", "name": "x"}]},
+        {"sites": [{"url": "javascript:alert(1)", "name": "x"}]},
+        {"sites": [{"url": "https://x.example", "name": "x", "extra": 1}]},  # closed
+        {"sites": [{"url": "https://x.example/" + "a" * 2048, "name": "x"}]},  # url length
+        {"practices": [{"practice": "p", "launch": "bash"}]},  # an enum, never a command
+        {"practices": [{"practice": "p", "launch": "claude --dangerously-skip-permissions"}]},
+        {"practices": [{"practice": "../x", "launch": "claude"}]},
+        {"practices": [{"practice": "p", "launch": "claude", "second_pane": "shell"}]},  # dropped for v1
+        {"command": "rm -rf ~"},  # no free-text command anywhere
+    ],
+)
+def test_the_cockpit_section_is_closed(bad):
+    errors = _with_cockpit(bad)
+    assert errors, f"{bad!r} validated"
+    # refused for the cockpit section itself, not for some other reason (an earlier draft used a version that did not exist)
+    assert any("cockpit" in e for e in errors), errors
+
+
+def test_the_caps_hold():
+    assert _with_cockpit({"sites": [{"url": f"https://x{i}.example", "name": "n"} for i in range(21)]})
+    assert _with_cockpit({"practices": [{"practice": f"p{i}", "launch": "claude"} for i in range(41)]})

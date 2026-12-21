@@ -168,7 +168,7 @@ guide). Do not launch it for them.
 **Where:** ask, default first: `~/.empirica/workflow-protocol.yaml` (everywhere, Recommended) · this project only (it
 shadows the global one here; say so if one exists).
 
-**Shape:** the contract is `empirica/schemas/workflow_protocol.schema.json` (0.4.0); a field it does not define is
+**Shape:** the contract is `empirica/schemas/workflow_protocol.schema.json` (0.5.0; 0.3.0 and 0.4.0 documents stay valid); a field it does not define is
 refused. Omit blocks with nothing in them.
 
 ```yaml

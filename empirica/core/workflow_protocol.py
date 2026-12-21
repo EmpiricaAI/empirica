@@ -15,13 +15,13 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "workflow_protocol.schema.json"
-SCHEMA_VERSION = "0.4.0"
+SCHEMA_VERSION = "0.5.0"
 SCHEMA_ID = f"https://getempirica.com/schemas/workflow-protocol/{SCHEMA_VERSION}.json"
 #: The schema file's revision and its SHA-256. Every change to the file bumps the revision in its `$comment` and updates
 #: both here (a test fails otherwise), so a consumer that vendors the file can tell a stale copy from the hash alone
 #: (cortex's suggestion, 2026-11-17).
-SCHEMA_REVISION = 5
-SCHEMA_SHA256 = "e97e5af19fc2f3aabceb382c762633ca119248fc2d8d8eac35e82ccf425ef604"
+SCHEMA_REVISION = 6
+SCHEMA_SHA256 = "dc3a7c7a326724d04149ef442172cc86a51d143fc7ecad60c4eb9d5fb03d7674"
 
 
 @lru_cache(maxsize=1)
