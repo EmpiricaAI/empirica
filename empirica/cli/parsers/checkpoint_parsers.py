@@ -1492,7 +1492,12 @@ def add_checkpoint_parsers(subparsers):
     source_add_parser.add_argument(
         "--source-type",
         default="document",
-        help="Source type (document, meeting, email, calendar, code, web, design, api, subagent_transcript)",
+        help=(
+            "Source type, from a closed list (doc becomes document, url becomes web; an unknown value is refused with the list): "
+            "document, pointer, reference, subagent_transcript, design, article, tool, paper, web, code, email, meeting, "
+            "calendar, api, media, contact, organization, profile, publication, github_issue, internal_report, data, log, "
+            "peer_report, blog, engagement_brief"
+        ),
     )
     source_add_parser.add_argument("--path", help="File path (for local documents)")
     source_add_parser.add_argument(

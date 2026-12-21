@@ -2819,7 +2819,10 @@ def handle_source_add_command(args):
 
         title = args.title
         description = getattr(args, "description", None)
-        source_type = getattr(args, "source_type", "document")
+        from empirica.data.source_types import normalize_source_type
+
+        # a new spelling raises ValueError naming the list; the handler's own error path reports it before anything is written
+        source_type = normalize_source_type(getattr(args, "source_type", None))
         # --media is --path plus a cortex blob push (producer half of
         # media-bearing sources). When given, it IS the doc_path (content
         # identity is computed from it), and media_push below uploads the bytes.
