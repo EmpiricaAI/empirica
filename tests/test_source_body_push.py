@@ -284,3 +284,36 @@ def test_what_cannot_be_sent_is_counted_by_reason(tmp_path):
     )
     _would, skipped = rc._bodies_to_push(conn, held=None)
     assert skipped == {"too_large": 1, "no_file": 1, "file_missing": 1, "pointer_only": 1}
+
+
+# ── 1.20.2 sweep: the row is read from the database the caller is working in ─────────────────────────────────────────────
+
+
+def test_push_body_now_reads_the_given_connection_not_the_default_practice(tmp_path):
+    """update-artifacts --project-id X shares a source of ANOTHER practice: its row is in that practice's database, and the
+    default SessionDatabase() never held it, so no body was sent and Cortex was told 'updated'."""
+    conn = _store_with_registered(tmp_path)
+    seen = []
+    with patch.object(
+        rc,
+        "_maybe_push_small_body",
+        side_effect=lambda u, k, cu, row: seen.append((cu, row["canonical_path"])) or {"pushed": True},
+    ):
+        res = rc.push_body_now("http://c", "k", "missing", "missing", conn=conn)
+    assert res == {"pushed": True} and seen == [("missing", str(tmp_path / "missing.md"))]
+
+
+def test_the_visibility_sync_hands_its_own_connection_to_the_body_push(monkeypatch):
+    import sqlite3
+
+    from empirica.cli.command_handlers import graph_commands as gc
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s', 'cu', 'shared', 0)")
+    got = {}
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: (200, {}))
+    monkeypatch.setattr(rc, "push_body_now", lambda u, k, sid, cu, conn=None: got.update(conn=conn) or {"pushed": True})
+    told = gc._source_visibility_to_cortex(conn.cursor(), "s", "shared")
+    assert told["cortex"] == "updated" and got["conn"] is conn

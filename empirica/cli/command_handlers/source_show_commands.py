@@ -663,9 +663,11 @@ def _have(command: str) -> bool:
     return shutil.which(command) is not None
 
 
-def _pane_role(pane: str) -> str:
-    """The tmux pane option @empirica_pane_role (the docs pane sets it on itself), or ''."""
-    return (_tmux("show-options", "-p", "-t", pane, "-v", "@empirica_pane_role") or "").strip()
+def _pane_role(pane: str) -> str | None:
+    """The tmux pane option @empirica_pane_role (the docs pane sets it on itself): '' when the pane has none, None when tmux
+    could not be asked (an option that is not set still answers); an unreadable role is never read as 'not docs'."""
+    out = _tmux("show-options", "-p", "-t", pane, "-v", "@empirica_pane_role")
+    return None if out is None else out.strip()
 
 
 def docs_pane() -> str | None:
@@ -698,7 +700,7 @@ def shell_pane() -> str | None:
     for line in (out or "").splitlines():
         parts = line.split(" ", 1)
         if len(parts) == 2 and parts[0] != me and parts[1].strip() in (_SHELLS - {"tmux"}) | _OUR_VIEWERS:
-            if _pane_role(parts[0]) == "docs":
+            if _pane_role(parts[0]) in ("docs", None):  # the docs pane, or one we cannot tell: never typed into
                 continue
             return parts[0]
     return None
@@ -826,6 +828,10 @@ def _show_in_typed_pane(item: dict) -> dict | None:
     docs = _show_in_docs_pane(display, path)
     if docs:
         return docs
+    if pane == docs_pane():  # cockpit-doc did not take it: nothing is ever typed into the docs pane (1.20.2 sweep)
+        pane = shell_pane()
+        if not pane:
+            return None
     # The viewer's command, quoted for sh: glow pages through less -R, which passes colour but not other control
     # sequences (a source cannot write the clipboard with OSC 52; 1.17.22 sweep A3).
     if display == "markdown" and _have("glow"):

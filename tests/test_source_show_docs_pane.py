@@ -95,3 +95,53 @@ def test_markdown_picks_the_docs_pane_and_other_text_still_picks_a_shell(monkeyp
         monkeypatch.setattr(source_view, "load", lambda conn, item, root, d=display: {"display": d})
         pane, _view = ss._typed_pane({"id": "i"})
         assert pane == expected
+
+
+# ── 1.20.2 sweep: a failed cockpit-doc must never become keystrokes in the docs pane ───────────────────────────────────
+
+
+def test_a_pane_role_tmux_cannot_read_is_not_a_shell(monkeypatch):
+    """Where `show-options -p` fails (tmux without it) the role reads as '' and the docs pane was taken as a shell again."""
+
+    def fake(*argv):
+        if argv[0] == "list-panes":
+            return f"{ME} claude\n%5 bash"
+        return None  # every show-options fails
+
+    monkeypatch.setattr(ss, "_tmux", fake)
+    monkeypatch.setenv("TMUX_PANE", ME)
+    assert ss.shell_pane() is None
+
+
+def _typed_world(monkeypatch, tmp_path, *, docs_ok, shell_id):
+    sent = []
+    doc = tmp_path / "plan.md"
+    doc.write_text("# plan")
+    monkeypatch.setattr(ss, "_typed_pane", lambda item: ("%5", {"display": "markdown", "path": str(doc)}))
+    monkeypatch.setattr(ss, "docs_pane", lambda: "%5")
+    monkeypatch.setattr(ss, "shell_pane", lambda: shell_id)
+    monkeypatch.setattr(ss, "_have", lambda c: True)
+    monkeypatch.setattr(ss, "_run_cockpit_doc", lambda path: docs_ok)
+    monkeypatch.setattr(ss, "_browser_dir", lambda: tmp_path)
+    monkeypatch.setattr(ss.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ss, "_tmux", lambda *a: sent.append(a) or "")
+    return sent
+
+
+def test_when_cockpit_doc_fails_nothing_is_typed_into_the_docs_pane(monkeypatch, tmp_path):
+    sent = _typed_world(monkeypatch, tmp_path, docs_ok=False, shell_id=None)
+    assert ss._show_in_typed_pane({"id": "i1"}) is None
+    assert not [a for a in sent if a and a[0] == "send-keys"], sent
+
+
+def test_when_cockpit_doc_fails_a_real_shell_pane_is_used_instead(monkeypatch, tmp_path):
+    sent = _typed_world(monkeypatch, tmp_path, docs_ok=False, shell_id="%4")
+    ss._show_in_typed_pane({"id": "i1"})
+    targets = {a[a.index("-t") + 1] for a in sent if a and a[0] == "send-keys" and "-t" in a}
+    assert targets == {"%4"}
+
+
+def test_when_cockpit_doc_succeeds_nothing_is_typed_anywhere(monkeypatch, tmp_path):
+    sent = _typed_world(monkeypatch, tmp_path, docs_ok=True, shell_id="%4")
+    out = ss._show_in_typed_pane({"id": "i1"})
+    assert out["via"] == "cockpit-doc" and not [a for a in sent if a and a[0] == "send-keys"]

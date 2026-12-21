@@ -230,9 +230,11 @@ def test_moving_a_registered_source_to_shared_pushes_its_text(monkeypatch):
     pushed = []
     monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
     monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: (200, {}))
-    monkeypatch.setattr(sr, "push_body_now", lambda url, key, sid, cuuid: pushed.append(sid) or {"pushed": True})
+    monkeypatch.setattr(
+        sr, "push_body_now", lambda url, key, sid, cuuid, conn=None: pushed.append((sid, conn)) or {"pushed": True}
+    )
     told = gc._source_visibility_to_cortex(conn.cursor(), "s", "shared")
-    assert pushed == ["s"] and told["body_push"] == {"pushed": True}
+    assert pushed == [("s", conn)] and told["body_push"] == {"pushed": True}  # read from the row's own database
     conn.execute("UPDATE epistemic_sources SET visibility = 'local'")
     pushed.clear()
     gc._source_visibility_to_cortex(conn.cursor(), "s", "local")

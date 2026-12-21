@@ -108,6 +108,30 @@ def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: 
         return {"pushed": False, "error": f"{type(e).__name__}: {e}"}
 
 
+_FILE_HASH_CHUNK = 1024 * 1024
+
+
+def _file_sha256(path: str | None) -> str | None:
+    """sha256 (hex) of the file a source points at now, read in chunks (a file that grew since registration is not read
+    whole); None when there is no readable file here. Any resolution error is 'no file': one odd row (pathlib raises
+    RuntimeError for `~nouser`) must not abort a report over the rest."""
+    import hashlib
+
+    try:
+        from empirica.core.sources.canonical_path import resolve
+
+        found = resolve(str(path).replace("file://", "")) if path else None
+        if found is None or not found.is_file():
+            return None
+        digest = hashlib.sha256()
+        with found.open("rb") as fh:
+            for block in iter(lambda: fh.read(_FILE_HASH_CHUNK), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except Exception:
+        return None
+
+
 def _body_skip_reason(row: dict) -> str | None:
     """Why this source's body cannot be sent, or None when it can: the one rule the real push and the dry run share, so
     the listing a person reviews is what the push then does (goal a6bdeaa1)."""
@@ -126,9 +150,15 @@ def _body_skip_reason(row: dict) -> str | None:
         from empirica.core.sources.canonical_path import resolve
 
         found = resolve(str(path).replace("file://", ""))
-    except OSError:
+    except Exception:  # OSError, and pathlib's RuntimeError for an unresolvable ~user
         return "file_missing"
     return None if found is not None and found.is_file() else "file_missing"
+
+
+def _pending_adoption_bodies(*, push_bodies: bool, apply: bool, confirmed: list) -> int:
+    """How many bodies a real run would push for the catalogue matches it adopts. Those local rows are not stamped yet, so
+    the listing of stamped rows cannot name them: the dry run says how many there are."""
+    return len(confirmed) if (push_bodies and not apply) else 0
 
 
 def _bodies_to_push(db_conn, held: set[str] | None, already: set | None = None) -> tuple[list[dict], dict[str, int]]:
@@ -425,7 +455,13 @@ def handle_sources_reconcile_command(args) -> int:
             "bodies_pushed": bodies_pushed,
             "reach": reach,
             **(
-                {"bodies_would_push": would_push, "bodies_not_sendable": body_skips}
+                {
+                    "bodies_would_push": would_push,
+                    "bodies_not_sendable": body_skips,
+                    "bodies_pending_adoption": _pending_adoption_bodies(
+                        push_bodies=push_bodies, apply=apply, confirmed=confirmed
+                    ),
+                }
                 if push_bodies and not apply
                 else {}
             ),
@@ -469,6 +505,18 @@ def _count_local_sources(db, project_id: str, practice_scope: bool = True) -> in
     return int(row[0] or 0)
 
 
+def _rows_from_answer(data) -> list[dict] | None:
+    """The catalogue rows in a Cortex answer, or None when the answer is not a complete list of them: a dict with no list of
+    sources (an error body that came back 200) is not an empty catalogue, and a page with more behind it is not the whole one."""
+    if isinstance(data, dict):
+        if data.get("has_more"):
+            return None
+        data = data.get("sources")
+    if not isinstance(data, list):
+        return None
+    return [r for r in data if isinstance(r, dict)]
+
+
 def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
     """This practice's whole catalogue on Cortex, or None when it cannot be read or does not fit one page (an incomplete
     list would re-push held bodies AND hide missing ones, so a partial answer is no answer)."""
@@ -484,15 +532,12 @@ def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
         if not canonical:
             return None
         req = urllib.request.Request(
-            f"{cortex_url.rstrip('/')}/v1/practices/{canonical}/sources?limit=2000",
+            f"{cortex_url.rstrip('/')}/v1/practices/{canonical}/sources?limit=1000",
             headers={"Authorization": f"Bearer {api_key}"},
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8") or "[]")
-        if isinstance(data, dict) and data.get("has_more"):
-            return None
-        rows = data.get("sources", data) if isinstance(data, dict) else data
-        return [r for r in rows if isinstance(r, dict)]
+        return _rows_from_answer(data)
     except Exception:
         return None
 
@@ -511,18 +556,10 @@ def _check_body_current(out: dict, sid: str, path: str | None, body_hash: str) -
     """Count one held body as current, stale (the file on disk has changed since the upload) or unchecked (no readable file
     here to compare). The local content_hash is the hash at registration, so it cannot tell: the CURRENT file's sha256 is
     compared with Cortex's body_hash (measured on 13 held bodies: 8 match, 3 stale, 2 no file, the same 3 by byte compare)."""
-    import hashlib
-
-    try:
-        from empirica.core.sources.canonical_path import resolve
-
-        found = resolve(str(path).replace("file://", "")) if path else None
-        data = found.read_bytes() if found is not None and found.is_file() else None
-    except OSError:
-        data = None
-    if data is None:
+    now = _file_sha256(path)
+    if now is None:
         out["body_unchecked"] += 1
-    elif hashlib.sha256(data).hexdigest() != body_hash.removeprefix("sha256:"):
+    elif now != body_hash.removeprefix("sha256:"):
         out["body_stale"] += 1
         out["stale_ids"].append(sid)
 
@@ -557,6 +594,13 @@ def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
         "absent_ids": [],
         "mismatches": [],
     }
+    # Cortex shows the most open tier any live row on its row holds (several local rows can share one: graph_commands, 8e8a260b)
+    rank = {"local": 0, "people": 1, "shared": 2, "public": 3}
+    most_open: dict[str, str] = {}
+    for raw in rows:
+        r_cu, r_vis = (raw["cortex_uuid"], raw["visibility"]) if hasattr(raw, "keys") else (raw[1], raw[2])
+        if r_cu and rank.get(r_vis, 0) >= rank.get(most_open.get(str(r_cu), "local"), 0):
+            most_open[str(r_cu)] = r_vis
     for raw in rows:
         sid, cu, vis, path = (
             (raw["id"], raw["cortex_uuid"], raw["visibility"], raw["canonical_path"])
@@ -581,28 +625,33 @@ def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
                 _check_body_current(out, sid, path, str(row["body_hash"]))
         else:
             out["title_only"] += 1
-        if row.get("visibility") != vis:
+        if row.get("visibility") != most_open.get(str(cu), vis):
             out["scope_mismatch"] += 1
             out["mismatches"].append({"id": sid, "local": vis, "cortex": row.get("visibility")})
     return out
 
 
-def push_body_now(cortex_url, api_key, source_id: str, cortex_uuid: str) -> dict | None:
+def push_body_now(cortex_url, api_key, source_id: str, cortex_uuid: str, conn=None) -> dict | None:
     """Upload one source's text to Cortex at the moment it is shared (David 2026-12-21: what is shared from now on goes
     up by itself; the backlog of sources shared by the old default stays a reviewed `--apply --push-bodies` run).
-    Small bodies only, as --push-bodies does; None when skipped (no local file, too large). Never raises."""
+    Small bodies only, as --push-bodies does; None when skipped (no local file, too large). Never raises. ``conn`` is the
+    database the row lives in when it is not this practice's (update-artifacts --project-id shares another practice's
+    source; the default database never held it and no body was sent)."""
     try:
-        from empirica.data.session_database import SessionDatabase
+        query = (
+            "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url "
+            "FROM epistemic_sources WHERE id = ?"
+        )
+        if conn is not None:
+            raw = conn.execute(query, (source_id,)).fetchone()
+        else:
+            from empirica.data.session_database import SessionDatabase
 
-        db = SessionDatabase()
-        try:
-            raw = db.conn.execute(
-                "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url "
-                "FROM epistemic_sources WHERE id = ?",
-                (source_id,),
-            ).fetchone()
-        finally:
-            db.close()
+            db = SessionDatabase()
+            try:
+                raw = db.conn.execute(query, (source_id,)).fetchone()
+            finally:
+                db.close()
         if raw is None:
             return None
         keys = ("id", "cortex_uuid", "size_bytes", "canonical_path", "mime_type", "source_type", "source_url")

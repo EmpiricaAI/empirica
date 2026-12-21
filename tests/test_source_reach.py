@@ -150,3 +150,67 @@ def test_title_only_and_chunk_only_rows_are_never_called_stale(tmp_path):
     conn = _store_files(("a", "a", "shared", 0, str(f)), ("b", "b", "shared", 0, str(f)))
     r = rc.reach_report(conn, [_remote("a"), _remote("b", chunk_count=2)])
     assert r["body_stale"] == 0 and r["body_unchecked"] == 0  # there is no body_hash to compare against
+
+
+# ── 1.20.2 sweep ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_rows_sharing_one_cortex_row_are_compared_with_the_most_open_tier(tmp_path):
+    """Cortex shows the most open tier any live row on its row holds (graph_commands, 8e8a260b): a sibling shared beside
+    one public is not a mismatch when Cortex says public, and is one when Cortex says only shared."""
+    conn = _store(("a", "x", "shared", 0, "t"), ("b", "x", "public", 0, "t"))
+    ok = rc.reach_report(conn, [_remote("x", visibility="public", body_hash="h")])
+    assert ok["scope_mismatch"] == 0 and ok["with_text"] == 2
+    behind = rc.reach_report(conn, [_remote("x", visibility="shared", body_hash="h")])
+    assert behind["scope_mismatch"] == 2 and {m["id"] for m in behind["mismatches"]} == {"a", "b"}
+
+
+def test_a_large_file_is_hashed_in_chunks_and_matches(tmp_path):
+    import hashlib
+
+    chunk = b"0123456789abcdef" * 65536  # 1 MiB
+    big = tmp_path / "big.bin"
+    big.write_bytes(chunk * 5)
+    assert rc._file_sha256(str(big)) == hashlib.sha256(chunk * 5).hexdigest()
+    assert rc._FILE_HASH_CHUNK <= 8 * 1024 * 1024  # never the whole file at once
+    assert rc._file_sha256(str(tmp_path / "missing.bin")) is None and rc._file_sha256(None) is None
+
+
+def test_a_path_that_cannot_be_resolved_is_unchecked_not_a_crash(monkeypatch):
+    """pathlib raises RuntimeError for `~nouser`; one odd row must not abort the whole report."""
+    import empirica.core.sources.canonical_path as cp
+
+    monkeypatch.setattr(cp, "resolve", lambda p: (_ for _ in ()).throw(RuntimeError("no home")))
+    assert rc._file_sha256("~nouser/x.md") is None
+    conn = _store_files(("a", "a", "shared", 0, "~nouser/x.md"))
+    r = rc.reach_report(conn, [_remote("a", body_hash="h")])
+    assert r["body_unchecked"] == 1 and r["body_stale"] == 0
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ({"sources": [{"source_id": "a"}], "has_more": False}, [{"source_id": "a"}]),
+        ([{"source_id": "a"}], [{"source_id": "a"}]),
+        ({"sources": [{"source_id": "a"}, "junk"]}, [{"source_id": "a"}]),
+        ({"error": "practice_not_found"}, None),  # a dict without a list of sources is not an empty catalogue
+        ({"sources": None}, None),
+        ({"sources": "x"}, None),
+        ({"sources": [], "has_more": True}, None),  # more than one page: an incomplete list is no answer
+        ("text", None),
+        (None, None),
+    ],
+)
+def test_the_catalogue_answer_is_a_list_of_rows_or_nothing(answer, expected):
+    assert rc._rows_from_answer(answer) == expected
+
+
+def test_the_dry_run_counts_the_bodies_of_pairs_a_real_run_would_adopt_and_push():
+    """The real run also pushes the body of each confirmed catalogue match it adopts; those rows are not stamped yet, so the
+    listing of stamped rows cannot name them. The count says they exist."""
+    assert (
+        rc._pending_adoption_bodies(push_bodies=True, apply=False, confirmed=[{"local_uuid": "l", "cortex_uuid": "c"}])
+        == 1
+    )
+    assert rc._pending_adoption_bodies(push_bodies=True, apply=True, confirmed=[{}]) == 0  # a real run: they are pushed
+    assert rc._pending_adoption_bodies(push_bodies=False, apply=False, confirmed=[{}]) == 0
