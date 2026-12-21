@@ -93,6 +93,7 @@ def collect(
     project_id: str,
     *,
     messages: list[dict] | None = None,
+    outbox: list[dict] | None = None,
     answered: set[str] | None = None,
     is_self=None,
     read: set[str] | None = None,
@@ -252,6 +253,62 @@ def collect(
             }
         )
 
+    items.extend(mutual_waits(messages or [], outbox or [], answered or set(), read or set()))
+
     for item in items:
         item.setdefault("practice", project_id)
     return items
+
+
+def _open_to(p: dict, peer: str, replied: set[str]) -> bool:
+    """Whether my outbox proposal ``p`` still waits on ``peer``: open, addressed to it, not acked by it, not replied to."""
+    if p.get("completed_at") or p.get("is_archived") or p.get("status") not in (None, "accepted"):
+        return False
+    if p.get("type") == "collab_brief":  # an FYI or a discussion: nothing is owed, so nobody waits on it
+        return False
+    if peer not in (p.get("target_claudes") or []) or peer in (p.get("target_acks") or {}):
+        return False
+    return (p.get("id") or p.get("proposal_id")) not in replied
+
+
+def mutual_waits(messages: list[dict], outbox: list[dict], answered: set[str], read: set[str]) -> list[dict]:
+    """One item per peer that waits on my reply while I wait on its reply (roadmap 'mesh-mutual-waits', goal 39eda7df).
+
+    Theirs: an accepted inbox message from the peer that I have not answered (a read collab_brief is not waiting).
+    Mine: an open typed proposal (a request, not a collab_brief) to the peer that it has neither acknowledged nor
+    replied to (an inbox message whose parent is mine). The wait starts at the older of the two: my proposal's ``pending_since`` for that peer when the
+    envelope carries it (core 1.20.1), else its ``created_at``."""
+    replied = {m.get("parent_id") for m in messages if m.get("parent_id")}
+    theirs: dict[str, dict] = {}
+    for m in messages:
+        mid = m.get("id") or m.get("proposal_id")
+        if m.get("status") not in (None, "accepted") or m.get("is_archived") or mid in answered:
+            continue
+        if m.get("type") == "collab_brief" and mid in read:
+            continue
+        peer = m.get("source_claude")
+        if peer and (peer not in theirs or str(m.get("created_at")) < str(theirs[peer].get("created_at"))):
+            theirs[peer] = m
+    found = []
+    for peer, their in sorted(theirs.items()):
+        mine = [p for p in outbox if _open_to(p, peer, replied)]
+        if not mine:
+            continue
+        oldest = min(mine, key=lambda p: str((p.get("pending_since") or {}).get(peer) or p.get("created_at") or ""))
+        my_since = (oldest.get("pending_since") or {}).get(peer) or oldest.get("created_at")
+        since = min((s for s in (my_since, their.get("created_at")) if s), key=str, default=None)
+        found.append(
+            {
+                "kind": "mutual_wait",
+                "id": f"mutual:{peer}",
+                "peer": peer,
+                "title": f"you and {peer} wait on each other: they await your reply to '{their.get('title')}', "
+                f"you await theirs to '{oldest.get('title')}'",
+                "awaiting_reply_since": since,
+                "created_at": since,
+                "last_activity_at": since,
+                "theirs": their.get("id") or their.get("proposal_id"),
+                "mine": oldest.get("id") or oldest.get("proposal_id"),
+            }
+        )
+    return found

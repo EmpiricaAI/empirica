@@ -34,6 +34,7 @@ STALE_OVERDUE_DAYS = 14
 UNTOUCHED_DAYS = 30
 
 _KIND_WEIGHT = {
+    "mutual_wait": 1.0,  # two practices each waiting on the other
     "message": 0.9,  # a peer or person is waiting
     "falsifier": 0.7,
     "goal": 0.6,
@@ -77,6 +78,9 @@ def _assess(item: dict, now: datetime, open_goals: set[str]) -> tuple[float, lis
     reasons: list[str] = []
 
     waiting = _days(_when(item.get("awaiting_reply_since")), now)
+    if kind == "mutual_wait":  # two practices each waiting on the other: neither moves until one replies
+        reasons.append(f"you and {item.get('peer')} each wait on the other ({waiting or 0:.0f} day(s)): reply first")
+        return 2.5 + min(waiting or 0, 30) / 30, reasons, "do_now"
     if kind == "message" and waiting is not None:
         reasons.append(f"awaiting your reply for {waiting:.0f} day(s)")
         return 2.0 + min(waiting, 30) / 30, reasons, "do_now"

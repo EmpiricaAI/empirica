@@ -2691,6 +2691,20 @@ def _workload_answered(since: str | None) -> set[str] | None:
         return None
 
 
+def _workload_outbox() -> tuple[list[dict], str | None]:
+    """This seat's open requests (accepted outbox proposals), for mutual-wait detection; ([], why) when unread."""
+    command = ["empirica", "mailbox", "poll", "--outbox", "--status", "accepted", "--limit", "200", "--output", "json"]
+    try:
+        r = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        data = json.loads(r.stdout or "{}")
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        return [], f"outbox not checked, so waits on each other are not shown: {type(e).__name__}"
+    if "proposals" not in data:
+        return [], "outbox not checked, so waits on each other are not shown"
+    note = "more open requests than one page: a wait on each other may be missed" if data.get("has_more") else None
+    return [p for p in data.get("proposals") or [] if p.get("type") != "collab_brief"], note
+
+
 def _own_ai_id() -> str | None:
     """This practice's ai_id, found as `mailbox poll` finds it (walking up from the working directory), so a subdirectory
     does not turn off the read and acked filters (1.18.4 third pass)."""
@@ -2737,9 +2751,16 @@ def _handle_workload(args) -> int:
                 queried_as = getattr(_workload_messages, "queried_as", None)
                 is_self = lambda wire: _names(ai_id, wire, queried_as)  # noqa: E731
                 read = seen_ids(ai_id)
+        outbox: list[dict] = []
+        if messages:  # nothing waits on this seat, so nothing can be mutual: skip the second poll
+            outbox, outbox_note = _workload_outbox()
+            mail_note = "; ".join(n for n in (mail_note, outbox_note) if n) or None
         ranked = rank(
-            collect(db.conn, project_id, messages=messages, answered=answered, is_self=is_self, read=read, root=root)
-        )
+            collect(
+                db.conn, project_id, messages=messages, outbox=outbox, answered=answered, is_self=is_self, read=read,
+                root=root,
+            )
+        )  # fmt: skip
     finally:
         db.close()
     counts: dict[str, int] = {}
