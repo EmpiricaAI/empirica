@@ -306,7 +306,7 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
     _resolve_cortex_creds: Callable[[], tuple] = _default_resolve_cortex_creds,
     _resolve_ai_id: Callable[[], str | None] = _default_resolve_ai_id,
     _http_post: Callable[[str, dict, str, float], tuple] = _default_http_post,
-    _http_get: Callable[[str, str, float], tuple] = _default_http_get,
+    _http_get: Callable[[str, str, float], tuple] | None = None,
     _fetch_parent: Callable[[str, str, str], dict | None] = _default_fetch_parent,
     _commit_on_remote: Callable[[str], bool | None] = _default_commit_on_remote,
 ) -> int:
@@ -316,6 +316,7 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
     question case). Smart defaults: title="Re: <parent.title>",
     target_claudes=[parent.source_claude], source_claude from project.yaml.
     """
+    _http_get = _http_get or _default_http_get  # resolved at call time, so tests can replace it (R5 review)
     parent_id = getattr(args, "parent_id", None)
     summary = getattr(args, "summary", None)
     if not parent_id:
@@ -1142,7 +1143,7 @@ def handle_mailbox_archive_command(
     *,
     _resolve_cortex_creds: Callable[[], tuple] = _default_resolve_cortex_creds,
     _http_post: Callable[[str, dict, str, float], tuple] = _default_http_post,
-    _http_get: Callable[[str, str, float], tuple] = _default_http_get,
+    _http_get: Callable[[str, str, float], tuple] | None = None,
     _resolve_ai_id: Callable[[], str | None] = _default_resolve_ai_id,
 ) -> int:
     """`empirica mailbox archive <proposal_id>` — POST /v1/orchestration/{id}/archive.
@@ -1161,6 +1162,7 @@ def handle_mailbox_archive_command(
     Resolved from the roster rather than assembled locally: `project.yaml` holds
     the bare slug and cortex keys mailboxes by the canonical 3-form.
     """
+    _http_get = _http_get or _default_http_get  # resolved at call time, so tests can replace it (R5 review)
     proposal_id = getattr(args, "proposal_id", None)
     if not proposal_id:
         sys.stderr.write("mailbox archive: <proposal_id> is required\n")
@@ -1255,7 +1257,7 @@ def handle_mailbox_send_command(
     _resolve_cortex_creds: Callable[[], tuple[str | None, str | None]] = _default_resolve_cortex_creds,
     _resolve_ai_id: Callable[[], str | None] = _default_resolve_ai_id,
     _http_post: Callable[..., tuple[int, dict]] = _default_http_post,
-    _http_get: Callable[[str, str, float], tuple] = _default_http_get,
+    _http_get: Callable[[str, str, float], tuple] | None = None,
     _canonical: Callable[..., str | None] = _resolve_canonical_ai_id,
 ) -> int:
     """`empirica mailbox send`: start a conversation (1.15.1).
@@ -1265,6 +1267,7 @@ def handle_mailbox_send_command(
     caller's canonical id, through the same endpoint the other mailbox verbs use (Cortex, else the local server), with an
     idempotency key derived from the message so a retry cannot post it twice.
     """
+    _http_get = _http_get or _default_http_get  # resolved at call time, so tests can replace it (R5 review)
     output = getattr(args, "output", "human")
     targets = [t.strip() for raw in (getattr(args, "to", None) or []) for t in str(raw).split(",") if t.strip()]
     title, summary = (getattr(args, "title", None) or "").strip(), (getattr(args, "summary", None) or "").strip()

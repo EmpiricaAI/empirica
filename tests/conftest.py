@@ -848,3 +848,32 @@ def _visibility_notes_off_unless_a_test_opts_in():
     mp.setenv("EMPIRICA_VISIBILITY_NOTES", "0")
     yield
     mp.undo()
+
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
+
+
+@pytest.fixture(autouse=True)
+def no_outbound_network(request):
+    """A unit test that resolves a real host name measures this machine's network, not the code (R5 test review,
+    2026-12-21: 51 mailbox tests sent real GETs to cortex.example and passed only because the call failed). Name
+    lookups for anything but the loopback raise here; a test that truly needs the network is marked `integration`
+    or `network`."""
+    if request.node.get_closest_marker("integration") or request.node.get_closest_marker("network"):
+        yield
+        return
+    import socket
+
+    real = socket.getaddrinfo
+
+    def guarded(host, *args, **kwargs):
+        name = host.decode() if isinstance(host, bytes) else str(host or "")
+        if name in _LOCAL_HOSTS or name.endswith(".localhost"):
+            return real(host, *args, **kwargs)
+        raise OSError(f"network disabled in unit tests: {name} (mark the test 'network' if it truly needs it)")
+
+    # its own patch context, not the shared monkeypatch fixture: requesting that one here moved its undo after other
+    # fixtures' teardown and broke tests that patch and then clear a cache (tests/test_version_drift_editable.py)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socket, "getaddrinfo", guarded)
+        yield
