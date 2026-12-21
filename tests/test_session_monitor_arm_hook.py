@@ -30,6 +30,13 @@ from empirica.core.loop_scheduler import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_session_folder_practice(tmp_path, monkeypatch):
+    """The hook reads the session folder's project.yaml first (goal aa84397d); these tests stub the resolver, so the
+    session folder is an empty one, not the checkout the suite runs in."""
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path / "no-practice-here"))
+
+
 def _fake_run(stdout: str = "", returncode: int = 0):
     return subprocess.CompletedProcess(
         args=[],

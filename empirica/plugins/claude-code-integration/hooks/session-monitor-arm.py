@@ -535,6 +535,20 @@ def _harness() -> str:
     return (os.environ.get("EMPIRICA_HARNESS") or "claude-code").strip().lower() or "claude-code"
 
 
+def _session_folder_ai_id() -> str | None:
+    """The ai_id in the .empirica/project.yaml at or above the session's folder (CLAUDE_PROJECT_DIR, else the working
+    directory), or None. Never raises."""
+    try:
+        from empirica.utils.yaml_cache import _practice_root, load_project_yaml
+
+        root = _practice_root(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
+        if root is None:
+            return None
+        return str(load_project_yaml(root).get("ai_id") or "").strip() or None
+    except Exception:
+        return None
+
+
 def main() -> int:
     # The arm block tells the session to ToolSearch for and start a Claude Code Monitor; under another harness those tools do not exist
     # and the instruction cannot be followed (ecodex).
@@ -546,10 +560,15 @@ def main() -> int:
     # so they survive tmux restarts; the hook must query with the same
     # stable id the installer used. Falls back to instance_id only for
     # legacy/unconfigured environments. (David, 2026-05-16)
-    try:
-        instance_id = InstanceResolver.ai_id() or InstanceResolver.instance_id()
-    except Exception:
-        instance_id = None
+    # The session folder's own practice first, as `mesh tail --here` (the plugin monitor) reads it, so both name the same
+    # practice and share its lock: the resolver alone returned nothing without the launcher's EMPIRICA_INSTANCE_ID (VS Code,
+    # a plain terminal) and another practice when one had a transaction open (mesh-support's probe, goal aa84397d).
+    instance_id = _session_folder_ai_id()
+    if not instance_id:
+        try:
+            instance_id = InstanceResolver.ai_id() or InstanceResolver.instance_id()
+        except Exception:
+            instance_id = None
     if not instance_id:
         print(json.dumps({}))
         return 0

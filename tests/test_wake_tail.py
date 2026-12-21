@@ -282,3 +282,24 @@ def test_the_idle_loop_ends_when_its_process_does(tmp_path):
     while loop.poll() is None and time.time() < deadline:
         time.sleep(0.1)
     assert loop.poll() == 0
+
+
+def test_the_arm_hook_names_the_session_folders_practice_first(tmp_path, monkeypatch):
+    """Without EMPIRICA_INSTANCE_ID the resolver returned nothing, and with another practice's transaction open it named
+    that practice; the folder's project.yaml is what --here reads too (goal aa84397d)."""
+    import importlib.util
+
+    sys.path.insert(0, str(HOOKS.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("monitor_arm_folder", HOOKS / "session-monitor-arm.py")
+    hook = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(hook)
+    except SystemExit:
+        pass
+    (tmp_path / "web" / ".empirica").mkdir(parents=True)
+    (tmp_path / "web" / ".empirica" / "project.yaml").write_text("ai_id: empirica-web\n")
+    (tmp_path / "web" / "src").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path / "web" / "src"))
+    assert hook._session_folder_ai_id() == "empirica-web"
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    assert hook._session_folder_ai_id() is None  # no practice here: the resolver is the fallback
