@@ -211,12 +211,16 @@ class FlowStateMetrics:
         # Calculate session duration in hours
         from empirica.utils.session_times import now_utc, parse_session_time
 
-        start_time = parse_session_time(session["start_time"]) or now_utc()
+        start_time = parse_session_time(session["start_time"])
         end_time = parse_session_time(session["end_time"]) if session["end_time"] else now_utc()
-        duration_hours = ((end_time or now_utc()) - start_time).total_seconds() / 3600
+        if start_time is None or end_time is None:
+            return 0.5  # a time that cannot be read is unknown, not 'now': that made a duration of nanoseconds and a velocity of 1.0
 
-        if duration_hours == 0:
-            return 0.5
+        duration_hours = (end_time - start_time).total_seconds() / 3600
+        if duration_hours <= 0:
+            return (
+                0.5  # zero, or an end before the start (an old row stored as local time): no rate can be read from it
+            )
 
         # Learning velocity = know increase per hour
         # 0.3/hr = excellent (1.0)

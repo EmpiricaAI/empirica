@@ -201,7 +201,7 @@ def auto_generate_handoff(session_id: str, db_path: str = "./.empirica/sessions/
 
                 start_dt, end_dt = parse_session_time(start_time), parse_session_time(end_time)
                 if start_dt and end_dt:  # mixed or epoch rows raised and read as 0 (86f5d1ae review)
-                    duration_seconds = int((end_dt - start_dt).total_seconds())
+                    duration_seconds = max(0, int((end_dt - start_dt).total_seconds()))  # never negative
             except Exception:
                 logger.debug("Failed to parse session timestamps for duration calculation")
 

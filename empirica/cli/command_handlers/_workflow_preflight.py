@@ -1255,9 +1255,10 @@ def _preflight_get_last_session_ts(db, project_id, session_id):
         )
         row = cursor.fetchone()
         if row and row[0]:
-            from datetime import datetime
+            from empirica.utils.session_times import parse_session_time
 
-            return datetime.fromisoformat(row[0].replace("Z", "+00:00")).timestamp()
+            parsed = parse_session_time(row[0])  # zoned text, naive text (read as UTC) or an epoch
+            return parsed.timestamp() if parsed is not None else None
     except Exception:
         pass
     return None

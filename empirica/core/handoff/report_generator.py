@@ -650,7 +650,7 @@ class EpistemicHandoffReportGenerator:
                 start = parse_session_time(row["start_time"])
                 end = parse_session_time(row["end_time"]) if row["end_time"] else now_utc()
                 if start is not None and end is not None:
-                    return (end - start).total_seconds()
+                    return max(0.0, (end - start).total_seconds())  # never negative: an old row stored as local time
         except Exception as e:
             logger.debug(f"Could not calculate duration: {e}")
 
