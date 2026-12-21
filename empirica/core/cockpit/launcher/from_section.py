@@ -42,11 +42,15 @@ TABS = ("practices", "sites", "monitor", "artifacts", "settings")
 _HARNESS_DEFAULT = {"claude-code": "claude", "ecodex": "ecodex", "both": "claude"}
 
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-# https only, one token: no space, quote, backtick, dollar, backslash, semicolon, pipe, ampersand, redirect, bracket or brace.
-_URL = re.compile(r"https://[^\s'\"`$\\;|&<>(){}\x00-\x1f\x7f]{1,2040}")
+# https only, one token. The URL is one shlex-quoted argument, so `& ; | ( ) < >` are ordinary characters in a link and are
+# accepted (a writer that refused them aborted a whole run over a query string). Still refused, as a second line behind the
+# quoting: whitespace, quotes, backtick, dollar, backslash and control characters.
+_URL = re.compile(r"https://[^\s'\"`$\\\x00-\x1f\x7f]{1,2040}")
 
-_MONITOR_COMMAND = "while true; do clear; empirica status; sleep 10; done"
-_SETTINGS_COMMAND = 'empirica cockpit status; exec "${SHELL:-sh}"'
+# tmux runs a pane command through default-shell, and fish cannot parse `while ...; done` or `${SHELL:-sh}`: each is one
+# `sh -c <script>`, as the cockpit bar's commands are (bar.py, 1.17.7).
+_MONITOR_COMMAND = "sh -c " + shlex.quote("while true; do clear; empirica status; sleep 10; done")
+_SETTINGS_COMMAND = "sh -c " + shlex.quote('empirica cockpit status; exec "${SHELL:-sh}"')
 
 
 class SectionError(ValueError):
@@ -74,6 +78,11 @@ def _practice_panes(
     else:
         entries = [(p["name"], _default_launch(p.get("harness"))) for p in practices]
         entries = [(n, program) for n, program in entries if program]
+        for p in practices:  # a pane here runs the plain program: say what the practice asked for beyond that
+            if _default_launch(p.get("harness")) and p.get("model"):
+                notes.append(f"practice {p['name']!r}: its model {p['model']!r} is not applied by the cockpit section")
+            if p.get("harness") == "both":
+                notes.append(f"practice {p['name']!r}: the second pane (ecodex) is not created by the cockpit section")
     projects: list[ProjectSpec] = []
     panes: list[PaneSpec] = []
     seen: set[str] = set()
@@ -102,7 +111,9 @@ def _site_panes(section: Mapping, have: Callable[[str], object], notes: list[str
             raise SectionError(f"cockpit.sites: {url!r} is not a plain https URL")
         if not isinstance(name, str) or not name.strip():
             raise SectionError("cockpit.sites: every site needs a name")
-        panes.append(PaneSpec(inline_command=f"term-browser {shlex.quote(url)}", label=name.strip()[:40]))
+        # '##' is tmux's literal '#': a title is format-expanded, so a name must not be able to read pane variables
+        label = name.strip()[:40].replace("#", "##")
+        panes.append(PaneSpec(inline_command=f"term-browser {shlex.quote(url)}", label=label))
     if not have("term-browser"):
         notes.append("the sites tab needs term-browser, which is not installed: left out")
         return []
@@ -110,13 +121,14 @@ def _site_panes(section: Mapping, have: Callable[[str], object], notes: list[str
 
 
 def build_config(
-    section: Mapping, practices: Sequence[Mapping], *, have: Callable[[str], object] = shutil.which
+    section: Mapping, practices: Sequence[Mapping], *, have: Callable[[str], object] | None = None
 ) -> tuple[LauncherConfig | None, list[str]]:
     """(config, notes) for a cockpit section, or (None, notes) when it lists no tabs or nothing would be left in it.
 
     ``practices``: the provisioned practices, each ``{"name", "path", "harness"}``. ``have`` says whether a program is on
     PATH. Raises SectionError for a request this writer will not honour (a launch outside the table, a URL that is not plain
     https); nothing is built then, so nothing is written."""
+    have = have or shutil.which  # looked up now, so PATH is read when the config is built
     notes: list[str] = []
     tabs = list(dict.fromkeys(section.get("tabs") or []))
     unknown = [t for t in tabs if t not in TABS]

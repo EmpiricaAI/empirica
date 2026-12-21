@@ -57,3 +57,13 @@ def test_the_document_names_what_it_is_so_a_vendored_copy_can_be_recognised():
     doc = pt.catalogue_document()
     assert doc["catalogue"] == "empirica-practice-catalogue" and doc["revision"] == pt.CATALOGUE_REVISION
     assert list(doc)[:3] == ["catalogue", "revision", "presets"]
+
+
+def test_every_template_id_is_one_the_protocol_schema_accepts_for_practices_template():
+    """A new yaml template would publish an id the schema refuses: caught here, not by a person whose form validated."""
+    allowed = set(wp.schema()["properties"]["practices"]["items"]["properties"]["template"]["enum"])
+    assert {t["id"] for t in pt.catalogue_document()["templates"]} == allowed
+
+
+def test_the_file_is_written_with_unix_newlines_so_its_hash_holds_on_any_checkout():
+    assert b"\r" not in pt.CATALOGUE_PATH.read_bytes()

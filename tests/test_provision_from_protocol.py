@@ -363,3 +363,50 @@ def test_no_tabs_keeps_todays_behaviour(tmp_path, capsys, monkeypatch):
     code, out, seen = _section_run(tmp_path, capsys, monkeypatch, _section_protocol(tabs=[]), cockpit_profile="setup")
     assert code == 0 and not target.exists()
     assert seen["ada-coordinator"].cockpit_profile == "setup" and "automatic layout" in out["cockpit"]["note"]
+
+
+def test_a_url_the_writer_accepts_but_a_naive_filter_would_not_provisions_normally(tmp_path, capsys, monkeypatch):
+    from empirica.core.cockpit.launcher.config import load_config
+
+    target = _home(tmp_path, monkeypatch)
+    protocol = _section_protocol(
+        tabs=["practices", "sites"], sites=[{"url": "https://a.example/?q=1&r=(2)", "name": "Search"}]
+    )
+    code, out, _ = _section_run(tmp_path, capsys, monkeypatch, protocol, cockpit_profile="setup")
+    assert code == 0 and out["cockpit"]["changed"]
+    assert [g.name for g in load_config(target).groups] == ["practices", "sites"]
+
+
+def test_a_tool_that_is_not_installed_leaves_its_tab_out_through_the_whole_command(tmp_path, capsys, monkeypatch):
+    from empirica.core.cockpit.launcher import from_section
+    from empirica.core.cockpit.launcher.config import load_config
+
+    target = _home(tmp_path, monkeypatch)
+    protocol = _section_protocol(
+        tabs=["practices", "sites", "artifacts"], sites=[{"url": "https://a.example", "name": "x"}]
+    )
+    monkeypatch.setattr(from_section.shutil, "which", lambda p: None)
+    seen = []
+
+    def provision(ns):
+        seen.append(ns)
+        print(json.dumps({"ok": True, "name": ns.name, "steps": []}))
+        return 0
+
+    args = _args(tmp_path, protocol=protocol, dry_run=False, cockpit_profile="setup")
+    assert pp._provision_from_protocol(args, provision=provision) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [g.name for g in load_config(target).groups] == ["practices"]
+    assert any("term-browser" in n for n in out["cockpit"]["notes"]) and any(
+        "artifact-view" in n for n in out["cockpit"]["notes"]
+    )
+
+
+def test_an_existing_profile_note_says_practices_are_still_added(tmp_path, capsys, monkeypatch):
+    target = _home(tmp_path, monkeypatch)
+    target.parent.mkdir(parents=True)
+    target.write_text("session_name: mine\n")
+    _code, out, _ = _section_run(
+        tmp_path, capsys, monkeypatch, _section_protocol(tabs=["monitor"]), cockpit_profile="setup"
+    )
+    assert "still added" in out["cockpit"]["note"]

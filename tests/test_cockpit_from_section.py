@@ -77,8 +77,6 @@ def test_a_practice_name_that_is_not_a_slug_is_refused(name):
         "https://a.example/x y",
         "https://a.example/$(id)",
         "https://a.example/`id`",
-        "https://a.example/;rm",
-        "https://a.example/|cat",
         "https://a.example/\nx",
         "https://a.example/'x",
         "ftp://a.example",
@@ -145,3 +143,73 @@ def test_no_command_in_the_result_comes_from_the_section_except_a_quoted_url():
         fs._SETTINGS_COMMAND,
     }
     assert all("dangerously" not in p.launch and "--continue" not in p.launch for p in config.projects)
+
+
+# ── 1.20.2 sweep ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://a.example/?a=1&b=2",
+        "https://en.wikipedia.org/wiki/Foo_(bar)",
+        "https://a.example/x;y",
+        "https://a.example/a|b",
+        "https://a.example/a<b>c",
+        "https://a.example/#section",
+        "https://a.example/%20x",
+        "https://a.example/ü",
+    ],
+)
+def test_an_ordinary_url_is_accepted_and_stays_inert_in_a_shell(url):
+    """The schema accepts any https URL, and a writer that refused `&` or `)` aborted a whole provisioning run over an
+    ordinary link. The URL is one shlex-quoted argument: a real sh hands it to the program exactly as written."""
+    import shlex
+    import subprocess
+
+    config, _ = _build({"tabs": ["sites"], "sites": [{"url": url, "name": "x"}]})
+    command = config.groups[0].panes[0].inline_command
+    assert command.startswith("term-browser ")
+    echoed = subprocess.run(
+        ["sh", "-c", command.replace("term-browser", "printf %s", 1)], capture_output=True, text=True
+    )
+    assert echoed.stdout == url and echoed.returncode == 0
+    assert shlex.split(command) == ["term-browser", url]
+
+
+@pytest.mark.parametrize("command_of", ["monitor", "settings"])
+def test_the_monitor_and_settings_commands_do_not_depend_on_the_users_shell(command_of):
+    """tmux runs a pane command through default-shell; fish cannot parse `while ...; done` or `${SHELL:-sh}`. Each is one
+    `sh -c <script>` so any shell starts it (bar.py wraps its commands the same way, 1.17.7)."""
+    import shlex
+
+    config, _ = _build({"tabs": [command_of]})
+    parts = shlex.split(config.groups[0].panes[0].inline_command)
+    assert parts[:2] == ["sh", "-c"] and len(parts) == 3
+    assert "empirica" in parts[2]
+
+
+def test_a_site_name_cannot_be_expanded_as_a_tmux_format():
+    config, _ = _build({"tabs": ["sites"], "sites": [{"url": "https://a.example", "name": "#{pane_id} #(id)"}]})
+    assert config.groups[0].panes[0].label == "##{pane_id} ##(id)"  # '##' is tmux's literal '#'
+
+
+def test_what_a_default_pane_cannot_carry_is_said_not_dropped_silently():
+    practices = [
+        {"name": "empirica", "path": "/p/e", "harness": "both", "model": "opus"},
+        {"name": "docs", "path": "/p/d", "harness": "claude-code"},
+    ]
+    config, notes = _build({"tabs": ["practices"]}, practices)
+    assert [p.launch for p in config.projects] == ["claude", "claude"]
+    assert any("empirica" in n and "model" in n for n in notes)
+    assert any("empirica" in n and "second pane" in n for n in notes)
+    assert not any("docs" in n for n in notes)
+
+
+def test_the_tool_check_is_made_when_the_config_is_built(monkeypatch):
+    """The default `have` was bound at import, so nothing could stand in for PATH from outside."""
+    monkeypatch.setattr(fs.shutil, "which", lambda p: "/usr/bin/" + p)
+    config, notes = fs.build_config({"tabs": ["artifacts"]}, PRACTICES)
+    assert [g.name for g in config.groups] == ["artifacts"] and notes == []
+    monkeypatch.setattr(fs.shutil, "which", lambda p: None)
+    assert fs.build_config({"tabs": ["artifacts"]}, PRACTICES)[0] is None

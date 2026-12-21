@@ -1084,6 +1084,7 @@ def _section_practices(args, chosen: list[dict], results: list[dict] | None = No
                 "name": practice["name"],
                 "path": str(registered or base / practice["name"]),
                 "harness": practice.get("harness"),
+                "model": practice.get("model"),
             }
         )
     return out
@@ -1110,7 +1111,10 @@ def _plan_cockpit_section(args, protocol: dict, chosen: list[dict]) -> tuple[boo
     if config is None:
         return False, "; ".join(notes)
     if target.exists():
-        return False, f"{target} exists and is left as it is: the cockpit section was not applied"
+        return False, (
+            f"{target} exists and is left as it is: the cockpit section was not applied "
+            "(each practice is still added to it, one by one)"
+        )
     return True, None
 
 

@@ -80,7 +80,9 @@ def write_catalogue() -> Path:
     """Regenerate the published file from the yaml (a maintainer's step, never run by the product)."""
     import json
 
-    CATALOGUE_PATH.write_text(json.dumps(catalogue_document(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    CATALOGUE_PATH.write_text(
+        json.dumps(catalogue_document(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     return CATALOGUE_PATH
 
 
