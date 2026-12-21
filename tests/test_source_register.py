@@ -110,3 +110,18 @@ def test_applicability_skips_when_cortex_unconfigured(monkeypatch):
 
     monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args: (None, None))
     assert _register_shared_source_if_applicable(_args(), "s", "p", "t", "document", "shared", IDENTITY, None) is None
+
+
+def test_a_local_source_is_never_registered_even_with_cortex_signed_in(monkeypatch):
+    """R5 test review: test_applicability_skips_local ran with no Cortex credentials, so the function returned before
+    the local gate was ever reached, and deleting the gate passed."""
+    import empirica.cli.command_handlers.projects_commands as pc
+
+    called = []
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args: ("https://cortex.example", "k"))
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.artifact_log_commands._register_source_in_cortex",
+        lambda *a, **k: called.append(a) or {"registered": True},
+    )
+    assert _register_shared_source_if_applicable(_args(), "s", "p", "t", "document", "local", IDENTITY, None) is None
+    assert called == []

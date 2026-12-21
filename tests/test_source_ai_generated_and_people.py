@@ -259,3 +259,22 @@ class _StampDB:
 
     def close(self):
         return None
+
+
+def test_a_source_moved_to_local_pushes_no_text_even_with_a_shared_sibling(monkeypatch):
+    """R5 review: the sibling test never asserted that no body went up; `if visibility in` (the sibling's tier) instead
+    of `if own in` would push the withdrawn row's text."""
+    import sqlite3
+
+    from empirica.cli.command_handlers import graph_commands as gc
+    from empirica.cli.command_handlers import sources_reconcile_commands as sr
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER)")
+    conn.executemany("INSERT INTO epistemic_sources VALUES (?, 'cu', ?, 0)", [("a", "local"), ("b", "shared")])
+    pushed = []
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: (200, {}))
+    monkeypatch.setattr(sr, "push_body_now", lambda *a, **k: pushed.append(a) or {"pushed": True})
+    told = gc._source_visibility_to_cortex(conn.cursor(), "a", "local")
+    assert pushed == [] and "body_push" not in told

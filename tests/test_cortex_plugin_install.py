@@ -232,3 +232,35 @@ def test_an_oversized_skill_is_refused(claude, monkeypatch):
     _m, get, _c = _server({"a": "x" * 11}, {"monitors": []})
     out = cp.install(get, claude_dir=claude, core_version="1.20.1")
     assert not out["ok"] and "too large" in out["error"]
+
+
+@pytest.mark.parametrize("key", ["model", "disable-model-invocation"])
+def test_the_other_refused_frontmatter_keys(claude, key):
+    _m, get, _c = _server({"a": f"---\nname: a\n{key}: x\n---\nbody"}, {"monitors": []})
+    out = cp.install(get, claude_dir=claude, core_version="1.20.1")
+    assert not out["ok"] and key in out["error"]
+
+
+def test_a_monitor_name_that_is_not_a_slug_is_refused(claude):
+    _m, get, _c = _server({"a": "x"}, {"monitors": [{"name": "../x", "command": "empirica mesh tail --here"}]})
+    assert not cp.install(get, claude_dir=claude, core_version="1.20.1", approve_monitors=True)["ok"]
+
+
+def test_monitors_served_under_another_path_are_refused(claude):
+    manifest, get, _c = _server({"a": "x"}, {"monitors": []})
+    manifest["monitors"]["path"] = "hooks/hooks.json"
+
+    def get_bad(p, headers=None):
+        return (200, json.dumps(manifest), {}) if p == "/v1/plugin/manifest" else get(p, headers)
+
+    assert not cp.install(get_bad, claude_dir=claude, core_version="1.20.1")["ok"]
+
+
+def test_too_many_skills_and_an_oversized_monitors_file_are_refused(claude, monkeypatch):
+    monkeypatch.setattr(cp, "MAX_SKILLS", 1)
+    _m, get, _c = _server({"a": "x", "b": "y"}, {"monitors": []})
+    assert "at most 1" in cp.install(get, claude_dir=claude, core_version="1.20.1")["error"]
+    monkeypatch.setattr(cp, "MAX_SKILLS", 200)
+    monkeypatch.setattr(cp, "MAX_FILE_BYTES", 10)
+    _m, get2, _c = _server({"a": "x"}, {"monitors": [{"name": "m", "command": "empirica mesh tail --here"}]})
+    assert "too large" in cp.install(get2, claude_dir=claude, core_version="1.20.1")["error"]

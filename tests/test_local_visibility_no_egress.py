@@ -120,6 +120,7 @@ def test_postflight_graph_excludes_local(tmp_path, monkeypatch):
     node_findings = [n["data"].get("finding") for n in graph.get("nodes", []) if n["type"] == "finding"]
     assert "shared finding text" in node_findings
     assert "SECRET local finding text" not in node_findings
+    assert "null-visibility finding" not in node_findings  # untagged is local (R5 review: seeded, never asserted)
 
 
 # --- session-init breadcrumb delta ----------------------------------------

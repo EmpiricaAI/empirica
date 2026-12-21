@@ -173,3 +173,23 @@ def test_without_the_catalogue_every_registered_shared_body_is_pushed(tmp_path):
     ):
         rc._push_registered_bodies(conn, "http://c", "k", already=set(), held=None)
     assert sorted(pushed) == ["held", "missing"]  # cortex dedupes by body hash
+
+
+def test_a_registered_source_moved_to_local_never_has_its_text_pushed(tmp_path):
+    """Near miss for the visibility filter (R5 test review): the old 'loc' row had no cortex_uuid, so the uuid test
+    excluded it by itself and dropping the visibility filter passed. A withdrawn row keeps its cortex_uuid."""
+    conn = _store_with_registered(tmp_path)
+    f = tmp_path / "withdrawn.md"
+    f.write_text("withdrawn")
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('withdrawn', 'wd', 'local', 0, 9, ?, 'text/markdown', 'document', NULL)",
+        (str(f),),
+    )
+    pushed = []
+    with patch.object(
+        rc,
+        "_push_source_body_to_cortex",
+        side_effect=lambda u, k, cu, content, mime: pushed.append(cu) or {"pushed": True},
+    ):
+        rc._push_registered_bodies(conn, "http://c", "k", already=set(), held=None)
+    assert "wd" not in pushed
