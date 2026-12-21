@@ -393,6 +393,8 @@ def handle_sources_reconcile_command(args) -> int:
                 _push_registered_bodies(db.conn, cortex_url, api_key, already, _catalogue_held(cortex_url, api_key))
             )
 
+        # measured after any pushes above, so an --apply run reports what it achieved, not what it intended
+        reach = reach_report(db.conn, _catalogue_rows(cortex_url, api_key)) if (cortex_url and api_key) else None
         would_push: list[dict] = []
         body_skips: dict[str, int] = {}
         if push_bodies and not apply:
@@ -419,6 +421,7 @@ def handle_sources_reconcile_command(args) -> int:
             "swapped": swapped,
             "aliased": aliased,
             "bodies_pushed": bodies_pushed,
+            "reach": reach,
             **(
                 {"bodies_would_push": would_push, "bodies_not_sendable": body_skips}
                 if push_bodies and not apply
@@ -464,9 +467,9 @@ def _count_local_sources(db, project_id: str, practice_scope: bool = True) -> in
     return int(row[0] or 0)
 
 
-def _catalogue_held(cortex_url, api_key) -> set[str] | None:
-    """Source ids whose body Cortex already holds, from this practice's catalogue; None when it cannot be read (then every
-    registered body is pushed, which Cortex deduplicates by body hash)."""
+def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
+    """This practice's whole catalogue on Cortex, or None when it cannot be read or does not fit one page (an incomplete
+    list would re-push held bodies AND hide missing ones, so a partial answer is no answer)."""
     try:
         from pathlib import Path as _P
 
@@ -479,18 +482,78 @@ def _catalogue_held(cortex_url, api_key) -> set[str] | None:
         if not canonical:
             return None
         req = urllib.request.Request(
-            f"{cortex_url.rstrip('/')}/v1/practices/{canonical}/sources?limit=500",
+            f"{cortex_url.rstrip('/')}/v1/practices/{canonical}/sources?limit=2000",
             headers={"Authorization": f"Bearer {api_key}"},
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8") or "[]")
         if isinstance(data, dict) and data.get("has_more"):
-            return None  # more than one page: an incomplete list would re-push held bodies AND hide missing ones
+            return None
         rows = data.get("sources", data) if isinstance(data, dict) else data
-        held = {r.get("source_id") or r.get("id") for r in rows if r.get("body_hash") or r.get("retained_at")}
-        return {h for h in held if h}
+        return [r for r in rows if isinstance(r, dict)]
     except Exception:
         return None
+
+
+def _catalogue_held(cortex_url, api_key) -> set[str] | None:
+    """Source ids whose body Cortex already holds, from this practice's catalogue; None when it cannot be read (then every
+    registered body is pushed, which Cortex deduplicates by body hash)."""
+    rows = _catalogue_rows(cortex_url, api_key)
+    if rows is None:
+        return None
+    held = {r.get("source_id") or r.get("id") for r in rows if r.get("body_hash") or r.get("retained_at")}
+    return {h for h in held if h}
+
+
+def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
+    """What reached Cortex, from the local rows that should have and Cortex's own catalogue (David 2026-12-21: we must KNOW
+    shared sources make it from practices to Cortex). The local stamp says 'registered' once Cortex answers; only the
+    catalogue says whether Cortex still lists it, holds its text, and shows it at the scope it was shared at.
+
+    Per active shared/public/people source, exactly one state: with_text (Cortex holds the body, or only chunks of it:
+    counted again in chunks_only), title_only (listed, no text), registered_absent (stamped here, not in Cortex's list),
+    unregistered (never stamped). scope_mismatch is counted on top, for listed rows whose visibility differs. None when
+    Cortex could not be read. Read-only."""
+    if remote_rows is None:
+        return None
+    remote = {str(r.get("source_id") or r.get("id")): r for r in remote_rows}
+    rows = db_conn.execute(
+        "SELECT id, cortex_uuid, visibility FROM epistemic_sources "
+        "WHERE visibility IN ('shared', 'public', 'people') AND COALESCE(archived, 0) = 0"
+    ).fetchall()
+    out: dict[str, Any] = {
+        "checked": 0,
+        "with_text": 0,
+        "title_only": 0,
+        "registered_absent": 0,
+        "unregistered": 0,
+        "scope_mismatch": 0,
+        "chunks_only": 0,
+        "absent_ids": [],
+        "mismatches": [],
+    }
+    for raw in rows:
+        sid, cu, vis = (raw["id"], raw["cortex_uuid"], raw["visibility"]) if hasattr(raw, "keys") else tuple(raw)
+        out["checked"] += 1
+        if not cu:
+            out["unregistered"] += 1
+            continue
+        row = remote.get(str(cu))
+        if row is None:
+            out["registered_absent"] += 1
+            out["absent_ids"].append(sid)
+            continue
+        body = bool(row.get("body_hash") or row.get("retained_at"))
+        chunks = bool(row.get("chunk_count"))
+        if body or chunks:
+            out["with_text"] += 1
+            out["chunks_only"] += 0 if body else 1
+        else:
+            out["title_only"] += 1
+        if row.get("visibility") != vis:
+            out["scope_mismatch"] += 1
+            out["mismatches"].append({"id": sid, "local": vis, "cortex": row.get("visibility")})
+    return out
 
 
 def push_body_now(cortex_url, api_key, source_id: str, cortex_uuid: str) -> dict | None:
@@ -1172,6 +1235,22 @@ def _render_citation_human(p: dict) -> str:
     return "\n".join(lines)
 
 
+def _render_reach(r: dict | None) -> list[str]:
+    if r is None:
+        return ["  Reach on Cortex:      not measured (Cortex not configured or its catalogue unreadable)"]
+    lines = [
+        f"  Reach on Cortex:      {r['with_text']} with text, {r['title_only']} title only, "
+        f"{r['registered_absent']} stamped but absent, {r['unregistered']} never registered (of {r['checked']} shared)"
+    ]
+    if r["scope_mismatch"]:
+        lines.append(f"    ! {r['scope_mismatch']} listed at a different scope than they were shared at")
+    if r["registered_absent"]:
+        lines.append(
+            "    ! stamped here but missing from Cortex's list: " + ", ".join(i[:8] for i in r["absent_ids"][:8])
+        )
+    return lines
+
+
 def _render_human(p: dict) -> str:
     lines = [
         f"sources-reconcile — {'DRY RUN' if p['dry_run'] else 'APPLIED'}",
@@ -1186,6 +1265,7 @@ def _render_human(p: dict) -> str:
     ]
     for r in p["rejected"][:10]:
         lines.append(f"    - {r.get('local_uuid', '?')[:8]} → {r.get('reason')}")
+    lines.extend(_render_reach(p.get("reach")))
     if p["dry_run"] and p["confirmed"]:
         lines.append("  Run with --apply to perform the swaps.")
     for s in p["swapped"]:

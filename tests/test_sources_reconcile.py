@@ -428,3 +428,26 @@ def test_apply_default_aliases_non_destructively(db, capsys):
     row = db.conn.execute("SELECT id, cortex_uuid FROM epistemic_sources WHERE id = ?", (l1,)).fetchone()
     assert row[0] == l1  # local PK preserved (non-destructive)
     assert row[1] == c1  # cortex_uuid alias recorded
+
+
+def test_the_reconcile_output_says_what_reached_cortex(db, capsys):
+    """Through the handler (David 2026-12-21: we must KNOW shared sources reach Cortex): a stamped source Cortex does not
+    list is reported absent, one it holds with a body is reported with text, in the JSON a person or a check reads."""
+    held, lost = str(uuid.uuid4()), str(uuid.uuid4())
+    for sid in (held, lost):
+        _insert_source(db, sid, title=sid[:4])
+        db.conn.execute("UPDATE epistemic_sources SET visibility='shared', cortex_uuid=? WHERE id=?", (sid, sid))
+    db.conn.commit()
+    db.close = lambda: None
+    with patch(
+        "empirica.cli.command_handlers.sources_reconcile_commands._catalogue_rows",
+        return_value=[{"source_id": held, "visibility": "shared", "body_hash": "h"}],
+    ):
+        out = _run(db, _make_args(), capsys, catalogue={"sources": []}, confirm={"confirmed": [], "rejected": []})
+    reach = out["reach"]
+    assert reach["with_text"] == 1 and reach["registered_absent"] == 1 and reach["absent_ids"] == [lost]
+    assert reach["scope_mismatch"] == 0
+    # and when the catalogue cannot be read the output says so instead of reporting zeros
+    with patch("empirica.cli.command_handlers.sources_reconcile_commands._catalogue_rows", return_value=None):
+        out = _run(db, _make_args(), capsys, catalogue={"sources": []}, confirm={"confirmed": [], "rejected": []})
+    assert out["reach"] is None
