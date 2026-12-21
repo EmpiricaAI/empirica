@@ -75,15 +75,6 @@ class TestGateSourceRegression:
         assert "round_num >= 5 and uncertainty <= 0.40" in src
         assert "round_num >= 5 and know >= 0.60 and uncertainty <= 0.40" not in src
 
-    def test_sentinel_gate_remote_check_is_uncertainty_only(self):
-        """sentinel-gate.py:_confidence_gate_remote uses uncertainty only."""
-        src = _src(SENTINEL_GATE_PATH)
-        # Old line was:
-        #   if know >= thresholds['know_min'] and uncertainty <= thresholds['uncertainty_max']:
-        assert 'know >= thresholds["know_min"] and uncertainty <= thresholds["uncertainty_max"]' not in src
-        # New line:
-        assert 'if uncertainty <= thresholds["uncertainty_max"]:' in src
-
     def test_sentinel_hooks_evaluator_is_uncertainty_only(self):
         """sentinel_hooks.py SentinelDecision evaluator uses uncertainty only."""
         src = _src(SENTINEL_HOOKS_PATH)

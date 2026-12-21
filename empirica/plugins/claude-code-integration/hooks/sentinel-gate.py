@@ -5230,9 +5230,9 @@ def _confidence_gate_remote(claude_session_id: str | None = None) -> str:
         if not row:
             return ""
 
-        phase, know, uncertainty = row
-        know = float(know) if know else 0.0
-        uncertainty = float(uncertainty) if uncertainty else 1.0
+        phase, _know, uncertainty = row
+        # A reading of exactly 0.0 is the most certain one there is, not a missing value (`if uncertainty` read it as missing)
+        uncertainty = float(uncertainty) if uncertainty is not None else 1.0
 
         # Gate uses META UNCERTAINTY ONLY (2026-04-07).
         # Uncertainty is the unified confidence summary across all 12 other
