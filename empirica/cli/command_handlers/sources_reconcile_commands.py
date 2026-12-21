@@ -431,6 +431,31 @@ def _catalogue_held(cortex_url, api_key) -> set[str] | None:
         return None
 
 
+def push_body_now(cortex_url, api_key, source_id: str, cortex_uuid: str) -> dict | None:
+    """Upload one source's text to Cortex at the moment it is shared (David 2026-12-21: what is shared from now on goes
+    up by itself; the backlog of sources shared by the old default stays a reviewed `--apply --push-bodies` run).
+    Small bodies only, as --push-bodies does; None when skipped (no local file, too large). Never raises."""
+    try:
+        from empirica.data.session_database import SessionDatabase
+
+        db = SessionDatabase()
+        try:
+            raw = db.conn.execute(
+                "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url "
+                "FROM epistemic_sources WHERE id = ?",
+                (source_id,),
+            ).fetchone()
+        finally:
+            db.close()
+        if raw is None:
+            return None
+        keys = ("id", "cortex_uuid", "size_bytes", "canonical_path", "mime_type", "source_type", "source_url")
+        row = dict(raw) if hasattr(raw, "keys") else dict(zip(keys, raw, strict=False))
+        return _maybe_push_small_body(cortex_url, api_key, cortex_uuid, row)
+    except Exception as e:
+        return {"pushed": False, "error": f"{type(e).__name__}: {e}"}
+
+
 def _push_registered_bodies(db_conn, cortex_url, api_key, already: set, held: set[str] | None) -> list[dict]:
     """Push the body of every registered, shared, live source Cortex does not hold yet (audit 2026-12-04: --push-bodies
     reached only id-mismatch pairs, never the rows source-add registered, so no shared file ever reached Cortex). A

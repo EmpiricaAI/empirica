@@ -201,3 +201,61 @@ def test_a_mesh_content_source_keeps_people():
     row = {"id": "s", "visibility": "people", "title": "t", "source_type": "document", "source_url": None}
     src = MeshContentSource.from_row(row, "o.t.p")
     assert src.visibility == "people" and src.is_shareable()
+
+
+# ── the text of a source goes up when it is shared (David 2026-12-21: from now on; the backlog stays manual) ──────
+
+
+def test_sharing_a_source_at_add_pushes_its_text(monkeypatch):
+    import empirica.cli.command_handlers.projects_commands as pc
+    from empirica.cli.command_handlers import sources_reconcile_commands as sr
+
+    pushed = []
+    monkeypatch.setattr(pc, "_resolve_cortex_config", lambda args: ("https://c", "k"))
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.artifact_log_commands._register_source_in_cortex",
+        lambda *a, **k: {"registered": True, "uuid": "cu-1"},
+    )
+    monkeypatch.setattr("empirica.data.session_database.SessionDatabase", lambda *a, **k: _StampDB())
+    monkeypatch.setattr(
+        sr, "push_body_now", lambda url, key, sid, cuuid: pushed.append((sid, cuuid)) or {"pushed": True}
+    )
+    out = _register_shared_source_if_applicable(
+        SimpleNamespace(praxic=True), "s1", "p", "t", "document", "people", IDENTITY, None
+    )
+    assert pushed == [("s1", "cu-1")] and out["body_push"] == {"pushed": True}
+
+
+def test_moving_a_registered_source_to_shared_pushes_its_text(monkeypatch):
+    import sqlite3
+
+    from empirica.cli.command_handlers import graph_commands as gc
+    from empirica.cli.command_handlers import sources_reconcile_commands as sr
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER)")
+    conn.execute("INSERT INTO epistemic_sources VALUES ('s', 'cu', 'shared', 0)")
+    pushed = []
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: (200, {}))
+    monkeypatch.setattr(sr, "push_body_now", lambda url, key, sid, cuuid: pushed.append(sid) or {"pushed": True})
+    told = gc._source_visibility_to_cortex(conn.cursor(), "s", "shared")
+    assert pushed == ["s"] and told["body_push"] == {"pushed": True}
+    conn.execute("UPDATE epistemic_sources SET visibility = 'local'")
+    pushed.clear()
+    gc._source_visibility_to_cortex(conn.cursor(), "s", "local")
+    assert pushed == []  # moving it to local never sends text
+
+
+class _StampDB:
+    class conn:
+        @staticmethod
+        def execute(*a, **k):
+            return None
+
+        @staticmethod
+        def commit():
+            return None
+
+    def close(self):
+        return None

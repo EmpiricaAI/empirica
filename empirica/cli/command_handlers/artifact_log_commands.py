@@ -3209,6 +3209,10 @@ def _register_shared_source_if_applicable(
             db.conn.execute("UPDATE epistemic_sources SET cortex_uuid = ? WHERE id = ?", (stamped, source_id))
             db.conn.commit()
             db.close()
+            # its text goes up too: shared means readable, not a title (David 2026-12-21; workspace measured 426/438)
+            from empirica.cli.command_handlers import sources_reconcile_commands as _sr
+
+            result["body_push"] = _sr.push_body_now(cortex_url, api_key, source_id, stamped)
         return result
     except Exception as e:
         return {"registered": False, "error": f"{type(e).__name__}: {e}"}
