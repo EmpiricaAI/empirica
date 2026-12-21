@@ -157,12 +157,23 @@ def test_a_named_goal_silences_the_nudge_and_none_does_not(gate, monkeypatch):
     assert gate._check_goalless_work(_empty_cursor(), "", "tx-now", 1.0, goal_ids=["g-1"]) == ""
 
 
-def test_the_tracker_passes_the_transaction_files_goal_ids(gate):
-    import inspect
+def test_the_tracker_passes_the_transaction_files_goal_ids(gate, monkeypatch, tmp_path):
+    """Behaviour, not source text (R5 test review): the goal_ids the counted transaction carries reach the goalless
+    check, so a goal named at PREFLIGHT silences the nudge."""
+    import sqlite3
 
-    src = inspect.getsource(gate)
-    assert '"goal_ids": tx.get("goal_ids")' in src
-    assert 'goal_ids=tx.get("goal_ids")' in inspect.getsource(gate._goalless_from_counted_tx)
+    db = tmp_path / "sessions.db"
+    sqlite3.connect(db).close()
+    seen = {}
+    monkeypatch.setattr(
+        gate, "_check_goalless_work", lambda cur, sid, tx, ts, goal_ids=None: seen.update(goal_ids=goal_ids) or ""
+    )
+    monkeypatch.setattr(gate, "_tool_call_count", 8)
+    monkeypatch.setattr(
+        gate, "_counted_tx", {"transaction_id": "tx-1", "preflight_timestamp": 1.0, "db_path": db, "goal_ids": ["g-1"]}
+    )
+    gate._goalless_from_counted_tx()
+    assert seen["goal_ids"] == ["g-1"]
 
 
 # ── artifacts in the window attach to the named goal ────────────────────────────────────────────────────────────────────
