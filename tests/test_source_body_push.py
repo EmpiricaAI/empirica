@@ -193,3 +193,53 @@ def test_a_registered_source_moved_to_local_never_has_its_text_pushed(tmp_path):
     ):
         rc._push_registered_bodies(conn, "http://c", "k", already=set(), held=None)
     assert "wd" not in pushed
+
+
+# --- the dry run says which bodies it would send (goal a6bdeaa1; David 2026-12-21: the backlog is a REVIEWED run) --------
+
+
+def test_the_dry_run_lists_exactly_what_a_real_run_would_send(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    would, _skipped = rc._bodies_to_push(conn, held={"held"})
+    assert [w["cortex_uuid"] for w in would] == ["missing"]  # held, local and unregistered: not listed
+    assert (
+        would[0]["size_bytes"] == 4
+        and would[0]["mime_type"] == "text/markdown"
+        and would[0]["path"].endswith("missing.md")
+    )
+    # the listing and the real push agree: the same rows go
+    pushed = []
+    with patch.object(
+        rc, "_push_source_body_to_cortex", side_effect=lambda u, k, cu, c, m: pushed.append(cu) or {"pushed": True}
+    ):
+        rc._push_registered_bodies(conn, "http://c", "k", already=set(), held={"held"})
+    assert pushed == [w["cortex_uuid"] for w in would]
+
+
+def test_a_dry_run_sends_nothing(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    with patch.object(rc, "_push_source_body_to_cortex", side_effect=AssertionError("a dry run sent a body")):
+        rc._bodies_to_push(conn, held=None)
+
+
+def test_what_cannot_be_sent_is_counted_by_reason(tmp_path):
+    conn = _store_with_registered(tmp_path)
+    big = tmp_path / "big.md"
+    big.write_text("x")
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('big', 'big', 'shared', 0, ?, ?, 'text/markdown', 'document', NULL)",
+        (rc._SMALL_BODY_THRESHOLD + 1, str(big)),
+    )
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('nofile', 'nofile', 'shared', 0, 4, NULL, 'text/markdown', 'pointer', NULL)"
+    )
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('gone', 'gone', 'shared', 0, 4, ?, 'text/markdown', 'document', NULL)",
+        (str(tmp_path / "deleted.md"),),
+    )
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('talk', 'talk', 'shared', 0, 4, ?, 'audio/mpeg', 'media', NULL)",
+        (str(big),),
+    )
+    _would, skipped = rc._bodies_to_push(conn, held=None)
+    assert skipped == {"too_large": 1, "no_file": 1, "file_missing": 1, "pointer_only": 1}

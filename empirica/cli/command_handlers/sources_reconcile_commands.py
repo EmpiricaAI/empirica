@@ -106,6 +106,59 @@ def _push_source_body_to_cortex(cortex_url, api_key, cortex_uuid: str, content: 
         return {"pushed": False, "error": f"{type(e).__name__}: {e}"}
 
 
+def _body_skip_reason(row: dict) -> str | None:
+    """Why this source's body cannot be sent, or None when it can: the one rule the real push and the dry run share, so
+    the listing a person reviews is what the push then does (goal a6bdeaa1)."""
+    size = row.get("size_bytes")
+    path = row.get("canonical_path")
+    cap = min(_SMALL_BODY_THRESHOLD, _learned_limit) if _learned_limit else _SMALL_BODY_THRESHOLD
+    if not path:
+        return "no_file"
+    if size is None or size > cap:
+        return "too_large"
+    from empirica.core.source_display import display_class
+
+    if display_class(row.get("mime_type"), row.get("source_type"), str(path)) in ("audio", "video"):
+        return "pointer_only"  # cortex keeps these as pointers
+    try:
+        from empirica.core.sources.canonical_path import resolve
+
+        found = resolve(str(path).replace("file://", ""))
+    except OSError:
+        return "file_missing"
+    return None if found is not None and found.is_file() else "file_missing"
+
+
+def _bodies_to_push(db_conn, held: set[str] | None, already: set | None = None) -> tuple[list[dict], dict[str, int]]:
+    """(the bodies a real run would send, counts of the registered shared sources it would not, by reason). Sends nothing."""
+    rows = db_conn.execute(
+        "SELECT id, cortex_uuid, size_bytes, canonical_path, mime_type, source_type, source_url FROM epistemic_sources "
+        "WHERE cortex_uuid IS NOT NULL AND visibility IN ('shared', 'public', 'people') AND COALESCE(archived, 0) = 0"
+    ).fetchall()
+    keys = ("id", "cortex_uuid", "size_bytes", "canonical_path", "mime_type", "source_type", "source_url")
+    would: list[dict] = []
+    skipped: dict[str, int] = {}
+    for raw in rows:
+        row = dict(raw) if hasattr(raw, "keys") else dict(zip(keys, raw, strict=False))
+        cu = row["cortex_uuid"]
+        if cu in (already or set()) or (held is not None and cu in held):
+            continue
+        reason = _body_skip_reason(row)
+        if reason:
+            skipped[reason] = skipped.get(reason, 0) + 1
+            continue
+        would.append(
+            {
+                "id": row["id"],
+                "cortex_uuid": cu,
+                "size_bytes": row["size_bytes"],
+                "mime_type": row["mime_type"],
+                "path": str(row["canonical_path"]),
+            }
+        )
+    return would, skipped
+
+
 def _maybe_push_small_body(cortex_url, api_key, cortex_uuid: str, row: dict | None) -> dict | None:
     """Upload a source's body to cortex IF it is small (<= threshold) and has
     readable local content. Returns a per-source status dict, or None when
@@ -113,19 +166,16 @@ def _maybe_push_small_body(cortex_url, api_key, cortex_uuid: str, row: dict | No
     if not row or not cortex_url or not api_key:
         return None
     global _learned_limit
-    size = row.get("size_bytes")
     path = row.get("canonical_path")
-    cap = min(_SMALL_BODY_THRESHOLD, _learned_limit) if _learned_limit else _SMALL_BODY_THRESHOLD
-    if size is None or size > cap or not path:
-        return None
-    from empirica.core.source_display import display_class
-
-    if display_class(row.get("mime_type"), row.get("source_type"), str(path)) in ("audio", "video"):
+    reason = _body_skip_reason(row)  # the rule the dry run's listing uses, so the two cannot drift
+    if reason == "pointer_only":
         return {
             "pushed": False,
             "skipped": "pointer_only",
             "cortex_uuid": cortex_uuid,
         }  # cortex keeps these as pointers
+    if reason:
+        return None
     try:
         # `canonical_path` is stored repo-relative for a file inside the project; opening it as-is only worked from the repo root.
         from empirica.core.sources.canonical_path import resolve
@@ -343,6 +393,13 @@ def handle_sources_reconcile_command(args) -> int:
                 _push_registered_bodies(db.conn, cortex_url, api_key, already, _catalogue_held(cortex_url, api_key))
             )
 
+        would_push: list[dict] = []
+        body_skips: dict[str, int] = {}
+        if push_bodies and not apply:
+            would_push, body_skips = _bodies_to_push(
+                db.conn, _catalogue_held(cortex_url, api_key) if (cortex_url and api_key) else None
+            )
+
         unreached = _reconcile_unreached(discovery_status, confirm_status)
         payload = {
             "ok": not unreached,
@@ -362,6 +419,11 @@ def handle_sources_reconcile_command(args) -> int:
             "swapped": swapped,
             "aliased": aliased,
             "bodies_pushed": bodies_pushed,
+            **(
+                {"bodies_would_push": would_push, "bodies_not_sendable": body_skips}
+                if push_bodies and not apply
+                else {}
+            ),
         }
         _emit(output, payload, _render_human(payload))
         return 1 if unreached else 0
