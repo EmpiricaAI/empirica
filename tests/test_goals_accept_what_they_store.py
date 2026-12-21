@@ -113,48 +113,6 @@ def test_migration_gives_goals_somewhere_to_put_a_reason(db):
     assert "completion_reason" in cols
 
 
-def test_reason_survives_the_write(db):
-    """The assertion is on the stored value, never on the exit code.
-
-    A verb that returns 0 while discarding its input is exactly the bug; a test
-    asserting `rc == 0` would have passed throughout.
-    """
-    conn = sqlite3.connect(db)
-    _insert_goal(conn, "g1", "do a thing")
-    conn.execute(
-        "UPDATE goals SET status='completed', is_completed=1, completed_timestamp=1.0, "
-        "completion_reason=? WHERE id='g1'",
-        ("superseded by the postgres pivot, not achieved",),
-    )
-    conn.commit()
-    stored = conn.execute("SELECT completion_reason FROM goals WHERE id='g1'").fetchone()[0]
-    conn.close()
-    assert stored == "superseded by the postgres pivot, not achieved"
-
-
-def test_mark_completed_reports_whether_it_stored_rather_than_asserting_it():
-    """`_gc_mark_completed` returns a bool the caller echoes.
-
-    Reporting `reason_stored` from the flag instead of from the write would
-    announce success with equal confidence whether or not anything landed —
-    reproducing the defect inside its own fix.
-    """
-    import inspect
-
-    from empirica.cli.command_handlers import goal_commands
-
-    src = inspect.getsource(goal_commands._gc_mark_completed)
-    assert "close_reason" in src, "_gc_mark_completed never receives the reason"
-    assert "completion_reason" in src, "_gc_mark_completed does not write the column"
-    assert "return reason_stored" in src, "no signal back to the caller about what was written"
-
-    handler = inspect.getsource(goal_commands.handle_goals_complete_command)
-    assert "reason_stored = _gc_mark_completed(goal_id, close_reason)" in handler
-    assert '"reason_stored": reason_stored' in handler, (
-        "output must echo what the WRITE returned, not what the flag carried"
-    )
-
-
 def test_pre_migration_db_says_the_reason_was_not_saved():
     """A drop that announces itself is recoverable. This one never did."""
     import inspect
@@ -245,18 +203,6 @@ def test_annotator_stays_quiet_when_there_are_results(db):
     conn.close()
 
 
-def test_reported_filter_is_the_one_applied():
-    """The payload announced `active` whatever `--status` carried."""
-    import inspect
-
-    from empirica.cli.command_handlers import goal_commands
-
-    src = inspect.getsource(goal_commands.handle_goals_list_command)
-    assert 'status_desc = status_filter or ("completed" if show_completed else "active")' in src, (
-        "filters.status does not reflect the status that was actually requested"
-    )
-
-
 # ─── 3. migration-added columns must not break databases without them ──
 
 
@@ -313,3 +259,61 @@ def test_empty_status_note_survives_the_base_generation(tmp_path, monkeypatch):
     assert result["goals_count"] == 0
     assert result.get("note"), "the empty-status note vanished on the base generation"
     assert "planned=1" in result["note"]
+
+
+# ─── behaviour, not source text (R5 test review) ───────────────────────
+
+
+def _real_db(tmp_path, monkeypatch, *, drop_reason_column=False):
+    from empirica.data.session_database import SessionDatabase
+
+    path = tmp_path / "sessions.db"
+    db = SessionDatabase(db_path=str(path))
+    _insert_goal(db.conn, "g1", "do a thing")
+    if drop_reason_column:
+        db.conn.execute("ALTER TABLE goals DROP COLUMN completion_reason")
+    db.conn.commit()
+    db.close()
+    monkeypatch.setattr(
+        "empirica.data.session_database.SessionDatabase", lambda *a, **k: SessionDatabase(db_path=str(path))
+    )
+    return path
+
+
+def test_mark_completed_reports_true_only_when_the_reason_was_written(tmp_path, monkeypatch):
+    """The source-text test let `reason_stored = bool(close_reason)` pass: a database without the column would report
+    the reason stored while dropping it."""
+    from empirica.cli.command_handlers import goal_commands
+
+    path = _real_db(tmp_path, monkeypatch)
+    assert goal_commands._gc_mark_completed("g1", "superseded by the pivot") is True
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT completion_reason, status FROM goals WHERE id='g1'").fetchone() == (
+        "superseded by the pivot",
+        "completed",
+    )
+    conn.close()
+
+
+def test_mark_completed_on_a_database_without_the_column_says_it_did_not_store(tmp_path, monkeypatch):
+    from empirica.cli.command_handlers import goal_commands
+
+    path = _real_db(tmp_path, monkeypatch, drop_reason_column=True)
+    assert goal_commands._gc_mark_completed("g1", "a reason") is False
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT status FROM goals WHERE id='g1'").fetchone() == ("completed",)
+    conn.close()
+
+
+@pytest.mark.parametrize(
+    "argv, expected", [(["--status", "blocked"], "blocked"), (["--completed"], "completed"), ([], "active")]
+)
+def test_the_listing_reports_the_filter_it_applied(tmp_path, monkeypatch, argv, expected):
+    """Behaviour, not the source line: the payload announced `active` whatever --status carried."""
+    from empirica.cli.cli_core import create_argument_parser
+    from empirica.cli.command_handlers import goal_commands
+
+    _real_db(tmp_path, monkeypatch)
+    args = create_argument_parser().parse_args(["goals-list", *argv, "--output", "json"])
+    payload = goal_commands.handle_goals_list_command(args)  # json mode returns the payload; cli_core prints it
+    assert isinstance(payload, dict) and payload["filters"]["status"] == expected
