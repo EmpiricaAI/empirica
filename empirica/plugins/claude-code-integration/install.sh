@@ -15,7 +15,7 @@
 
 set -e
 
-PLUGIN_VERSION="1.20.0"
+PLUGIN_VERSION="1.20.1"
 MIN_PYTHON="3.11.5"  # pyproject requires-python; empirica/core/python_floor.py
 
 echo "🧠 Installing Empirica + Claude Code integration v${PLUGIN_VERSION}..."

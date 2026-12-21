@@ -5,6 +5,44 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1] - 2026-12-21
+
+### Highlights
+
+- **Practices waiting on each other are named.** `goals-ready --workload` shows one item, ranked first, when a peer's
+  message awaits your reply while your own open request to it has had no reply. The proposal envelope carries
+  `pending_since` and `waiting_s` for every target still owing.
+- **Cortex's plugin installs from core.** `empirica skill-fetch --cortex --install-plugin` installs Cortex's skills and
+  monitors as their own Claude Code plugin. Every file is checked against the manifest's sha256, monitor commands must be
+  plain-read `empirica` calls on a local allowlist, a new or changed monitor needs `--approve-monitors`, and the plugin is
+  swapped in whole or not at all.
+- **A `people` visibility for sources.** A source can be shared with people of your org you name in Cortex; it syncs like
+  `shared` and is never widened. A source you produced (`--praxic`) is marked `ai_generated` on Cortex.
+
+### Added
+
+- `source-show` lists to the phone carry local items with `--upload-once`, uploaded quietly so the list is the one
+  notification; never with `--share-with`.
+- The grounding card counts open falsifiers and dates the oldest (`falsifiers_open`, `falsifier_oldest_open_at`), counts
+  only; `expertise` may be a list.
+- `practice-context` rows carry the practice's declared `profile` and its `footprint`; the table shows the domain.
+- `auth status --org-profile` reads the org profile Cortex serves; the onboarding interview uses it as context and never
+  writes it.
+- `register_local_plugin(name, version, folder)`: one registration for every plugin in the local marketplace; a person's
+  disable sticks.
+
+### Changed
+
+- MCP pinning matches a tool to its server by the server key's prefix, refuses a tool two registered servers both prefix
+  (look-alike or nested names: rename one), and reads the local servers of the folder a session started in.
+
+### Fixed
+
+- `project-bootstrap --depth minimal` no longer crashes (present since 1.19.2).
+- The Sentinel's grounded-claims check strips the same whitespace as the CLI does.
+- A `people` source is no longer read as local by `source-show`, archiving or the visibility notes.
+- A declared `expertise` list reached the card only as a string.
+
 ## [1.20.0] - 2026-12-21
 
 ### Highlights
