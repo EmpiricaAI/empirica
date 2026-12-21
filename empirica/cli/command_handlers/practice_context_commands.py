@@ -232,6 +232,10 @@ def _project_roster_to_addressbook(
                     "ai_id_mesh": proj.get("ai_id_mesh"),
                     "project_id": proj.get("id"),
                     "org": org_slug,
+                    # What the practice declares about itself (goal 7274bd25; own-org rows only, Cortex 944a26ee): read
+                    # it before addressing a peer. None when the practice declares nothing.
+                    "profile": proj.get("profile") if isinstance(proj.get("profile"), dict) else None,
+                    "footprint": proj.get("footprint") if isinstance(proj.get("footprint"), dict) else None,
                 }
             )
 
@@ -290,7 +294,8 @@ def _render_human(rows: list[dict[str, Any]]) -> None:
         print("(empty roster — no practitioners reachable)")
         return
 
-    headers = ["ai_id", "tenant", "substrate", "role"]
+    headers = ["ai_id", "tenant", "substrate", "role", "domain"]
+    rows = [{**r, "domain": ((r.get("profile") or {}).get("domain") or "")[:40]} for r in rows]
     widths = {h: max(len(h), max(len(str(r.get(h, ""))) for r in rows)) for h in headers}
 
     sep_line = "  ".join("-" * widths[h] for h in headers)
