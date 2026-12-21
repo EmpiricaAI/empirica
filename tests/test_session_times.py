@@ -22,9 +22,22 @@ def test_zoned_and_epoch_values_read_exactly(value, utc):
     assert parse_session_time(value) == utc
 
 
-def test_a_naive_value_reads_as_local_and_is_aware():
-    t = parse_session_time("2026-12-21T13:00:00.123")
-    assert t is not None and t.tzinfo is not None and t.replace(tzinfo=None) == datetime(2026, 12, 21, 13, 0, 0, 123000)
+def test_a_naive_value_reads_as_utc_whatever_the_machines_zone(monkeypatch):
+    import time
+
+    monkeypatch.setenv("TZ", "Europe/Madrid")
+    time.tzset()
+    try:
+        t = parse_session_time("2026-12-21T13:00:00.123")
+        assert t == datetime(2026, 12, 21, 13, 0, 0, 123000, tzinfo=timezone.utc)
+        # the live case the 1.20.x review found: a zoned start and a naive end written by utcnow() 28 ms later
+        start = parse_session_time("2026-01-08T13:51:14.188+00:00")
+        end = parse_session_time("2026-01-08T13:51:14.216")
+        assert start is not None and end is not None and (end - start).total_seconds() >= 0
+        assert parse_session_time("2026-01-29 20:11:35") == datetime(2026, 1, 29, 20, 11, 35, tzinfo=timezone.utc)
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
     assert not zone_known("2026-12-21T13:00:00.123") and zone_known("2026-12-21T13:00:00+00:00") and zone_known(1.0)
 
 

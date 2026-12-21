@@ -311,10 +311,10 @@ def _format_active_work_section(breadcrumbs):
     if breadcrumbs.get("active_sessions"):
         safe_print("   \U0001f4e1 Active Sessions:")
         for sess in breadcrumbs["active_sessions"][:3]:
-            from datetime import datetime
+            from empirica.utils.session_times import now_utc, parse_session_time
 
-            start = datetime.fromisoformat(str(sess["start_time"]))
-            elapsed = datetime.now() - start
+            start = parse_session_time(sess["start_time"]) or now_utc()
+            elapsed = now_utc() - start  # naive now() minus a zoned start raised (86f5d1ae review)
             hours = int(elapsed.total_seconds() / 3600)
             safe_print(f"      \u2022 {sess['session_id'][:8]}... ({sess['ai_id']}) - {hours}h ago")
             if sess.get("subject"):

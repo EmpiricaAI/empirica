@@ -197,9 +197,11 @@ def auto_generate_handoff(session_id: str, db_path: str = "./.empirica/sessions/
         duration_seconds = 0
         if start_time and end_time:
             try:
-                start_dt = datetime.fromisoformat(start_time)
-                end_dt = datetime.fromisoformat(end_time)
-                duration_seconds = int((end_dt - start_dt).total_seconds())
+                from empirica.utils.session_times import parse_session_time
+
+                start_dt, end_dt = parse_session_time(start_time), parse_session_time(end_time)
+                if start_dt and end_dt:  # mixed or epoch rows raised and read as 0 (86f5d1ae review)
+                    duration_seconds = int((end_dt - start_dt).total_seconds())
             except Exception:
                 logger.debug("Failed to parse session timestamps for duration calculation")
 
