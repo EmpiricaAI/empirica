@@ -825,6 +825,15 @@ def _append_as_text(target: Path, config: LauncherConfig, project: ProjectSpec, 
     return True
 
 
+def write_new_profile(profile: str, config: LauncherConfig) -> Path:
+    """Write a profile that does not exist yet (from a protocol's cockpit section). A file already there is never replaced,
+    not even with a backup: it was written by a person, and the section only requests."""
+    target = profile_path(profile)
+    if target.exists():
+        raise ProfileError(f"{target} exists; it is not replaced from a protocol")
+    return _write_profile(profile, target, config)
+
+
 def _write_profile(profile: str, target: Path, config: LauncherConfig) -> Path:
     """Write ``config`` to ``target`` atomically. The current file goes to ``.yaml.bak`` first when this writer did not
     produce it (a ``.yaml.written`` digest records what it last wrote), so the backup is the latest version someone else made."""

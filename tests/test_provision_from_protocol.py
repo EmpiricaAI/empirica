@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 from empirica.cli.command_handlers import provision_practice_commands as pp
@@ -221,3 +222,144 @@ def test_a_json_list_on_stderr_is_not_a_payload(tmp_path, capsys):
 
     assert pp._provision_from_protocol(_args(tmp_path), provision=provision) == 1
     assert all(p["ok"] is False for p in json.loads(capsys.readouterr().out)["practices"])
+
+
+# ── the protocol's closed `cockpit` section (schema 0.5.0; goal e34afe62; mapping agreed with mesh-support 2026-12-21) ────
+
+
+def _section_protocol(**section):
+    return {
+        "schema_version": "0.5.0",
+        "user_profile": {"name": "Ada"},
+        "practices": [
+            {"name": "ada-coordinator", "harness": "claude-code"},
+            {"name": "ada-codex", "harness": "ecodex"},
+            {"name": "ada-notes", "harness": "none"},
+        ],
+        "cockpit": section,
+    }
+
+
+def _home(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    return home / ".empirica" / "cockpit" / "config-setup.yaml"
+
+
+def _section_run(tmp_path, capsys, monkeypatch, protocol, *, fail=(), **kw):
+    seen = []
+
+    def provision(ns):
+        seen.append(ns)
+        ok = ns.name not in fail
+        print(json.dumps({"ok": ok, "name": ns.name, "steps": [], **({} if ok else {"error": "boom"})}))
+        return 0 if ok else 1
+
+    monkeypatch.setattr(pp.shutil, "which", lambda p: f"/usr/bin/{p}")
+    code = pp._provision_from_protocol(_args(tmp_path, protocol=protocol, dry_run=False, **kw), provision=provision)
+    return code, json.loads(capsys.readouterr().out), {ns.name: ns for ns in seen}
+
+
+def test_the_section_builds_the_whole_profile_and_it_validates(tmp_path, capsys, monkeypatch):
+    from empirica.core.cockpit.launcher.config import load_config, validate_file
+
+    target = _home(tmp_path, monkeypatch)
+    protocol = _section_protocol(tabs=["settings", "practices", "monitor"])
+    code, out, seen = _section_run(tmp_path, capsys, monkeypatch, protocol, cockpit_profile="setup")
+    assert code == 0 and out["cockpit"]["changed"] and out["cockpit"]["target"] == str(target)
+    assert out["cockpit"]["launch"] == "empirica cockpit launch --profile setup"
+    config = load_config(target)
+    assert [g.name for g in config.groups] == ["settings", "practices", "monitor"]  # the section's order
+    assert [(p.name, p.launch) for p in config.projects] == [("ada-coordinator", "claude"), ("ada-codex", "ecodex")]
+    assert validate_file(target)[0] == []
+    # the section owns the profile: provisioning did not also append each practice to it
+    assert all(ns.cockpit_profile is None for ns in seen.values())
+
+
+def test_an_existing_profile_is_never_replaced_and_the_old_append_still_runs(tmp_path, capsys, monkeypatch):
+    target = _home(tmp_path, monkeypatch)
+    target.parent.mkdir(parents=True)
+    target.write_text("# mine\nsession_name: mine\n")
+    code, out, seen = _section_run(
+        tmp_path, capsys, monkeypatch, _section_protocol(tabs=["monitor"]), cockpit_profile="setup"
+    )
+    assert code == 0 and target.read_text() == "# mine\nsession_name: mine\n"
+    assert out["cockpit"]["changed"] is False and "left as it is" in out["cockpit"]["note"]
+    assert seen["ada-coordinator"].cockpit_profile == "setup"  # provisioning's own per-practice step is untouched
+
+
+def test_without_the_flag_the_section_is_not_applied_and_says_why(tmp_path, capsys, monkeypatch):
+    target = _home(tmp_path, monkeypatch)
+    code, out, _ = _section_run(tmp_path, capsys, monkeypatch, _section_protocol(tabs=["monitor"]))
+    assert code == 0 and not target.exists()
+    assert "--cockpit-profile" in out["cockpit"]["note"]  # where it is written is this command's flag, never the file's
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {
+            "tabs": ["practices"],
+            "practices": [{"practice": "ada-codex", "launch": "claude --dangerously-skip-permissions"}],
+        },
+        {"tabs": ["sites"], "sites": [{"url": "http://insecure.example", "name": "x"}]},
+        {"tabs": ["terminal"]},
+    ],
+)
+def test_a_refused_section_stops_everything_before_a_practice_is_provisioned(tmp_path, capsys, monkeypatch, bad):
+    target = _home(tmp_path, monkeypatch)
+    code, out, seen = _section_run(tmp_path, capsys, monkeypatch, _section_protocol(**bad), cockpit_profile="setup")
+    assert code == 1 and not out["ok"]  # the schema refuses it first; the writer's own check is tested below
+    assert seen == {} and not target.exists()
+
+
+def test_the_writers_own_check_refuses_what_the_schema_would_have_let_through(tmp_path, monkeypatch):
+    """Defence in depth: the section reaches the writer through the same door whatever validated it before."""
+    from empirica.core.cockpit.launcher import from_section
+
+    _home(tmp_path, monkeypatch)
+    protocol = _section_protocol(
+        tabs=["practices"], practices=[{"practice": "ada-codex", "launch": "claude --dangerously-skip-permissions"}]
+    )
+    args = argparse.Namespace(cockpit_profile="setup", base_path=str(tmp_path / "practices"))
+    with pytest.raises(from_section.SectionError, match="launch"):
+        pp._plan_cockpit_section(args, protocol, protocol["practices"])
+
+
+def test_a_dry_run_writes_no_profile(tmp_path, capsys, monkeypatch):
+    target = _home(tmp_path, monkeypatch)
+    seen = []
+
+    def provision(ns):
+        seen.append(ns)
+        print(json.dumps({"ok": True, "name": ns.name, "steps": []}))
+        return 0
+
+    args = _args(tmp_path, protocol=_section_protocol(tabs=["monitor"]), cockpit_profile="setup", dry_run=True)
+    assert pp._provision_from_protocol(args, provision=provision) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert not target.exists() and out["cockpit"]["changed"] is True and "dry-run" in out["cockpit"]["note"]
+
+
+def test_a_practice_that_failed_to_provision_is_not_in_the_profile(tmp_path, capsys, monkeypatch):
+    from empirica.core.cockpit.launcher.config import load_config
+
+    target = _home(tmp_path, monkeypatch)
+    code, _out, _ = _section_run(
+        tmp_path,
+        capsys,
+        monkeypatch,
+        _section_protocol(tabs=["practices"]),
+        fail=("ada-codex",),
+        cockpit_profile="setup",
+    )
+    assert code == 1  # the failed practice is reported as before
+    assert [p.name for p in load_config(target).projects] == ["ada-coordinator"]
+
+
+def test_no_tabs_keeps_todays_behaviour(tmp_path, capsys, monkeypatch):
+    target = _home(tmp_path, monkeypatch)
+    code, out, seen = _section_run(tmp_path, capsys, monkeypatch, _section_protocol(tabs=[]), cockpit_profile="setup")
+    assert code == 0 and not target.exists()
+    assert seen["ada-coordinator"].cockpit_profile == "setup" and "automatic layout" in out["cockpit"]["note"]

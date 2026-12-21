@@ -988,7 +988,8 @@ def _practice_args(args, practice: dict):
     Tenant, org, Forgejo and the cockpit profile are this command's alone."""
     import argparse
 
-    profile = getattr(args, "cockpit_profile", None)
+    # When the protocol's cockpit section builds the whole profile, no practice appends itself to it
+    profile = None if getattr(args, "_section_owns_profile", False) else getattr(args, "cockpit_profile", None)
     launch, second, wants_pane = _pane_commands(practice)
     values = dict(vars(args))
     values.update(
@@ -1068,6 +1069,96 @@ def _provision_captured(provision, practice_args) -> dict:
     return payload
 
 
+def _section_practices(args, chosen: list[dict], results: list[dict] | None = None) -> list[dict]:
+    """The practices a cockpit section may show: each with its directory (the rule provisioning itself uses) and harness. With
+    ``results``, only those that provisioned."""
+    base = Path(getattr(args, "base_path", None) or "~/empirica").expanduser()
+    came_up = None if results is None else {r["name"] for r in results if r.get("ok")}
+    out = []
+    for practice in chosen:
+        if came_up is not None and practice["name"] not in came_up:
+            continue
+        registered = None if getattr(args, "base_path", None) else _registered_practice_dir(practice["name"])
+        out.append(
+            {
+                "name": practice["name"],
+                "path": str(registered or base / practice["name"]),
+                "harness": practice.get("harness"),
+            }
+        )
+    return out
+
+
+def _plan_cockpit_section(args, protocol: dict, chosen: list[dict]) -> tuple[bool, str | None]:
+    """(the section builds the profile, a note when it does not). Raises SectionError or ProfileError for a request this
+    command will not honour, before anything is provisioned. The file REQUESTS a layout: where it is written is this command's
+    --cockpit-profile, never the file's."""
+    from empirica.core.cockpit.launcher import from_section
+    from empirica.core.cockpit.launcher.config import profile_path
+
+    section = protocol.get("cockpit")
+    if not section:
+        return False, None
+    profile = getattr(args, "cockpit_profile", None)
+    if not profile:
+        return (
+            False,
+            "the protocol's cockpit section was not applied: give --cockpit-profile NAME to say where it is written",
+        )
+    target = profile_path(profile)
+    config, notes = from_section.build_config(section, _section_practices(args, chosen))
+    if config is None:
+        return False, "; ".join(notes)
+    if target.exists():
+        return False, f"{target} exists and is left as it is: the cockpit section was not applied"
+    return True, None
+
+
+def _write_cockpit_section(args, protocol: dict, chosen: list[dict], results: list[dict]) -> dict:
+    """The cockpit-section step: the profile from the section, for the practices that came up. Never replaces a file."""
+    from empirica.core.cockpit.launcher import from_section
+    from empirica.core.cockpit.launcher.config import ProfileError, profile_path, validate_file, write_new_profile
+
+    profile = args.cockpit_profile
+    launch = f"empirica cockpit launch --profile {profile}"
+    try:
+        target = profile_path(profile)
+        config, notes = from_section.build_config(protocol["cockpit"], _section_practices(args, chosen, results))
+    except (ProfileError, from_section.SectionError) as exc:
+        return {"step": "cockpit-section", "changed": False, "error": str(exc)}
+    if config is None:
+        return {"step": "cockpit-section", "changed": False, "note": "; ".join(notes)}
+    if getattr(args, "dry_run", False):
+        return {
+            "step": "cockpit-section",
+            "changed": True,
+            "note": f"dry-run, would write {target}",
+            "target": str(target),
+            "launch": launch,
+            "notes": notes,
+        }
+    try:
+        write_new_profile(profile, config)
+    except ProfileError as exc:
+        return {"step": "cockpit-section", "changed": False, "error": str(exc)}
+    errors, _warnings = validate_file(target)
+    if errors:  # a file this step just wrote and cockpit would refuse: remove it rather than leave it
+        target.unlink(missing_ok=True)
+        return {
+            "step": "cockpit-section",
+            "changed": False,
+            "error": "the written profile did not validate: " + "; ".join(errors[:3]),
+        }
+    return {
+        "step": "cockpit-section",
+        "changed": True,
+        "note": str(target),
+        "target": str(target),
+        "launch": launch,
+        "notes": notes,
+    }
+
+
 def _provision_from_protocol(args, provision=None) -> int:
     """Provision each practice a validated protocol lists (or those --only names), and report each one."""
     from empirica.core import workflow_protocol
@@ -1095,6 +1186,14 @@ def _provision_from_protocol(args, provision=None) -> int:
     if unknown:
         return fail(f"--only names practices the protocol does not list: {', '.join(unknown)}")
     chosen = [p for p in practices if not only or p["name"] in only]
+    from empirica.core.cockpit.launcher import from_section
+    from empirica.core.cockpit.launcher.config import ProfileError
+
+    try:
+        owns, section_note = _plan_cockpit_section(args, protocol, chosen)
+    except (from_section.SectionError, ProfileError) as exc:
+        return fail(f"the protocol's cockpit section was refused: {exc}; nothing was provisioned")
+    args._section_owns_profile = owns
     if not chosen:  # a valid protocol with no practices: checked, nothing to do
         print(
             json.dumps({"ok": True, "practices": [], "note": "valid; it lists no practices"})
@@ -1111,10 +1210,17 @@ def _provision_from_protocol(args, provision=None) -> int:
             "protocol": str(args.from_protocol),
             "ignored_from_protocol": [f for f in _INFRASTRUCTURE_FIELDS if f in protocol],
         },
+        finish=(lambda results: _write_cockpit_section(args, protocol, chosen, results))
+        if owns
+        else (
+            lambda _results: (
+                {"step": "cockpit-section", "changed": False, "note": section_note} if section_note else None
+            )
+        ),
     )
 
 
-def _provision_listed(args, chosen: list[dict], provision, source: dict) -> int:
+def _provision_listed(args, chosen: list[dict], provision, source: dict, finish=None) -> int:
     """Provision each practice in ``chosen`` (a protocol's or an org map's), cloning a named repository first, and report
     each one; one failing never stops the rest."""
     output = getattr(args, "output", "human")
@@ -1136,11 +1242,21 @@ def _provision_listed(args, chosen: list[dict], provision, source: dict) -> int:
             payload["suggested_skills"] = practice["skills"]
         results.append({**result, **payload})
 
-    ok = all(r.get("ok") for r in results)
+    extra = finish(results) if finish else None
+    ok = all(r.get("ok") for r in results) and not (extra and extra.get("error"))
     if output == "json":
-        print(json.dumps({"ok": ok, "dry_run": dry_run, **source, "practices": results}, indent=2))
+        print(
+            json.dumps(
+                {"ok": ok, "dry_run": dry_run, **source, "practices": results, **({"cockpit": extra} if extra else {})},
+                indent=2,
+            )
+        )
     else:
         _print_protocol_results(results, dry_run)
+        if extra:
+            print(f"{'❌' if extra.get('error') else '🖥 '} cockpit: {extra.get('error') or extra.get('note')}")
+            if extra.get("launch") and extra.get("changed"):
+                print(f"   {extra['launch']}")
         for skipped in source.get("skipped") or []:
             print(f"⏭  {skipped['name']}: {skipped['reason']}")
     return 0 if ok else 1
