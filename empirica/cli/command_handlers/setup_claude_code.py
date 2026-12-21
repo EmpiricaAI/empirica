@@ -1793,8 +1793,35 @@ def setup_project_scope(args, repo_root) -> int:
     return 0
 
 
-def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, plugin_key, output_format):
-    """Register plugin in marketplace, installed_plugins, and known_marketplaces."""
+def register_local_plugin(
+    name: str,
+    version: str,
+    folder,
+    *,
+    description: str = "",
+    author: dict | None = None,
+    category: str = "productivity",
+    enable_on_first_install: bool = True,
+    claude_dir=None,
+    output_format: str = "json",
+) -> dict:
+    """Register a plugin in Claude Code's local directory marketplace: the one copy core's setup and Cortex's
+    `skill-fetch --cortex` installer both call (agreed with cortex 2026-12-21).
+
+    Writes the plugin's entry in ``plugins/local/.claude-plugin/marketplace.json`` (a sibling's entry is never
+    touched; an existing entry only has its version moved), its row in ``installed_plugins.json``, the ``local``
+    marketplace in ``known_marketplaces.json`` and, on first install only, ``enabledPlugins`` in ``settings.json``,
+    so a person's disable sticks. Returns ``{plugin_key, version, enabled}``. Raises ValueError on a name that is not a
+    plain slug (it names a folder and a settings key)."""
+    import re as _re
+
+    if not _re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", name or ""):
+        raise ValueError(f"plugin name must be a plain slug, not {name!r}")
+    claude_dir = Path(claude_dir) if claude_dir else Path.home() / ".claude"
+    plugins_dir = claude_dir / "plugins" / "local"
+    marketplace_dir = plugins_dir / ".claude-plugin"
+    marketplace_dir.mkdir(parents=True, exist_ok=True)
+    plugin_key = f"{name}@local"
     if output_format != "json":
         print("\n📋 Registering in marketplace...")
 
@@ -1809,45 +1836,38 @@ def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, 
             "plugins": [],
         },
     )
-
-    # First-write-wins on the ENTRY, but the version inside it has to keep up:
-    # the guard used to skip the whole block once registered, so marketplace.json
-    # still advertised the version of whichever release first registered the
-    # plugin. Measured on this box during the 1.14 sweep: `.plugin-version` read
-    # 1.14.0 while marketplace.json read 1.7.0 — seven minor versions stale, in a
-    # release whose theme is version truth.
-    entry = next((p for p in marketplace.get("plugins", []) if p.get("name") == PLUGIN_NAME), None)
+    # First-write-wins on the ENTRY, but the version inside it has to keep up: the guard used to skip the whole block
+    # once registered, so marketplace.json advertised 1.7.0 while the plugin was 1.14.0 (1.14 sweep).
+    entry = next((p for p in marketplace.get("plugins", []) if p.get("name") == name), None)
     if entry is None:
         marketplace.setdefault("plugins", []).append(
             {
-                "name": PLUGIN_NAME,
-                "description": "Noetic firewall + CASCADE workflow automation for Claude Code",
-                "version": PLUGIN_VERSION,
-                "author": {"name": "Empirica Project", "url": "https://github.com/EmpiricaAI/empirica"},
-                "source": f"./{PLUGIN_NAME}",
-                "category": "productivity",
+                "name": name,
+                "description": description,
+                "version": version,
+                "author": author or {"name": name},
+                "source": f"./{name}",
+                "category": category,
             }
         )
         _write_json_file(marketplace_file, marketplace)
         if output_format != "json":
             print("   ✓ Added to marketplace.json")
-    elif entry.get("version") != PLUGIN_VERSION:
+    elif entry.get("version") != version:
         was = entry.get("version")
-        entry["version"] = PLUGIN_VERSION
+        entry["version"] = version
         _write_json_file(marketplace_file, marketplace)
         if output_format != "json":
-            print(f"   ✓ marketplace.json version {was} → {PLUGIN_VERSION}")
+            print(f"   ✓ marketplace.json version {was} → {version}")
 
-    # Installed plugins registration
     installed_plugins_file = claude_dir / "plugins" / "installed_plugins.json"
     installed_plugins, _ip_stamp = _read_json_with_stamp(installed_plugins_file, {"version": 2, "plugins": {}})
-
     install_date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    installed_plugins["plugins"][plugin_key] = [
+    installed_plugins.setdefault("plugins", {})[plugin_key] = [
         {
             "scope": "user",
-            "installPath": str(plugin_dir),
-            "version": PLUGIN_VERSION,
+            "installPath": str(folder),
+            "version": version,
             "installedAt": install_date,
             "lastUpdated": install_date,
             "isLocal": True,
@@ -1857,10 +1877,8 @@ def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, 
     if output_format != "json":
         print("   ✓ Added to installed_plugins.json")
 
-    # Known marketplaces
     known_marketplaces_file = claude_dir / "plugins" / "known_marketplaces.json"
     known_marketplaces, _km_stamp = _read_json_with_stamp(known_marketplaces_file, {})
-
     if "local" not in known_marketplaces:
         known_marketplaces["local"] = {
             "source": {"source": "directory", "path": str(plugins_dir)},
@@ -1870,6 +1888,32 @@ def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, 
         _write_json_file_soft(known_marketplaces_file, known_marketplaces, _km_stamp, "known_marketplaces.json")
         if output_format != "json":
             print("   ✓ Local marketplace registered")
+
+    enabled = None
+    if enable_on_first_install:
+        settings_file = claude_dir / "settings.json"
+        settings, _st_stamp = _read_json_with_stamp(settings_file, {})
+        plugins_on = settings.setdefault("enabledPlugins", {})
+        if plugin_key not in plugins_on:  # first install: on; afterwards the person's choice stands
+            plugins_on[plugin_key] = True
+            _write_json_file_soft(settings_file, settings, _st_stamp, "settings.json")
+        enabled = bool(plugins_on.get(plugin_key))
+    return {"plugin_key": plugin_key, "version": version, "enabled": enabled}
+
+
+def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, plugin_key, output_format):
+    """Register core's own plugin (setup-claude-code enables it in its settings step, so not here)."""
+    del marketplace_dir, plugins_dir, plugin_key  # derived from claude_dir by register_local_plugin
+    register_local_plugin(
+        PLUGIN_NAME,
+        PLUGIN_VERSION,
+        plugin_dir,
+        description="Noetic firewall + CASCADE workflow automation for Claude Code",
+        author={"name": "Empirica Project", "url": "https://github.com/EmpiricaAI/empirica"},
+        enable_on_first_install=False,
+        claude_dir=claude_dir,
+        output_format=output_format,
+    )
 
 
 def _check_semantic_layer():
