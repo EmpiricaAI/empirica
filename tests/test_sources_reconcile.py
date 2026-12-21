@@ -451,3 +451,42 @@ def test_the_reconcile_output_says_what_reached_cortex(db, capsys):
     with patch("empirica.cli.command_handlers.sources_reconcile_commands._catalogue_rows", return_value=None):
         out = _run(db, _make_args(), capsys, catalogue={"sources": []}, confirm={"confirmed": [], "rejected": []})
     assert out["reach"] is None
+
+
+def test_the_register_backfill_sends_people_sources_and_marks_praxic_ones_and_never_local(db, capsys):
+    """Behaviour, not a count of SQL text (R5 test review; the old test pinned how often a literal appeared): on a real store
+    a 'people' source is registered with Cortex, a praxic one goes up flagged ai_generated, a local one never leaves."""
+    from empirica.cli.command_handlers.sources_reconcile_commands import _run_register_shared_backfill
+
+    ids = {k: str(uuid.uuid4()) for k in ("people", "praxic", "local")}
+    for k, sid in ids.items():
+        _insert_source(db, sid, title=k)
+    db.conn.execute("UPDATE epistemic_sources SET visibility='people' WHERE id=?", (ids["people"],))
+    db.conn.execute(
+        "UPDATE epistemic_sources SET visibility='shared', epistemic_layer='praxic' WHERE id=?", (ids["praxic"],)
+    )
+    db.conn.execute("UPDATE epistemic_sources SET visibility='local' WHERE id=?", (ids["local"],))
+    db.conn.commit()
+    db.close = lambda: None
+    sent = {}
+
+    def fake_register(cortex_url, api_key, source_id, project_id, title, source_type, visibility, identity, **kw):
+        sent[source_id] = {"visibility": visibility, "ai_generated": kw.get("ai_generated")}
+        return {"registered": True, "uuid": source_id}
+
+    with (
+        patch("empirica.data.session_database.SessionDatabase", lambda *a, **kw: db),
+        patch(
+            "empirica.cli.command_handlers.projects_commands._resolve_cortex_config",
+            return_value=("https://c.test", "k"),
+        ),
+        patch(
+            "empirica.cli.command_handlers.artifact_log_commands._register_source_in_cortex", side_effect=fake_register
+        ),
+    ):
+        assert _run_register_shared_backfill(_make_args(), PROJECT, "json") == 0
+    assert sent[ids["people"]] == {"visibility": "people", "ai_generated": False}
+    assert sent[ids["praxic"]] == {"visibility": "shared", "ai_generated": True}
+    assert ids["local"] not in sent
+    stamped = dict(db.conn.execute("SELECT id, cortex_uuid FROM epistemic_sources").fetchall())
+    assert stamped[ids["people"]] == ids["people"] and stamped[ids["local"]] is None

@@ -134,14 +134,6 @@ def test_a_people_source_is_told_to_cortex_as_people(monkeypatch):
     assert told["cortex"] == "updated" and sent == {"visibility": "people"}
 
 
-def test_reconcile_registers_people_sources_and_marks_praxic_ones():
-    from pathlib import Path
-
-    text = (Path(__file__).parent.parent / "empirica/cli/command_handlers/sources_reconcile_commands.py").read_text()
-    assert text.count("visibility IN ('shared', 'public', 'people')") == 2
-    assert 'ai_generated=r.get("epistemic_layer") == "praxic"' in text
-
-
 # ── readers that turned a stored 'people' into 'local' (1.20.1 sweep) ────────────────────────────────────────────
 
 
