@@ -5,6 +5,63 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.0] - 2026-12-21
+
+### Highlights
+
+- **The session inbox is a plugin monitor.** In Claude Code CLI sessions the plugin runs `empirica mesh tail --here`:
+  nothing to arm, no 30-minute expiry, one follower per practice per Claude process, and no replay of old log lines.
+  VS Code, the SDK and `-p` runs still arm a Monitor.
+- **Practice states.** `empirica practice state [<practice>] active|standby|dormant`: a dormant practice's listener holds
+  its events until it is active again, and a headless run in it gets no bootstrap context.
+- **An opt-in security seat.** `security-audit --seat on` asks before a package the repo does not depend on is installed
+  or run, with what the registry says, and refuses an MCP server whose registration changed until it is approved again.
+- **`project-bootstrap` is lighter.** No Cortex call and no `workspace.db` write; the dependency graph only at
+  `--depth full`; the post-compact re-ground uses `--depth moderate`.
+- **40 commands and one alias are deprecated.** Each prints a notice from 1.20.0 and goes in 1.21.0; the upgrade guide
+  lists them with their replacements.
+
+### Added
+
+- `empirica mesh tail <ai_id>` and `--here`: follow the wake log from its end, through rotation and truncation; `doctor`
+  reports the followers it finds.
+- `sessions-show --host-session <id>` lists every session a Claude Code conversation or codex thread ran, oldest first;
+  `--current` shows this process's host identity. `session-create --host-session-id` records it, and the hooks pass it.
+- `grounding-export --push` sends the practice's state card to Cortex; each practice's listener sends it after a new
+  POSTFLIGHT. The card carries the `profile` declared in `.empirica/project.yaml` (description, domain, tags, expertise).
+- On WSL2 hosts whose user bus WSLg hides, `listener on` installs a system unit that runs as the person, or prints the
+  one privileged command that does.
+- `setup-claude-code` registers the machine's harness with Cortex, best effort.
+- `auth connectors --org <team>` names the team a connector signs as on a machine signed in to several.
+- The `/autonomous-run` skill: how a practice works through its goals without stopping to wait.
+
+### Changed
+
+- PREFLIGHT's look back at the previous transaction reads this conversation's, not another pane's.
+- POSTFLIGHT's copy into the shared learnings store takes only shared or public, unresolved findings; local and resolved
+  ones were being copied.
+- `mailbox send --output json` answers a send that did not happen with `{ok: false, error}` on stdout.
+- `identity-create` no longer suggests `checkpoint-sign`, `checkpoint-verify` and `identity-export`, which go in 1.21.0.
+
+### Fixed
+
+- A resumed session never binds another conversation's, another pane's or a vanished session. The last resume fallback,
+  which could never match, is gone, and with it a CLI start on every new conversation.
+- A transient `ImportError` from `qdrant_client` (two threads importing it at once) no longer turns semantic search off
+  for the rest of a long-running process; only "not installed" is cached.
+- The plugin monitor's follower: a line appended during a log rotation is not lost, a lock released under a starting
+  follower is not kept, and the session-start hook waits long enough for a slow-starting follower before offering an arm.
+- The grounding card is pushed once, not every heartbeat, for a practice with no POSTFLIGHT yet, and a failed push waits
+  15 minutes before asking again.
+- `practice state dormant` sets this practice's state (it was read as a practice named "dormant").
+- Re-scoping a connector with `--org` needs a valid sign-in for that team.
+- The usage census counts `bin/empirica` without a leading slash, quoted paths and backtick calls.
+- A listener plist that cannot be parsed is kept as a backup and named; a reinstall carries the legacy unit's
+  environment before purging it.
+- The CLI reference marks optional positional arguments as optional.
+
+The upgrade guide is [docs/guides/UPGRADE_TO_1.20.md](docs/guides/UPGRADE_TO_1.20.md).
+
 ## [1.19.2] - 2026-12-16
 
 ### Highlights

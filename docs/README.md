@@ -1,6 +1,6 @@
 # Empirica Documentation
 
-**Version:** 1.19.2 | **Status:** Production Ready
+**Version:** 1.20.0 | **Status:** Production Ready
 
 ---
 
