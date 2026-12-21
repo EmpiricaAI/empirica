@@ -109,7 +109,8 @@ empirica project-search --project-id empirica --task "sentinel bypass" --global
 `--global` runs two retrieval paths and merges the results:
 
 1. **`search_global`** → the `global_learnings` Qdrant collection: high-impact
-   artifacts promoted via `--visibility shared/public` (or older sync paths).
+   artifacts promoted via `--visibility shared/public`. Since 1.20.0 the POSTFLIGHT
+   auto-sync follows the same rule: unresolved, shared or public findings only.
    The curated cross-project pool.
 2. **`search_cross_project`** (`empirica.core.qdrant.global_sync`) → every
    **local** project's `memory` / `eidetic` / `episodic` collections, discovered

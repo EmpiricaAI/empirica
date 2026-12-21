@@ -1,5 +1,7 @@
 # Memory Management Commands
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `memory-report`, `qdrant-cleanup`. What this page says about them stops applying in 1.21.0; see the [1.20 upgrade guide](../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 Eight commands expose Empirica's attention-budget, context-budget, retrieval and Qdrant
 maintenance code directly. They are low-level: the normal workflow (PREFLIGHT retrieval,
 `project-search`, CHECK's pattern check) calls the same code for you, and none of these is

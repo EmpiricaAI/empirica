@@ -17,7 +17,7 @@ semantics and the pickup hook.
 | | **Wake-on-event** | **Interval loop** | **Cron loop** |
 |---|---|---|---|
 | Fires when | something actually happened | every N seconds, forever | at wall-clock times |
-| Cost when idle | a re-arm every 30 minutes in Claude Code | one tick per interval | one run per schedule |
+| Cost when idle | nothing in a Claude Code CLI session (plugin monitor); a re-arm every 30 minutes in VS Code, the SDK and `-p` | one tick per interval | one run per schedule |
 | Latency | seconds | up to one interval | up to one schedule gap |
 | Installed by default | **yes** — the listener is the standing mechanism | no | **never** |
 | `kind` in the registry | n/a (listener + Monitor, not a loop) | `interval` | `cron` |
@@ -50,10 +50,11 @@ still in `~/.empirica/loop_fires.log`; `empirica mailbox poll` after every arm o
 re-arm is the check that does not depend on the stream. Without the service, the
 event is not recorded locally at all, and only the poll finds it.
 
-**What would change this.** If a harness Monitor again runs without a deadline,
-the re-arm and the catch-up poll become unnecessary; if the deadline shortens
-much further, an interval poll at the same period costs about the same and stops
-being redundant.
+**What would change this.** In Claude Code CLI sessions it already has: since 1.20 the
+plugin monitor runs without a deadline, so there is no re-arm there, and the catch-up
+poll covers only the gap before the session started. Where a Monitor still expires
+(VS Code, the SDK, `-p`), a deadline much shorter than 30 minutes would make an interval
+poll at the same period cost about the same and stop being redundant.
 
 ### Interval loop — polling, when there is no event to wait for
 

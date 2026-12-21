@@ -21,6 +21,7 @@ Start with the guide for the release you are moving to; each covers the jump fro
 
 | Guide | Covers |
 |-------|--------|
+| [UPGRADE_TO_1.20.md](UPGRADE_TO_1.20.md) | 1.19.x → 1.20: the session inbox is a plugin monitor, practice states, the security seat, 41 deprecations |
 | [UPGRADE_TO_1.19.md](UPGRADE_TO_1.19.md) | 1.18.x → 1.19: lifecycle reads reach work from earlier sessions, goal status history, two automatic migrations, one removed flag |
 | [UPGRADE_TO_1.18.md](UPGRADE_TO_1.18.md) | 1.17.x → 1.18: deprecated aliases, commands, flags and two skills removed, each with its replacement |
 | [UPGRADE_TO_1.14.md](../archive/guides/UPGRADE_TO_1.14.md) (archived) | 1.13.x → 1.14: one behaviour change that refuses work in the safe direction |

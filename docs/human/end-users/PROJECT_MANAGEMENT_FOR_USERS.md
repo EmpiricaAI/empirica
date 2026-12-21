@@ -1,5 +1,7 @@
 # Project Management for Empirica Users
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `daemon-list`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 Empirica is project-centric. Each git repo gets its own project identity,
 its own SQLite database, its own epistemic history. This guide covers the
 day-to-day commands for living with that model.

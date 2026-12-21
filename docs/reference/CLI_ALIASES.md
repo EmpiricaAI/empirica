@@ -1,5 +1,7 @@
 # CLI Command Aliases
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `goal-create` (use `goals-create`). What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Written:** 2026-02-08 (by hand; no script generates it) | **Updated:** 2026-12-06
 **Purpose:** Quick shortcuts for common Empirica commands
 

@@ -1,5 +1,7 @@
 # NIST AI Risk Management Framework (AI RMF 1.0)
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `scan-diff`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../../../../../../docs/guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Canonical source:** https://www.nist.gov/itl/ai-risk-management-framework
 **Edition:** AI RMF 1.0, NIST AI 100-1, January 2023 (released January 26, 2023); NIST lists it as being revised as part of the White House AI Action Plan, with no revised edition published
 **Verified:** 2026-10-15 against https://www.nist.gov/itl/ai-risk-management-framework

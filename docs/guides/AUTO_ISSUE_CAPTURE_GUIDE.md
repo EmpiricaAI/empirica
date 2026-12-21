@@ -1,5 +1,7 @@
 # Auto Issue Capture
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `issue-export`, `issue-handoff`, `issue-show`, `issue-stats`. What this page says about them stops applying in 1.21.0; see the [1.20 upgrade guide](UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 Empirica records errors it runs into as **issues**, in the session database, so they can be
 triaged, handed to another AI, and resolved later instead of being lost in scrollback. Most
 issues arrive without anyone asking: when an `empirica` command fails, the failure becomes a

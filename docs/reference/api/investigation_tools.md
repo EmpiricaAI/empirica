@@ -1,5 +1,7 @@
 # Investigation Tools API Reference
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `investigate-checkpoint-branch`, `investigate-create-branch`, `investigate-multi`. What this page says about them stops applying in 1.21.0; see the [1.20 upgrade guide](../../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Version:** 1.11.0
 **Module:** `empirica.cli.command_handlers.workflow_commands`
 **Purpose:** NOETIC phase tools for exploration, hypothesizing, and evidence gathering

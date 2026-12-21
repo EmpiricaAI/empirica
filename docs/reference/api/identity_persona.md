@@ -1,5 +1,7 @@
 # Identity & Persona API
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `identity-export`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Modules:** `empirica.core.identity`, `empirica.core.persona`
 **Stability:** Beta
 

@@ -1,5 +1,7 @@
 # AI Service Scanner
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `scan-diff`, `scan-history`, `scan-show`. What this page says about them stops applying in 1.21.0; see the [1.20 upgrade guide](../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 `empirica scan` takes a one-shot, deterministic inventory of what is running on an AI-touching dev machine: processes, sockets, scheduled tasks, env-var names, plugin manifests and registered MCP servers. It makes no judgment and takes no action. Judgment is a separate step, done by an AI session following the `services-auditor` skill over the saved snapshot. A cron-style loop (`empirica services-audit`) repeats the scan and reports what is new.
 
 This document graduates `PROPOSAL_AI_SERVICE_SCANNER.md`. It describes what the code does today.

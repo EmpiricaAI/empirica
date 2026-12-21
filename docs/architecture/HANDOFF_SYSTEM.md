@@ -1,5 +1,7 @@
 # Handoff System
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `project-handoff`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Module:** `empirica.core.handoff`
 
 A handoff report is a short, written summary one session leaves for the next:

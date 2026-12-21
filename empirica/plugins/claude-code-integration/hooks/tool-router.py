@@ -1038,7 +1038,7 @@ _WAKE_MARKER = (
 )
 
 _WAKE_REARM_STEP = (
-    "If your mesh Monitor is not running (it expires after 30 minutes), re-arm it: run `empirica listener on --dry-run --output json`,\n"
+    "If no inbox follower is running (an armed Monitor expires after 30 minutes; a CLI session's plugin monitor does not), re-arm: run `empirica listener on --dry-run --output json`,\n"
     "   start the Monitor with the `next_step` args it returns, then `empirica listener arm <monitor_task_id>`."
 )
 

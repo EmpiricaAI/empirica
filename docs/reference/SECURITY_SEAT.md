@@ -1,6 +1,6 @@
 # Security seat
 
-**Status:** in development for 1.20 (goals 71f180be, 60433401, d928f87c). What exists today: the install gate and MCP pinning.
+**Status:** shipped in 1.20.0: the install gate and MCP pinning, both opt-in (`empirica security-audit --seat on`).
 
 The security seat is a practice's opt-in security layer: a seat (a practice with specialised skills, preferably a local
 model so it can work with secrets) plus hooks in the practice's sessions. It is not the Sentinel, which is a discipline

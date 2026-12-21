@@ -1233,6 +1233,29 @@ class ReleaseManager:
             error(f"API surface regen failed: {(result.stderr or result.stdout).strip()[:300]}")
         success(result.stdout.strip() or "API reference surface regenerated")
 
+    def regenerate_schema_doc(self):
+        """Regenerate the table inventory in docs/reference/DATABASE_SCHEMA_UNIFIED.md from the real schema.
+
+        The doc says scripts/gen_schema_doc.py generates it, but only CI's --check ran it: a doc that says it is generated
+        is generated only if something regenerates it (1.20.0 sweep).
+        """
+        log("\n" + "=" * 60)
+        log("🗄️  Regenerating the database schema inventory")
+        log("=" * 60)
+        if self.dry_run:
+            info("[DRY RUN] Would run: python scripts/gen_schema_doc.py")
+            return
+        result = subprocess.run(
+            [sys.executable, str(self.repo_root / "scripts" / "gen_schema_doc.py")],
+            cwd=str(self.repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            error(f"schema doc regen failed: {(result.stderr or result.stdout).strip()[:300]}")
+        success(result.stdout.strip() or "Database schema inventory regenerated")
+
     def verify_docs_ready(self):
         """Gate: the release-facing docs are already authored, on this branch.
 
@@ -1649,6 +1672,7 @@ class ReleaseManager:
         self.sync_readme_whats_new()
         self.regenerate_cli_docs()
         self.regenerate_api_surface()
+        self.regenerate_schema_doc()
 
         log("\n" + "=" * 60)
         success(f"Docs authored for {self.version} — NOT committed")

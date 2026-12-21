@@ -1,5 +1,7 @@
 # Google Secure AI Framework (SAIF)
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `scan-diff`, `scan-history`. What this page says about them stops applying in 1.21.0; see the [1.20 upgrade guide](../../../../../../docs/guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Canonical source:** https://saif.google/
 **Edition:** SAIF, introduced 2023-06-08 with six core elements; extended as "SAIF 2.0" (announced 2025-10-06) with agent guidance. The saif.google site itself states no version number or date.
 **Verified:** 2026-10-15 against https://saif.google/ (supporting pages listed under Sources at the end)

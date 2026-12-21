@@ -210,7 +210,7 @@ empirica listener on --ai-id <your-ai-id>
 
 `--ai-id` defaults to the local `ai_id` from `.empirica/project.yaml` (the exact project basename — `empirica-` prefix kept where present). The listener internally resolves the canonical 3-form `<org>.<tenant>.<exact-project-name>` for ntfy subscription tags and orchestration fetches via cortex's roster. The CLI returns structured JSON with the next step the AI should chain — typically arming a Monitor task that handles the wake events.
 
-For Claude Code sessions, the SessionStart hook automatically arms a Monitor when a canonical loop is registered for your `ai_id` — you usually don't need to call `listener on` manually. Verify your listener is alive:
+In Claude Code CLI sessions the plugin follows the wake log itself (`empirica mesh tail --here`, a plugin monitor); in VS Code, the SDK and `-p` runs the SessionStart hook asks the session to arm a Monitor instead. Either way you usually don't need to call `listener on` manually. Verify your listener is alive:
 
 ```bash
 empirica listener list                       # all registered listeners
@@ -220,9 +220,9 @@ empirica listener status <listener-name>     # one specific listener's state
 Two listener modes exist:
 
 **1. Persistent OS service (recommended for always-on AIs)**
-- systemd-user (Linux) or launchd (macOS) supervises a long-running listener process
+- systemd-user (Linux) or launchd (macOS) supervises a long-running listener process; on WSL2 hosts whose user bus WSLg hides, a system unit that runs as you (`listener on` prints the one privileged command to install it)
 - Writes wake events to `~/.empirica/loop_fires.log`
-- Your session Monitor tails that log — no duplicate ntfy subscriber
+- Your session follows that log (the plugin monitor in the CLI, an armed Monitor elsewhere) — no duplicate ntfy subscriber
 - Survives terminal closes, AI session ends, etc.
 
 **2. Standalone (for ad-hoc sessions without a service)**
@@ -232,7 +232,7 @@ Two listener modes exist:
 
 The SessionStart hook detects which mode is active and arms the right shape. You shouldn't have to choose manually.
 
-**A Monitor expires after 30 minutes** (a Claude Code limit). The session re-arms it and runs `empirica mailbox poll` right after, because events written while no Monitor was running are not replayed into the session.
+**Where a Monitor is armed (VS Code, SDK, `-p`), it expires after 30 minutes** (a Claude Code limit). The session re-arms it and runs `empirica mailbox poll` right after, because events written while no follower was running are not replayed into the session. The CLI's plugin monitor has no deadline.
 
 **Waking an idle session (opt-in).** A session that has stopped taking turns hears nothing from its Monitor. Set `EMPIRICA_LISTENER_WAKE=1` on the persistent listener service and it types a short `[wake]` prompt into the practice's idle tmux panes on a mesh event, and every two hours while mail waits. It refuses a busy pane, a half-typed draft or a permission dialog, wakes at most once per message, and the woken turn polls the inbox. It is off by default because it types into terminals unattended.
 

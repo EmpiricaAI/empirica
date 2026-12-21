@@ -1,0 +1,108 @@
+# Upgrading to Empirica 1.20
+
+This guide covers the 1.19.x → 1.20 jump. **1.20 changes how a session hears its inbox.** In Claude Code CLI sessions the
+plugin now starts the inbox follower itself, so there is nothing to arm and nothing that expires. Everything else is
+additive, and nothing has to be migrated by hand.
+
+---
+
+## Quick upgrade
+
+```bash
+pip install --upgrade empirica
+empirica setup-claude-code --force          # refresh the plugin: it now declares the inbox monitor
+empirica doctor                             # green = ready
+```
+
+Restart Claude Code sessions after `setup-claude-code --force`: a running session keeps the plugin it started with.
+
+## The session inbox
+
+| Where | Before 1.20 | From 1.20 |
+|---|---|---|
+| Claude Code CLI | the session-start hook asked the AI to arm a `Monitor` on `tail -F ... \| grep`, which expired after 30 minutes and was re-armed | the plugin starts `empirica mesh tail --here`; no arm, no expiry |
+| VS Code, the Agent SDK, `claude -p` | the same Monitor arm | the same Monitor arm, now running `empirica mesh tail <ai_id>` |
+
+Behaviour you may notice:
+
+- **Nothing already in the log is replayed.** The follower starts at the end of `~/.empirica/loop_fires.log`. Events written
+  while no follower ran are still caught by `empirica mailbox poll`, which remains the check that does not depend on the
+  stream.
+- **One follower per practice per Claude process.** A second arm in the same session (the hook's Monitor where the plugin
+  monitor already runs, or an arm after `/clear`) finds the lock held and idles quietly.
+- **`--here` follows the practice of the session's folder,** and only when it has a wake source (an installed listener
+  service or a local server). With nothing to follow it idles until Claude exits rather than exiting, because a plugin
+  monitor that exits is reported to the model.
+- **`empirica listener off`** stops the plugin monitor's follower too.
+
+To stop it in one session, run `empirica listener off`.
+
+## Practice states
+
+A practice can be declared `active` (the default), `standby` or `dormant`:
+
+```bash
+empirica practice state                          # this folder's practice
+empirica practice state dormant --until 2027-01-15 --reason "parked over the holidays"
+empirica practice state empirica-research active
+```
+
+A dormant practice's listener holds its events; they arrive once when it is active again. A headless run (`claude -p`,
+a scheduled job) in a dormant practice gets no bootstrap context; opening an interactive session in it makes it active.
+States are kept in `~/.empirica/practice-state.yaml`. Reference: [PRACTICE_STATES.md](../reference/PRACTICE_STATES.md).
+
+## The security seat (opt-in)
+
+```bash
+empirica security-audit --seat on                # in the practice to protect
+empirica security-audit --mcp-pin                # approve the MCP servers registered now
+```
+
+With the seat on, installing or running a package the repo does not already depend on asks first, and says what the
+registry reports (missing, new, rarely downloaded). An MCP server whose registration changed since it was pinned is
+refused until approved again. `--seat off` removes both hooks; nothing else in the settings file is touched. Reference:
+[SECURITY_SEAT.md](../reference/SECURITY_SEAT.md).
+
+## Behaviour a script could notice
+
+**`project-bootstrap` no longer calls Cortex or writes `workspace.db`,** and builds the dependency graph only at
+`--depth full`. The mesh-agreement sync it used to run is done by the listener's heartbeat. A script that read the
+dependency graph from a default-depth bootstrap must ask for `--depth full`.
+
+**PREFLIGHT's look back at the previous transaction is this conversation's.** The first PREFLIGHT of a new conversation
+has none to show.
+
+**Sessions record the host conversation.** `session-create --host-session-id` stores the Claude Code conversation (or
+codex thread) id, and the hooks pass it. `empirica sessions-show --host-session <id>` lists that conversation's sessions;
+`--current` shows this process's. Sessions created before the hooks passed the id carry none: the answer gives the date
+recording began, so absence before it proves nothing.
+
+**POSTFLIGHT's copy into the shared learnings store takes only shared or public, unresolved findings.**
+
+**`mailbox send --output json`** prints `{"ok": false, "error": ...}` on stdout when the send did not happen.
+
+**Each practice's listener sends its grounding card to Cortex** after a new POSTFLIGHT (`grounding-export --push` does it
+by hand). The card carries no artifact text; it does carry the `profile` block of `.empirica/project.yaml` if you declare
+one. Reference: [GROUNDING_CARD.md](../reference/GROUNDING_CARD.md).
+
+## Deprecated: removed in 1.21.0
+
+These print a notice from 1.20.0 and still run; 1.21.0 removes them.
+
+| Deprecated | Use |
+|---|---|
+| `message-read`, `message-thread`, `message-channels` | `mailbox` |
+| `goal-create` (alias) | `goals-create` |
+| `assess-compare`, `assess-directory`, `checkpoint-diff`, `checkpoint-list`, `checkpoint-sign`, `checkpoint-signatures`, `checkpoint-verify`, `compact-analysis`, `concept-related`, `concept-stats`, `concept-top`, `daemon-grants-list`, `daemon-list`, `engagement-focus`, `goal-analysis`, `identity-export`, `investigate-checkpoint-branch`, `investigate-create-branch`, `investigate-multi`, `issue-export`, `issue-handoff`, `issue-show`, `issue-stats`, `lesson-embed`, `lesson-recommend`, `lesson-stats`, `memory-report`, `profile-import`, `profile-prune`, `project-handoff`, `qdrant-cleanup`, `rust-docs-assess`, `scan-diff`, `scan-history`, `scan-show`, `sentinel-orchestrate`, `trajectory-project` | nothing replaces them |
+
+To find them in your own scripts:
+
+```bash
+rg -n 'empirica (message-(read|thread|channels)|goal-create|checkpoint-|investigate-(multi|create-branch|checkpoint-branch)|issue-(export|handoff|show|stats)|scan-(diff|history|show))' ~/
+```
+
+The full list, with each reason, is `empirica/config/deprecated_commands.yaml`.
+
+---
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), section 1.20.0.

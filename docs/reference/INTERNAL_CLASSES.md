@@ -23,7 +23,10 @@ either be properly documented or moved to a less prominent home.
   Snapshot dataclass: `(ai_id, backend, installed, active, unit_path, log_path)`.
 - `PersistentListenerService` — same file. Install / uninstall / inspect the
   persistent listener service for an ai_id. systemd-user on Linux/WSL2,
-  launchd on macOS.
+  launchd on macOS, and `systemd-system` on WSL2 hosts whose user bus WSLg
+  hides (a system unit with `User=` the person; it never runs sudo itself).
+- `ListenerNeedsPrivilege` — same file. Raised when the system unit needs
+  installing: carries the one privileged command to run.
 - `ListenerServiceUnavailable` — sentinel exception when no supported backend exists on the host.
 - `ListenerStopped` — `empirica/core/loop_scheduler/listener.py`. Signal-handler
   exception used to unwind the held-curl loop cleanly on SIGTERM.

@@ -71,6 +71,8 @@ empirica security-audit                          # text report
 empirica security-audit --output json            # machine-readable
 empirica security-audit --refresh-feeds          # force-refresh KEV cache
 empirica security-audit --project-root <path>    # audit a different project
+empirica security-audit --seat on|off|status      # the practice's opt-in security seat (1.20): install gate + MCP pinning
+empirica security-audit --mcp-pin [NAME ...]     # approve (pin) MCP servers' current registration
 ```
 
 **Defaults:**

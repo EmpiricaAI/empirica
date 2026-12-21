@@ -1,5 +1,7 @@
 # ClaudeAIParser — Claude.ai conversation import
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `profile-import`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 `ClaudeAIParser` reads a Claude.ai export and normalises it into the same
 `ConversationTurn` objects `TranscriptParser` produces for Claude Code
 transcripts, so one artifact extractor serves both sources.

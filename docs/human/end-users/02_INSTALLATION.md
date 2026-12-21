@@ -153,9 +153,10 @@ empirica mailbox poll                 # in my-research: the message is there
 empirica mailbox reply --parent-id <id> --summary "..." --result shipped
 ```
 
-In Claude Code, a session's SessionStart tells it to start a Monitor on
-`~/.empirica/loop_fires.log`, so a running session is woken when a message for
-its practice arrives (the Monitor lasts 30 minutes and is re-armed). Other
+In a Claude Code CLI session the plugin follows `~/.empirica/loop_fires.log`
+itself (`empirica mesh tail --here`), so a running session is woken when a message
+for its practice arrives. In VS Code, the SDK and `-p` runs the SessionStart hook
+asks the session to arm a Monitor instead, which lasts 30 minutes and is re-armed. Other
 harnesses (codex, ecodex) are not woken this way: they see new messages with
 `empirica mailbox poll`. Proposals pass automatically: the local server has no
 review gate. A gate, people beyond you and organisations come with Cortex; once

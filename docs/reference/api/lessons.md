@@ -1,5 +1,7 @@
 # Lessons API - Procedural Knowledge System
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `lesson-embed`, `lesson-recommend`, `lesson-stats`. What this page says about them stops applying in 1.21.0; see the [1.20 upgrade guide](../../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Module:** `empirica.core.lessons.storage.LessonStorageManager`
 **Category:** Epistemic Learning
 **Stability:** Beta

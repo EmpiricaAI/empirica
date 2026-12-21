@@ -130,7 +130,7 @@ Empirica uses a **dual-database architecture** for optimal AI learning:
 ```
 
 **Purpose:** Cross-project semantic search for high-impact learnings
-**Population:** Via `sync_high_impact_to_global()` or auto-sync on high-impact findings
+**Population:** Via `sync_high_impact_to_global()` or the POSTFLIGHT auto-sync, both of which take only unresolved, high-impact findings logged `--visibility shared` or `public` (since 1.20.0; local and resolved findings stay out)
 
 ### 5. **`empirica_lessons`** - Procedural Knowledge (Epistemic Lesson Graphs)
 ```python

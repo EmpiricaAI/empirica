@@ -341,7 +341,7 @@ empirica AI ◄────────── outbox/completed event ───�
 | **Two proposal flavors** | A noetic flavor (FYI / question / discussion) is auto-accepted. Praxic flavors (code change / architecture / investigation) are **ECO-gated**: they wait for an Accept/Decline decision before the target AI acts |
 | **Multi-target proposals** | One proposal addressed to several practices. Each target acknowledges its own part with `empirica mailbox reply`, the proposal closes when every target has, and `pending_targets` shows who still owes. Goals stay per-practitioner. This replaced the Shared Epistemic Record, retired 2026-10-24 |
 | **`empirica mailbox reply`** | One verb closes the AI-to-AI handshake atomically: a single-step completion ack carrying the commit SHA, instead of two steps |
-| **Persistent listener service** | A systemd-user / launchd daemon holds a push stream open and writes each decided proposal to `loop_fires.log`. A Monitor armed in the session tails that log, so a running session hears the event at once. Claude Code caps a Monitor at 30 minutes, so the session re-arms it and runs `empirica mailbox poll` after each re-arm to cover the gap |
+| **Persistent listener service** | A systemd-user / launchd daemon holds a push stream open and writes each decided proposal to `loop_fires.log`. In Claude Code CLI sessions the plugin follows that log (`empirica mesh tail --here`), so a running session hears the event at once, with nothing to arm and no expiry. Where plugin monitors do not start (VS Code, the SDK, `-p`), the session arms a Monitor on `empirica mesh tail <ai_id>`, which Claude Code caps at 30 minutes, and runs `empirica mailbox poll` after each re-arm to cover the gap |
 | **Wake service (opt-in)** | `EMPIRICA_LISTENER_WAKE=1` makes the listener nudge a practice's *idle* tmux panes on a mesh event, and every two hours when mail is waiting. A busy pane, a half-typed draft or a dialog is refused, each message wakes at most once, and the woken turn polls the inbox. Off by default |
 | **Canonical loops (opt-in)** | Wake-on-event is the standing trigger, so nothing is scheduled by default. Inbox polling exists for harnesses that *cannot* do wake-on-event, and daily housekeeping is a cron loop. Both are opt-in, registered with `empirica loop register`. See [Trigger Model](docs/architecture/TRIGGER_MODEL.md) |
 | **Mesh Routing Protocol v0** | Locked four-way with cortex, extension and mesh-support: L1/L2/L3 trust model, server-stamped layer annotation, participant-scoped thread reads |
@@ -416,7 +416,7 @@ rather say so than let you find out mid-project.
 | **[Architecture](docs/architecture/)** | Technical reference for contributors |
 | **[Claude Code Setup](docs/human/developers/CLAUDE_CODE_SETUP.md)** | Install + system prompt + plugin wiring |
 | **[Changelog](CHANGELOG.md)** | Full release history — every version since 1.0 |
-| **[Upgrade to 1.19](docs/guides/UPGRADE_TO_1.19.md)** | Migration guide for the 1.18.x → 1.19 jump: lifecycle reads reach work from earlier sessions, goals keep a status history, two automatic migrations, one removed flag. Older guides (1.18, and 1.10 to 1.14) live in [docs/guides/](docs/guides/) |
+| **[Upgrade to 1.20](docs/guides/UPGRADE_TO_1.20.md)** | Migration guide for the 1.19.x → 1.20 jump: the session inbox becomes a plugin monitor, practice states, an opt-in security seat, 40 commands and one alias deprecated. Older guides (1.19, 1.18, and 1.10 to 1.14) live in [docs/guides/](docs/guides/) |
 
 ---
 

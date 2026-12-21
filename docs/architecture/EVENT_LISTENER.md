@@ -134,6 +134,18 @@ ECO actor decision (phone / extension)
   - SIGTERM/SIGINT → clean exit code 0 (systemd / Monitor lifecycle
     knows the listener stopped intentionally).
 
+### What the listener's heartbeat also does (1.20)
+
+Each persistent listener posts a practitioner heartbeat to Cortex every 60 seconds. Since 1.20 the same cycle carries two
+jobs that used to run elsewhere, so PREFLIGHT, POSTFLIGHT and `project-bootstrap` never wait on Cortex:
+
+- **The grounding card.** After a new POSTFLIGHT in the practice, the card (counts and vectors, never artifact text) is
+  sent to Cortex (`grounding_card.push_card`; by hand, `empirica grounding-export --push`). A cycle with nothing new costs
+  one store read. A practice with no POSTFLIGHT yet is sent once, and a failed push waits 15 minutes before asking again.
+  The outcome of each attempt is kept where `doctor` reads it. See [GROUNDING_CARD.md](../reference/GROUNDING_CARD.md).
+- **Mesh agreements.** `mesh_sharing.sync_agreements_if_due` refreshes the cross-org agreements in `workspace.db` when they
+  are due; `project-bootstrap` no longer does.
+
 ### Cortex emission points (shipped 2026-05-16)
 
 Cortex publishes a ntfy event with proper tags on each of these

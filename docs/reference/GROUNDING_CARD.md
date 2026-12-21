@@ -18,7 +18,8 @@ Counts and vectors only, never artifact text:
                 "dead_ends": 0, "mistakes": 0, "goals_in_progress": 0, "goals_planned": 0},
   "calibration": {"source_key": "grounding_export", "window": {
     "self_assessed_13": {}, "grounded_13": {}, "divergence": {}, "holistic_calibration_score": 0.0,
-    "evidence_count": 0, "last_updated": 0, "staleness_seconds": 0}}
+    "evidence_count": 0, "last_updated": 0, "staleness_seconds": 0}},
+  "profile": {"description": "...", "domain": "...", "tags": [], "expertise": []}
 }
 ```
 

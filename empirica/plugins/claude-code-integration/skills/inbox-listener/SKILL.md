@@ -89,7 +89,14 @@ is what delivers. Without it the events reach disk and you never see them.
 }
 ```
 
-### Monitors expire — re-arming is the contract
+### In a CLI session the plugin follows the log for you
+
+Since 1.20 the plugin declares the inbox as a plugin monitor: in a Claude Code CLI session it runs
+`empirica mesh tail --here` itself, with no deadline, and the session-start hook does not offer an arm. One follower runs
+per practice per Claude process (a lock); a second arm finds it held and idles quietly, and `empirica listener off` stops
+it. Plugin monitors do not start in VS Code, the Agent SDK or `claude -p`: there, arm the Monitor as below.
+
+### Monitors expire — re-arming is the contract (VS Code, SDK, `-p`)
 
 Claude Code 2.1.271 replaced the no-timeout `persistent` option with a deadline:
 every Monitor watch ends after at most 30 minutes (10 in `-p` runs) and you are
@@ -181,7 +188,8 @@ external publisher (Cortex)
    │        com.empirica.listener.<ai_id>.plist)      │
    │   OR:                                            │
    │   (b) in-session `empirica loop listen` subprocess│
-   │       held via Monitor, re-armed every 30 min     │
+   │       held via Monitor (re-armed every 30 min     │
+   │       where plugin monitors do not run)           │
    └──────────────────────────────────────────────────┘
         │ emits one JSON line per ECO-decided proposal event
         ▼

@@ -1,5 +1,7 @@
 # Empirica Storage Architecture - Complete Data Flow
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `checkpoint-verify`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Version:** 2.3
 **Date:** 2026-02-01
 **Purpose:** Document complete storage flow for dashboard/crypto-signing integration

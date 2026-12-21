@@ -1,5 +1,7 @@
 # Sentinel Architecture - The Gate
 
+> **Deprecated in 1.20.0, removed in 1.21.0:** `sentinel-orchestrate`. What this page says about it stops applying in 1.21.0; see the [1.20 upgrade guide](../guides/UPGRADE_TO_1.20.md#deprecated-removed-in-1210).
+
 **Enforcement:** `empirica/plugins/claude-code-integration/hooks/sentinel-gate.py` (PreToolUse hook)
 **Orchestration module:** `empirica.core.sentinel`
 

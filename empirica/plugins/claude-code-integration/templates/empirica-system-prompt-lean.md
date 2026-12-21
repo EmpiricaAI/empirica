@@ -57,10 +57,10 @@ via `session-create --ai-id`, and write artifacts to a different
 practice via `--project-id` on most CLI verbs. Load
 `/practice-model` for the full Practice Model section.
 
-{% if cortex %}**Mesh-active precondition:** if a `<task-notification>` Monitor is
-armed on a listener subprocess this session (the SessionStart hook
-emits arming instructions when canonical loops are registered for
-your `ai_id`), BOTH `/cortex-mailbox-poll` (receive) and
+{% if cortex %}**Mesh-active precondition:** if this session follows its inbox (the
+plugin's inbox monitor in a Claude Code CLI session, or a Monitor armed
+on the wake log where the SessionStart hook emits arming instructions),
+BOTH `/cortex-mailbox-poll` (receive) and
 `/cortex-mailbox-send` (send) MUST be loaded before your first
 transaction. Loading at event-arrival time is too late — the
 send-side handshake guidance is needed BEFORE you act on inbox work.
