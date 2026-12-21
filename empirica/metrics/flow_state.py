@@ -14,7 +14,6 @@ Flow Score = weighted average of above factors
 
 import logging
 import re
-from datetime import datetime
 from typing import ClassVar
 
 logger = logging.getLogger(__name__)
@@ -210,9 +209,11 @@ class FlowStateMetrics:
         know_delta = postflight_know - preflight_know
 
         # Calculate session duration in hours
-        start_time = datetime.fromisoformat(str(session["start_time"]))
-        end_time = datetime.fromisoformat(str(session["end_time"])) if session["end_time"] else datetime.now()
-        duration_hours = (end_time - start_time).total_seconds() / 3600
+        from empirica.utils.session_times import now_utc, parse_session_time
+
+        start_time = parse_session_time(session["start_time"]) or now_utc()
+        end_time = parse_session_time(session["end_time"]) if session["end_time"] else now_utc()
+        duration_hours = ((end_time or now_utc()) - start_time).total_seconds() / 3600
 
         if duration_hours == 0:
             return 0.5
@@ -283,9 +284,11 @@ class FlowStateMetrics:
         else:
             # No goal defined, check by session duration as proxy
             if session["end_time"]:
-                start_time = datetime.fromisoformat(str(session["start_time"]))
-                end_time = datetime.fromisoformat(str(session["end_time"]))
-                duration_hours = (end_time - start_time).total_seconds() / 3600
+                from empirica.utils.session_times import parse_session_time
+
+                start_time = parse_session_time(session["start_time"])
+                end_time = parse_session_time(session["end_time"])
+                duration_hours = (end_time - start_time).total_seconds() / 3600 if start_time and end_time else 0.0
 
                 if duration_hours >= 0.5:  # 30+ minutes
                     if has_check:

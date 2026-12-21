@@ -20,7 +20,6 @@ import json
 import logging
 import subprocess
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -205,8 +204,14 @@ def _resolve_targets(workspace: Path, args: argparse.Namespace) -> list[str]:
         end = sess.get("end_time")
         if not start:
             return []
-        since = datetime.fromtimestamp(start).isoformat()
-        until = datetime.fromtimestamp(end).isoformat() if end else None
+        # stored as zoned or naive ISO text, or epoch seconds: fromtimestamp on text crashed every session (86f5d1ae)
+        from empirica.utils.session_times import parse_session_time
+
+        started, ended = parse_session_time(start), parse_session_time(end)
+        if started is None:
+            return []
+        since = started.isoformat()
+        until = ended.isoformat() if ended else None
         return _commits_in_range(workspace, since=since, until=until)
     if args.range:
         rc, out, _ = _git(workspace, "rev-list", args.range)

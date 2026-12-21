@@ -17,7 +17,6 @@ import logging
 import sqlite3
 import time
 from collections.abc import Iterable
-from datetime import datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -56,10 +55,10 @@ def close_global_sessions(session_ids: Iterable[str], *, closed_at: float | None
 def _ended_at(value) -> float | None:
     if value in (None, ""):
         return None
-    try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return time.time()  # ended, at a time we cannot read: closed now
+    from empirica.utils.session_times import parse_session_time
+
+    parsed = parse_session_time(value)  # epoch REAL rows read too (they fell back to 'now')
+    return parsed.timestamp() if parsed else time.time()  # ended, at a time we cannot read: closed now
 
 
 def _local_state(db: Path, session_id: str) -> tuple[str, float | None]:

@@ -645,9 +645,12 @@ class EpistemicHandoffReportGenerator:
 
             row = cursor.fetchone()
             if row and row["start_time"]:
-                start = datetime.fromisoformat(row["start_time"])
-                end = datetime.fromisoformat(row["end_time"]) if row["end_time"] else datetime.now()
-                return (end - start).total_seconds()
+                from empirica.utils.session_times import now_utc, parse_session_time
+
+                start = parse_session_time(row["start_time"])
+                end = parse_session_time(row["end_time"]) if row["end_time"] else now_utc()
+                if start is not None and end is not None:
+                    return (end - start).total_seconds()
         except Exception as e:
             logger.debug(f"Could not calculate duration: {e}")
 

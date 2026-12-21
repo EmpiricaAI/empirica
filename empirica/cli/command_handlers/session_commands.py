@@ -25,10 +25,12 @@ def _format_timestamp(ts):
     if not ts:
         return None
     try:
-        if isinstance(ts, str):
-            return datetime.fromisoformat(ts).strftime("%Y-%m-%d %H:%M")
-        elif isinstance(ts, (int, float)):
-            return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+        if isinstance(ts, (str, int, float)):
+            # every stored convention shown in this machine's local time, so old and new rows read alike (86f5d1ae)
+            from empirica.utils.session_times import parse_session_time
+
+            parsed = parse_session_time(ts)
+            return parsed.astimezone().strftime("%Y-%m-%d %H:%M") if parsed else str(ts)
         elif hasattr(ts, "strftime"):
             return ts.strftime("%Y-%m-%d %H:%M")
         else:
