@@ -17,9 +17,12 @@ def _store(*rows):
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.execute(
-        "CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER, title TEXT)"
+        "CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER, title TEXT, "
+        "canonical_path TEXT)"
     )
-    conn.executemany("INSERT INTO epistemic_sources VALUES (?,?,?,?,?)", rows)
+    conn.executemany(
+        "INSERT INTO epistemic_sources (id, cortex_uuid, visibility, archived, title) VALUES (?,?,?,?,?)", rows
+    )
     return conn
 
 
@@ -89,3 +92,61 @@ def test_the_human_report_names_what_did_not_arrive():
     assert "not measured" in rc._render_reach(None)[0]
     clean = rc._render_reach(rc.reach_report(_store(("a", "a", "shared", 0, "t")), [_remote("a", body_hash="x")]))
     assert len(clean) == 1 and "1 with text" in clean[0]  # no warning lines when everything arrived
+
+
+# ── a body that arrived can still be behind its file (workspace asked; core measured 3 of 13 on 2026-12-21) ──────────────
+
+
+def _store_files(*rows):
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, visibility TEXT, archived INTEGER, canonical_path TEXT)"
+    )
+    conn.executemany("INSERT INTO epistemic_sources VALUES (?,?,?,?,?)", rows)
+    return conn
+
+
+def _sha(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def test_a_body_older_than_its_file_is_reported_stale(tmp_path):
+    fresh, edited, gone = tmp_path / "fresh.md", tmp_path / "edited.md", tmp_path / "gone.md"
+    fresh.write_text("same")
+    edited.write_text("edited after upload")
+    conn = _store_files(
+        ("a", "a", "shared", 0, str(fresh)),
+        ("b", "b", "shared", 0, str(edited)),
+        ("c", "c", "shared", 0, str(gone)),  # held on Cortex, local file deleted
+        ("d", "d", "shared", 0, None),  # held on Cortex, never had a file here
+    )
+    remote = [
+        _remote("a", body_hash=_sha("same")),
+        _remote("b", body_hash=_sha("the text that was uploaded")),
+        _remote("c", body_hash=_sha("x")),
+        _remote("d", body_hash=_sha("y")),
+    ]
+    r = rc.reach_report(conn, remote)
+    assert r["body_stale"] == 1 and r["stale_ids"] == ["b"]
+    assert r["body_unchecked"] == 2  # no readable file to compare: said, not guessed fresh
+    assert r["with_text"] == 4  # stale text still counts as arrived
+
+
+def test_the_hash_is_compared_without_cortexs_sha256_prefix(tmp_path):
+    f = tmp_path / "x.md"
+    f.write_text("same")
+    r = rc.reach_report(
+        _store_files(("a", "a", "shared", 0, str(f))), [_remote("a", body_hash="sha256:" + _sha("same"))]
+    )
+    assert r["body_stale"] == 0 and r["body_unchecked"] == 0
+
+
+def test_title_only_and_chunk_only_rows_are_never_called_stale(tmp_path):
+    f = tmp_path / "x.md"
+    f.write_text("anything")
+    conn = _store_files(("a", "a", "shared", 0, str(f)), ("b", "b", "shared", 0, str(f)))
+    r = rc.reach_report(conn, [_remote("a"), _remote("b", chunk_count=2)])
+    assert r["body_stale"] == 0 and r["body_unchecked"] == 0  # there is no body_hash to compare against

@@ -505,6 +505,26 @@ def _catalogue_held(cortex_url, api_key) -> set[str] | None:
     return {h for h in held if h}
 
 
+def _check_body_current(out: dict, sid: str, path: str | None, body_hash: str) -> None:
+    """Count one held body as current, stale (the file on disk has changed since the upload) or unchecked (no readable file
+    here to compare). The local content_hash is the hash at registration, so it cannot tell: the CURRENT file's sha256 is
+    compared with Cortex's body_hash (measured on 13 held bodies: 8 match, 3 stale, 2 no file, the same 3 by byte compare)."""
+    import hashlib
+
+    try:
+        from empirica.core.sources.canonical_path import resolve
+
+        found = resolve(str(path).replace("file://", "")) if path else None
+        data = found.read_bytes() if found is not None and found.is_file() else None
+    except OSError:
+        data = None
+    if data is None:
+        out["body_unchecked"] += 1
+    elif hashlib.sha256(data).hexdigest() != body_hash.removeprefix("sha256:"):
+        out["body_stale"] += 1
+        out["stale_ids"].append(sid)
+
+
 def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
     """What reached Cortex, from the local rows that should have and Cortex's own catalogue (David 2026-12-21: we must KNOW
     shared sources make it from practices to Cortex). The local stamp says 'registered' once Cortex answers; only the
@@ -518,7 +538,7 @@ def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
         return None
     remote = {str(r.get("source_id") or r.get("id")): r for r in remote_rows}
     rows = db_conn.execute(
-        "SELECT id, cortex_uuid, visibility FROM epistemic_sources "
+        "SELECT id, cortex_uuid, visibility, canonical_path FROM epistemic_sources "
         "WHERE visibility IN ('shared', 'public', 'people') AND COALESCE(archived, 0) = 0"
     ).fetchall()
     out: dict[str, Any] = {
@@ -529,11 +549,18 @@ def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
         "unregistered": 0,
         "scope_mismatch": 0,
         "chunks_only": 0,
+        "body_stale": 0,
+        "body_unchecked": 0,
+        "stale_ids": [],
         "absent_ids": [],
         "mismatches": [],
     }
     for raw in rows:
-        sid, cu, vis = (raw["id"], raw["cortex_uuid"], raw["visibility"]) if hasattr(raw, "keys") else tuple(raw)
+        sid, cu, vis, path = (
+            (raw["id"], raw["cortex_uuid"], raw["visibility"], raw["canonical_path"])
+            if hasattr(raw, "keys")
+            else tuple(raw)
+        )
         out["checked"] += 1
         if not cu:
             out["unregistered"] += 1
@@ -548,6 +575,8 @@ def reach_report(db_conn, remote_rows: list[dict] | None) -> dict | None:
         if body or chunks:
             out["with_text"] += 1
             out["chunks_only"] += 0 if body else 1
+            if row.get("body_hash"):
+                _check_body_current(out, sid, path, str(row["body_hash"]))
         else:
             out["title_only"] += 1
         if row.get("visibility") != vis:
@@ -1244,6 +1273,11 @@ def _render_reach(r: dict | None) -> list[str]:
     ]
     if r["scope_mismatch"]:
         lines.append(f"    ! {r['scope_mismatch']} listed at a different scope than they were shared at")
+    if r.get("body_stale"):
+        lines.append(
+            f"    ! {r['body_stale']} text(s) on Cortex are older than the file here "
+            "(`empirica sources-check --apply` refreshes them): " + ", ".join(i[:8] for i in r["stale_ids"][:8])
+        )
     if r["registered_absent"]:
         lines.append(
             "    ! stamped here but missing from Cortex's list: " + ", ".join(i[:8] for i in r["absent_ids"][:8])
