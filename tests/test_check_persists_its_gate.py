@@ -35,6 +35,9 @@ def test_the_gate_reaches_the_checkpoint_metadata(monkeypatch):
     }
     wc._check_store_and_publish("s", 1, {"know": 0.8}, "proceed", "why", 1, gate=gate)
     assert {k: captured[k] for k in gate} == gate
+    # The decision stored is the one CHECK returned (here an override of the computed one), never the computed one:
+    # storing computed_decision over an override survived 204 CHECK tests (R5 test review).
+    assert captured["decision"] == "proceed" and captured["computed_decision"] == "investigate"
 
 
 def test_the_export_carries_the_gate_fields():
