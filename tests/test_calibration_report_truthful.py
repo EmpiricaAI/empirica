@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import types
+from typing import ClassVar
 
 import pytest
 
@@ -30,6 +31,10 @@ DIVERGENCE = {"know": {"gap": -0.4, "grounded_evidence": 12}, "state": {"gap": -
 
 
 class _FakeGCM:
+    calls: ClassVar[
+        list
+    ] = []  # (method, ai_id, exclusions): the report must compute under what it says (R5 test review)
+
     def __init__(self, db):
         self.db = db
 
@@ -37,9 +42,11 @@ class _FakeGCM:
         return {"know": types.SimpleNamespace(evidence_count=12), "state": types.SimpleNamespace(evidence_count=9)}
 
     def get_grounded_adjustments(self, ai_id, exclusions=None):
+        _FakeGCM.calls.append(("adjustments", ai_id, exclusions))
         return dict(ADJUSTMENTS)
 
     def get_calibration_divergence(self, ai_id, exclusions=None):
+        _FakeGCM.calls.append(("divergence", ai_id, exclusions))
         return {k: dict(v) for k, v in DIVERGENCE.items()}
 
     def summarize_exclusions(self, ai_id, exclusions):
@@ -137,3 +144,14 @@ def test_the_report_names_the_database_it_read(report, tmp_path):
 
     assert target["db_path"] == str(tmp_path / "sessions.db")
     assert target["matches_cwd"] in (True, False, None)
+
+
+def test_the_report_computes_under_the_ai_id_and_exclusions_it_reports(report, monkeypatch):
+    """The fake ignored both, so calling with ('claude-code', None) while echoing the request passed every test."""
+    excl = [{"vectors": ["change"], "reason": "r"}]
+    monkeypatch.setattr(gc, "load_calibration_exclusions", lambda _root: excl)
+    _FakeGCM.calls.clear()
+    out = report(ai_id="empirica-extension")
+    assert out["ai_id"] == "empirica-extension"
+    assert {c[0] for c in _FakeGCM.calls} == {"adjustments", "divergence"}
+    assert all(c[1] == "empirica-extension" and c[2] == excl for c in _FakeGCM.calls)
