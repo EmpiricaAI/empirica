@@ -17,13 +17,15 @@ import pytest
 def _load_hook():
     hook_path = Path(__file__).resolve().parents[1] / "empirica/plugins/claude-code-integration/hooks/sentinel-gate.py"
     if not hook_path.exists():
-        pytest.skip("sentinel-gate.py not found")
+        pytest.fail("sentinel-gate.py not found")  # a broken or missing gate must fail, never read green (R5)
     spec = importlib.util.spec_from_file_location("sentinel_gate_hardening", hook_path)
     module = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(module)
     except Exception as e:
-        pytest.skip(f"sentinel-gate.py not importable here: {e}")
+        pytest.fail(
+            f"sentinel-gate.py not importable here: {e}"
+        )  # a broken or missing gate must fail, never read green (R5)
     return module
 
 

@@ -951,6 +951,7 @@ EMPIRICA_TIER2_PREFIXES = (
     # Self-heal / maintenance verbs — must NEVER be rush-blocked, or a box with a
     # stale hook can't run the very command that fixes it (deploy-staleness deadlock).
     "empirica setup",
+    "empirica setup-claude-code",  # the self-heal verb: named whole since Tier-2 matches whole words (R5)
     "empirica plugin-sync",
 )
 
@@ -1184,8 +1185,9 @@ def is_safe_empirica_command(command: str) -> bool:
     if is_read_shaped_empirica_verb(cmd):
         return True
 
-    # Tier 2: State-changing - allowed (these enable the workflow)
-    return any(cmd.startswith(prefix) for prefix in EMPIRICA_TIER2_PREFIXES)
+    # Tier 2: State-changing - allowed (these enable the workflow). Whole words only: `empirica investigate` admitted
+    # investigate-create-branch and `empirica release` admitted release-ready (R5 test review, 2026-12-21).
+    return any(cmd == prefix or cmd.startswith(prefix + " ") for prefix in EMPIRICA_TIER2_PREFIXES)
 
 
 def is_safe_empirica_statement(command: str) -> bool:
