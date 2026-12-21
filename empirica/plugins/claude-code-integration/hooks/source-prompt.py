@@ -16,21 +16,43 @@ import json
 import sys
 
 
-def _source_prompt():
-    """empirica.core.source_prompt, loaded from its file: importing it through the package runs empirica.core's __init__
+def _core_module(name: str):
+    """empirica.core.<name>, loaded from its file: importing it through the package runs empirica.core's __init__
     (about 20 ms of context_budget and logging) on every matched tool call, and this module needs none of it."""
     import importlib.util
 
     spec = importlib.util.find_spec("empirica")  # locates the package without executing its __init__
     if spec is None or not spec.submodule_search_locations:
         raise ImportError("empirica not installed")
-    path = __import__("pathlib").Path(next(iter(spec.submodule_search_locations))) / "core" / "source_prompt.py"
-    mod_spec = importlib.util.spec_from_file_location("_empirica_source_prompt", path)
+    path = __import__("pathlib").Path(next(iter(spec.submodule_search_locations))) / "core" / f"{name}.py"
+    mod_spec = importlib.util.spec_from_file_location(f"_empirica_{name}", path)
     if mod_spec is None or mod_spec.loader is None:
         raise ImportError(str(path))
     module = importlib.util.module_from_spec(mod_spec)
     mod_spec.loader.exec_module(module)
     return module
+
+
+def _source_prompt():
+    return _core_module("source_prompt")
+
+
+def _feed_docs_pane(tool: str, tool_input: dict) -> None:
+    """A markdown file written inside a tmux cockpit goes to the docs pane (goal d7e52f5f). Loaded only when the cheap
+    conditions hold, so every other tool call pays one string test; it starts a detached child and never waits."""
+    import os
+
+    if tool not in ("Write", "Edit") or not os.environ.get("TMUX_PANE"):
+        return
+    if not str(tool_input.get("file_path") or "").lower().endswith(".md"):
+        return
+    try:
+        feed = _core_module("docs_feed")
+        path = feed.should_feed(tool, tool_input, os.environ)
+        if path:
+            feed.start_feed(path)
+    except Exception:
+        return
 
 
 def main() -> int:
@@ -45,6 +67,7 @@ def main() -> int:
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
     session = payload.get("session_id") or ""
+    _feed_docs_pane(tool, tool_input)
     try:
         read = sp.read_from_tool(tool, tool_input)
         if read:

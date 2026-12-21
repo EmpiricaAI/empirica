@@ -663,10 +663,32 @@ def _have(command: str) -> bool:
     return shutil.which(command) is not None
 
 
+def _pane_role(pane: str) -> str:
+    """The tmux pane option @empirica_pane_role (the docs pane sets it on itself), or ''."""
+    return (_tmux("show-options", "-p", "-t", pane, "-v", "@empirica_pane_role") or "").strip()
+
+
+def docs_pane() -> str | None:
+    """The cockpit's docs pane in this window: the pane whose role is exactly 'docs', whatever runs in it (the viewer, or
+    its fallback shell after a quit). Mesh-support's md-pane sets the role itself (goal d7e52f5f)."""
+    import os
+
+    me = os.environ.get("TMUX_PANE")
+    if not me:
+        return None
+    out = _tmux("list-panes", "-t", me, "-F", "#{pane_id} #{pane_current_command}")
+    for line in (out or "").splitlines():
+        pane = line.split(" ", 1)[0]
+        if pane and pane != me and _pane_role(pane) == "docs":
+            return pane
+    return None
+
+
 def shell_pane() -> str | None:
     """A pane of the current tmux window, other than this one, sitting at a shell prompt: the cockpit core tab's docs
     pane (David 2026-12-04: 'the pane that has no claude sessions running in it in this tmux window'). A pane running a
-    program (claude, vim, a pager) is never typed into."""
+    program (claude, vim, a pager) is never typed into, and a pane with the docs role is never taken: its fallback
+    shell is the viewer's, not ours (it ran glow there and fell over the viewer, 2026-12-21)."""
     import os
 
     me = os.environ.get("TMUX_PANE")
@@ -676,8 +698,41 @@ def shell_pane() -> str | None:
     for line in (out or "").splitlines():
         parts = line.split(" ", 1)
         if len(parts) == 2 and parts[0] != me and parts[1].strip() in (_SHELLS - {"tmux"}) | _OUR_VIEWERS:
+            if _pane_role(parts[0]) == "docs":
+                continue
             return parts[0]
     return None
+
+
+def _run_cockpit_doc(path: str) -> bool:
+    """cockpit-doc PATH [--practice <this pane's practice>]; True when it exited 0."""
+    import shutil
+    import subprocess
+
+    from empirica.core import docs_feed
+
+    exe = shutil.which("cockpit-doc")
+    if not exe:
+        return False
+    cmd = [exe, path]
+    practice = docs_feed._pane_practice()
+    if practice:
+        cmd += ["--practice", practice]
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=15, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _show_in_docs_pane(display: str | None, path: str) -> dict | None:
+    """A markdown file goes to the docs pane through cockpit-doc when that pane exists; None otherwise (glow or bat in a
+    shell pane is the fallback). Nothing is typed into the docs pane."""
+    if display != "markdown" or not _have("cockpit-doc"):
+        return None
+    pane = docs_pane()
+    if not pane or not _run_cockpit_doc(path):
+        return None
+    return {"ok": True, "to": "pane", "pane": pane, "via": "cockpit-doc", "path": path}
 
 
 def web_pane() -> str | None:
@@ -735,7 +790,9 @@ def _typed_pane(item: dict) -> tuple[str | None, dict | None]:
     if display in _WEB_CLASSES:
         return web_pane(), view
     if display in _TEXT_CLASSES:
-        return shell_pane(), view
+        # a markdown file goes to the docs pane when the cockpit has one (cockpit-doc); other text to a shell pane
+        docs = docs_pane() if display == "markdown" and _have("cockpit-doc") else None
+        return docs or shell_pane(), view
     return None, view
 
 
@@ -766,6 +823,9 @@ def _show_in_typed_pane(item: dict) -> dict | None:
         text_file = _browser_dir() / f"{item['id']}.md"
         _private_write(text_file, source_view.render_terminal(view))
         path = str(text_file)
+    docs = _show_in_docs_pane(display, path)
+    if docs:
+        return docs
     # The viewer's command, quoted for sh: glow pages through less -R, which passes colour but not other control
     # sequences (a source cannot write the clipboard with OSC 52; 1.17.22 sweep A3).
     if display == "markdown" and _have("glow"):
