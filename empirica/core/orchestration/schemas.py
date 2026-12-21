@@ -953,6 +953,45 @@ class Proposal:
             return []
         return self.owed_targets()
 
+    def pending_waits(self, now: datetime | None = None) -> tuple[dict[str, str], dict[str, int]]:
+        """Since when, and for how many whole seconds, each pending target has been waited on: (pending_since,
+        waiting_s), both empty when nothing is pending. The newest 'retargeted' audit entry that added the target
+        (in new_targets, not in previous_targets) starts its wait; a target kept across a retarget keeps its wait from
+        created_at. Mutual-wait detection matches on these (cortex prop_qyarpvglbrfmtdf67rxqdvtaoy, 2026-12-21)."""
+        pending = self.pending_targets()
+        if not pending:
+            return {}, {}
+        now = now or datetime.now(timezone.utc)
+
+        def _parse(value: Any) -> datetime | None:
+            try:
+                t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                return None
+            return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+        since: dict[str, str] = {}
+        waiting: dict[str, int] = {}
+        for target in pending:
+            started = self.created_at
+            best = None
+            for entry in self.audit_log or []:
+                if not isinstance(entry, dict) or entry.get("action") != "retargeted":
+                    continue
+                details = entry.get("details") if isinstance(entry.get("details"), dict) else {}
+                at = _parse(entry.get("at"))
+                if (
+                    at is not None
+                    and target in (details.get("new_targets") or [])
+                    and target not in (details.get("previous_targets") or [])
+                    and (best is None or at > best)
+                ):
+                    best, started = at, entry["at"]
+            begun = _parse(started)
+            since[target] = started
+            waiting[target] = max(0, int((now - begun).total_seconds())) if begun else 0
+        return since, waiting
+
     def validate(self) -> str | None:
         """Return an error message if invalid, else None."""
         if not self.title or not self.title.strip():
@@ -1178,6 +1217,7 @@ class Proposal:
             "completion_result": self.completion_result,
             "target_acks": self.target_acks,
             "pending_targets": self.pending_targets(),
+            **dict(zip(("pending_since", "waiting_s"), self.pending_waits(), strict=True)),
             "last_ntfy_emit_at": self.last_ntfy_emit_at,
             "platform_decisions": self.platform_decisions,
             "tenant_decisions": self.tenant_decisions,
