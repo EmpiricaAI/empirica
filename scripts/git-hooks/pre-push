@@ -48,6 +48,20 @@ else
     echo "pre-push: ruff not found — skipping lint gate (pip install ruff)." >&2
 fi
 
+# Credentials in the lines the pushed commits add (goal a30b1ca6): warns, refuses only with EMPIRICA_SECRET_SCAN=block, 0 skips
+# it. Before the suite, so a leak is seen while there is still time to stop the push.
+SCANNER=empirica/core/security/secret_scan.py
+if [ -n "$PUSHES_BRANCH" ] && [ -f "$SCANNER" ]; then
+    SCAN_RC=0
+    printf '%s\n' "$PUSH_REFS" | python3 -I "$SCANNER" --push || SCAN_RC=$?
+    if [ "$SCAN_RC" = 10 ]; then
+        echo "❌ pre-push: possible credentials in the pushed commits — push aborted." >&2
+        exit 1
+    elif [ "$SCAN_RC" != 0 ]; then
+        echo "⚠ pre-push: the secret scan did not finish; nothing was checked for credentials." >&2
+    fi
+fi
+
 # pyright on the pushed .py files that still exist. A new branch (remote sha all zeros) is compared with origin/develop.
 PY_FILES=$(printf '%s\n' "$PUSH_REFS" | while read -r _lref lsha rref rsha; do
     case "$rref" in refs/heads/*) ;; *) continue ;; esac  # only a branch push is code (sweep 3: a tag ran pyright)

@@ -146,6 +146,16 @@ between check and commit, a pipe through `tail`) cannot carry the failure into i
 3. `scripts/gen_skill_readmes.py --check` when a skill is staged, and
    `scripts/gen_schema_doc.py --check` when a migration is.
 
+4. A secret scan of the added lines (`empirica/core/security/secret_scan.py`): private keys and tokens with a
+   specific prefix (GitHub, npm, AWS, Slack, Anthropic, OpenAI, Stripe live, Google, Resend, Tailscale, and
+   Empirica's own Cortex and ntfy formats), and a practice database under `.empirica/sessions/`. The pre-push hook
+   runs it on every commit a branch push adds, so a key added and removed again is still seen. It names the
+   detector, file and line, never the value.
+
+The secret scan only warns. `EMPIRICA_SECRET_SCAN=block` refuses the commit or push instead, and
+`EMPIRICA_SECRET_SCAN=0` skips it. A line that has to hold such a text says why:
+`secret-scan: ignore <reason>`. A test builds its token at run time instead.
+
 An existing beads pre-commit is kept and runs after it. `git commit --no-verify`
 skips it.
 

@@ -1,0 +1,302 @@
+"""The secret scan in core's git hooks (goal a30b1ca6): what it flags, what it leaves alone, that it reads only added lines, and
+that it never prints the value. Every token here is put together at run time, so this file does not trip the scan."""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import string
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from empirica.core.security import secret_scan as ss
+
+ROOT = Path(__file__).resolve().parents[1]
+SCANNER = ROOT / "empirica" / "core" / "security" / "secret_scan.py"
+ALNUM = string.ascii_letters + string.digits
+
+
+def _rand(n: int, alphabet: str = ALNUM) -> str:
+    """A fixed random-looking text holding a digit, an upper and a lower case letter where the alphabet has them."""
+    rng = random.Random(n * 7919 + len(alphabet))  # noqa: S311 - test data, fixed on purpose
+    seed = "".join(next((c for c in kind if c in alphabet), "") for kind in ("7", "Q", "k"))
+    return (seed + "".join(rng.choice(alphabet) for _ in range(n)))[:n]
+
+
+# detector -> (a token, the same token one character too short or otherwise just outside the format)
+TOKENS = {
+    "private key": ("-----BEGIN " + "OPENSSH PRIVATE KEY-----", "-----BEGIN " + "OPENSSH PUBLIC KEY-----"),
+    "npm token": ("npm" + "_" + _rand(36), "npm" + "_" + _rand(35)),
+    "GitHub token": ("gh" + "p_" + _rand(36), "gh" + "p_" + _rand(35)),
+    "AWS access key id": (
+        "AK" + "IA" + _rand(16, string.ascii_uppercase + "234567"),
+        "AK" + "IA" + _rand(15, "QWERTY27"),
+    ),
+    "Slack token": ("xo" + "xb-" + _rand(24), "xo" + "xb-" + _rand(23)),
+    "Anthropic key": ("sk-" + "ant-" + _rand(32), "sk-" + "ant-" + _rand(31)),
+    "OpenAI key": ("sk-" + "proj-" + _rand(40), "sk-" + "proj-" + _rand(39)),
+    "Stripe live key": ("sk" + "_live_" + _rand(24), "sk" + "_live_" + _rand(23)),
+    "Google API key": ("AI" + "za" + _rand(35), "AI" + "za" + _rand(34)),
+    "Resend key": ("re" + "_" + _rand(24), "re" + "_" + _rand(23)),
+    "Tailscale key": ("ts" + "key-auth-" + _rand(20), "ts" + "key-auth-" + _rand(19)),
+    "Cortex key": (
+        "ctx_" + "empirica_adm_" + _rand(24, "0123456789abcdef"),
+        "ctx_" + "empirica_adm_" + _rand(23, "0123456789abcdef"),
+    ),
+    "ntfy token": ("tk" + "_" + _rand(24), "tk" + "_" + _rand(23)),
+}
+
+
+def test_every_detector_has_a_case():
+    assert set(TOKENS) == set(ss.DETECTORS)
+
+
+@pytest.mark.parametrize("name", TOKENS)
+def test_a_token_is_flagged_and_its_near_miss_is_not(name):
+    token, near_miss = TOKENS[name]
+    for line in (token, f'KEY = "{token}"', f"export KEY={token}", f"https://x.invalid/?k={token}&b=1"):
+        assert ss.scan_line(line) == [name], line
+    assert ss.scan_line(f'KEY = "{near_miss}"') == []
+
+
+@pytest.mark.parametrize(
+    "token", ["github" + "_pat_" + _rand(82), "gh" + "s_" + _rand(40), "sk-" + _rand(48), "rk" + "_live_" + _rand(30)]
+)
+def test_the_other_spellings_of_a_format_are_flagged(token):
+    assert ss.scan_line(f"k: {token}")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "GitHub tokens start with gh" + "p_, npm ones with npm" + "_ and Stripe's with sk" + "_live_",
+        "token = 'gh" + "p_" + "x" * 36 + "'",  # a placeholder
+        "aws = 'AK" + "IA" + "IOSFODNN7EXAMPLE'",  # the one in Amazon's own documentation
+        "re" + "_compile_the_pattern_once_for_every_line = 1",  # an ordinary name
+        "stripe = 'sk" + "_test_" + _rand(24) + "'",  # a test key is not live
+        "sha256 = " + _rand(64, "0123456789abcdef"),
+        "mask-" + "proj-" + _rand(40),  # sk- inside a longer word
+    ],
+)
+def test_prose_placeholders_and_ordinary_names_are_left_alone(line):
+    assert ss.scan_line(line) == []
+
+
+def test_an_ignored_line_needs_a_reason():
+    token = TOKENS["npm token"][0]
+    assert ss.scan_line(f"k = '{token}'  # secret-scan: ignore revoked, kept as a fixture") == []
+    assert ss.scan_line(f"k = '{token}'  # secret-scan: ignore") == ["npm token"]
+
+
+def test_our_own_formats_match_what_trufflehog_is_given():
+    """security/trufflehog-detectors.yaml covers the compliance report; a format added there has to be known here too."""
+    for d in yaml.safe_load((ROOT / "security" / "trufflehog-detectors.yaml").read_text())["detectors"]:
+        rx = re.compile(d["regex"]["key"])
+        samples = [t for t, _ in TOKENS.values()] + ["CORTEX_API_KEY=" + TOKENS["Cortex key"][0]]
+        hits = [s for s in samples if rx.search(s)]
+        assert hits, f"{d['name']}: no sample here has this format; add a detector and a case"
+        assert all(ss.scan_line(s) for s in hits)
+
+
+# ── against a real repository ───────────────────────────────────────────────────────────────────────────────────────
+
+
+class Repo:
+    def __init__(self, path: Path):
+        self.path = path
+        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(path.parent), "GIT_CONFIG_NOSYSTEM": "1"}
+        path.mkdir()
+        self.git("init", "-q", "-b", "develop")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "user.name", "t")
+        self.commit("README.md", "x\n")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=self.path, env=self.env, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def stage(self, rel: str, content: str | bytes) -> None:
+        f = self.path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(content.encode() if isinstance(content, str) else content)
+        self.git("add", "-f", rel)
+
+    def commit(self, rel: str, content: str) -> str:
+        self.stage(rel, content)
+        self.git("commit", "-qm", "c")
+        return self.git("rev-parse", "HEAD")
+
+    def scan(self, how: str = "--staged", stdin: str = "", **env: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-I", str(SCANNER), how],
+            cwd=self.path,
+            env={**self.env, **env},
+            input=stdin,
+            capture_output=True,
+            text=True,
+        )
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return Repo(tmp_path / "r")
+
+
+TOKEN = TOKENS["GitHub token"][0]
+BLOCK = {"EMPIRICA_SECRET_SCAN": "block"}
+
+
+def test_a_staged_token_is_named_with_its_place_and_never_shown(repo):
+    repo.stage("a b/é.py", f"one\ntwo\nk = '{TOKEN}'\n")
+    r = repo.scan()
+    assert r.returncode == 0  # warns, does not refuse
+    assert "GitHub token at a b/é.py:3" in r.stderr
+    assert TOKEN not in r.stdout + r.stderr and TOKEN[4:14] not in r.stdout + r.stderr
+
+
+def test_only_added_lines_are_read(repo):
+    repo.commit("a.py", f"k = '{TOKEN}'\nx = 1\ny = 1\n")
+    repo.stage("a.py", f"k = '{TOKEN}'\nx = 1\ny = 2\n")  # the token is old and untouched
+    assert repo.scan().stderr == ""
+    repo.stage("a.py", "x = 1\ny = 1\n")  # and here it is removed
+    assert repo.scan().stderr == ""
+
+
+def test_a_renamed_file_is_not_new_text(repo):
+    repo.commit("old.py", f"k = '{TOKEN}'\nx = 1\n")
+    repo.git("mv", "old.py", "new.py")
+    assert repo.scan().stderr == ""
+
+
+def test_the_working_tree_is_not_what_is_scanned(repo):
+    repo.stage("a.py", "x = 1\n")
+    (repo.path / "a.py").write_text(f"k = '{TOKEN}'\n")
+    assert repo.scan().stderr == ""
+
+
+def test_an_added_line_that_looks_like_a_diff_header_does_not_lose_the_place(repo):
+    repo.stage("notes.md", f"++ b/other.py\n@@ -1 +1 @@\n-- gone\n{TOKEN}\n")
+    assert "GitHub token at notes.md:4" in repo.scan().stderr
+
+
+def test_the_diff_is_read_the_same_under_a_persons_git_config(repo):
+    for key, value in (
+        ("diff.noprefix", "true"),
+        ("color.ui", "always"),
+        ("diff.mnemonicPrefix", "true"),
+        ("diff.external", "false"),
+    ):
+        repo.git("config", key, value)
+    repo.stage("a.py", f"k = '{TOKEN}'\n")
+    assert "GitHub token at a.py:1" in repo.scan().stderr
+
+
+def test_a_practice_database_is_flagged_by_its_path(repo):
+    repo.stage(".empirica/sessions/sessions.db", b"SQLite format 3\x00\x01")
+    assert "practice database at .empirica/sessions/sessions.db" in repo.scan().stderr
+    repo.git("reset", "-q", "--hard")
+    repo.stage("docs/sessions.db.md", "about the file\n")
+    assert repo.scan().stderr == ""
+
+
+def test_the_switch_blocks_or_skips(repo):
+    repo.stage("a.py", f"k = '{TOKEN}'\n")
+    assert repo.scan(**BLOCK).returncode == 10
+    skipped = repo.scan(**{"EMPIRICA_SECRET_SCAN": "0"})
+    assert (skipped.returncode, skipped.stderr) == (0, "")
+
+
+def test_a_scan_that_cannot_run_says_so(tmp_path):
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
+    r = subprocess.run(
+        [sys.executable, "-I", str(SCANNER), "--staged"], cwd=tmp_path, env=env, capture_output=True, text=True
+    )
+    assert r.returncode == 3 and "did not run" in r.stderr
+
+
+def test_a_push_reports_a_token_that_a_later_commit_removed(repo):
+    base = repo.git("rev-parse", "HEAD")
+    leaked = repo.commit("a.py", f"k = '{TOKEN}'\n")
+    tip = repo.commit("a.py", "k = None\n")
+    r = repo.scan("--push", f"refs/heads/develop {tip} refs/heads/develop {base}\n")
+    assert f"GitHub token at a.py:1 (commit {leaked[:9]})" in r.stderr
+    assert repo.scan("--push", f"refs/heads/develop {tip} refs/heads/develop {leaked}\n").stderr == ""  # already pushed
+
+
+def test_a_new_branch_is_scanned_from_what_the_remote_has(repo):
+    repo.commit("old.py", f"k = '{TOKEN}'\n")
+    repo.git("update-ref", "refs/remotes/origin/develop", "HEAD")
+    tip = repo.commit("new.py", f"s = '{TOKENS['npm token'][0]}'\n")
+    err = repo.scan("--push", f"refs/heads/f {tip} refs/heads/f {'0' * 40}\n").stderr
+    assert "npm token at new.py:1" in err and "old.py" not in err
+
+
+def test_deleted_branches_tags_and_notes_are_not_scanned(repo):
+    tip = repo.commit("a.py", f"k = '{TOKEN}'\n")
+    zero = "0" * 40
+    refs = f"(delete) {zero} refs/heads/x {tip}\nrefs/tags/v1 {tip} refs/tags/v1 {zero}\nrefs/notes/n {tip} refs/notes/n {zero}\n"
+    assert repo.scan("--push", refs).stderr == ""
+
+
+# ── the hooks run it ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _hooked(
+    repo: Repo, hook: str, stdin: str = "", scanner_text: str | None = None, **env: str
+) -> subprocess.CompletedProcess:
+    scanner = repo.path / "empirica" / "core" / "security" / "secret_scan.py"
+    scanner.parent.mkdir(parents=True, exist_ok=True)
+    scanner.write_text(scanner_text or SCANNER.read_text())
+    run_env = {
+        **repo.env,
+        "PATH": f"{Path(sys.executable).parent}{os.pathsep}/usr/bin:/bin",
+        "EMPIRICA_PRECOMMIT_PYRIGHT": "0",
+        "EMPIRICA_PREPUSH_SUITE": "0",
+        **env,
+    }
+    return subprocess.run(
+        ["sh", str(ROOT / "scripts" / "git-hooks" / hook), "origin", "url"],
+        cwd=repo.path,
+        env=run_env,
+        input=stdin,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_pre_commit_warns_and_lets_the_commit_through_and_refuses_in_block_mode(repo):
+    repo.stage("notes.md", f"{TOKEN}\n")
+    warned = _hooked(repo, "pre-commit")
+    assert warned.returncode == 0 and "GitHub token at notes.md:1" in warned.stderr
+    refused = _hooked(repo, "pre-commit", **BLOCK)
+    assert refused.returncode == 1 and "secret-scan" in refused.stderr
+
+
+def test_pre_push_warns_and_refuses_in_block_mode(repo):
+    base = repo.git("rev-parse", "HEAD")
+    (repo.path / "Makefile").write_text("format-check lint:\n\t@true\n")
+    tip = repo.commit("notes.md", f"{TOKEN}\n")
+    refs = f"refs/heads/develop {tip} refs/heads/develop {base}\n"
+    warned = _hooked(repo, "pre-push", refs)
+    assert warned.returncode == 0, warned.stderr
+    assert "GitHub token at notes.md:1" in warned.stderr
+    refused = _hooked(repo, "pre-push", refs, **BLOCK)
+    assert refused.returncode == 1 and "push aborted" in refused.stderr
+
+
+def test_a_scanner_that_crashes_is_reported_and_stops_nothing(repo):
+    """Python exits 1 on a crash; that must not read as a refusal, or one defect here would stop every commit."""
+    base = repo.git("rev-parse", "HEAD")
+    (repo.path / "Makefile").write_text("format-check lint:\n\t@true\n")
+    tip = repo.commit("notes.md", "text\n")
+    refs = f"refs/heads/develop {tip} refs/heads/develop {base}\n"
+    for hook, stdin in (("pre-commit", ""), ("pre-push", refs)):
+        r = _hooked(repo, hook, stdin, scanner_text="raise RuntimeError('broken')\n", **BLOCK)
+        assert r.returncode == 0, r.stderr
+        assert "secret scan did not finish" in r.stderr

@@ -10,11 +10,24 @@
 # - pyright on the staged .py files (working-tree copies; a few seconds). EMPIRICA_PRECOMMIT_PYRIGHT=0 skips it.
 # - the generated skill READMEs and the schema doc, when a skill, a migration or a schema module is staged (these read the
 #   working tree, like pyright: with a partial stage, the copy on disk is what is checked).
+# - the secret scan on every staged file's added lines (empirica/core/security/secret_scan.py), which only warns by default.
 # Then the beads pre-commit (preserved by the installer as pre-commit.beads). `git commit --no-verify` skips the hook.
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
 cd "$REPO_ROOT" || exit 1
 FAILED=""
+
+# Credentials in the added lines (goal a30b1ca6): warns, refuses only with EMPIRICA_SECRET_SCAN=block, 0 skips it.
+SCANNER=empirica/core/security/secret_scan.py
+if [ -f "$SCANNER" ]; then
+    python3 -I "$SCANNER" --staged
+    case $? in
+        0) ;;
+        10) FAILED="$FAILED secret-scan" ;;
+        *) echo "⚠ pre-commit: the secret scan did not finish; nothing was checked for credentials." >&2 ;;
+    esac
+fi
+
 # One path per line, so a path with a space stays one word.
 IFS='
 '
