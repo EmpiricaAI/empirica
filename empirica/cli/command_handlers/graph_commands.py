@@ -2970,6 +2970,14 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
         # ('Shared') would otherwise still reach Cortex (1.17.22 sweep B1).
         visibility = normalize_visibility(row[1])
     own = visibility  # this row's own tier after the commit
+    if own in (
+        "shared",
+        "public",
+        "people",
+    ):  # marked BEFORE Cortex is asked: a PATCH that fails is retried by the sync
+        from empirica.cli.command_handlers import sources_reconcile_commands as _mark
+
+        _mark.mark_auto_body(cursor.connection, sid)
     if cuuid:
         # Several local rows can share one Cortex row (Cortex hash-matches within a practice, 8e8a260b): Cortex shows
         # the most open tier any of them holds, so one row moving to local never hides a sibling still shared (B3).
@@ -3001,9 +3009,6 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
         if own in ("shared", "public", "people"):  # shared from now on: its text goes up too (David 2026-12-21)
             from empirica.cli.command_handlers import sources_reconcile_commands as _sr
 
-            _sr.mark_auto_body(
-                cursor.connection, sid
-            )  # shared since bodies travel by themselves: a failed upload is retried
             out["body_push"] = _sr.push_body_now(url, key, sid, cuuid, conn=cursor.connection)
         if visibility != own:  # only a sibling raises the tier above this row's own (a rejected request is not one)
             out["hint"] = (

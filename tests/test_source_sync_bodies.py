@@ -227,3 +227,105 @@ def test_sharing_a_new_source_marks_it(monkeypatch):
         types.SimpleNamespace(praxic=False), "s", "p", "t", "document", "shared", {}, None
     )
     assert res["registered"] is True and _marked(conn)
+
+
+# ── 1.20.3 sweep ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_candidate_that_keeps_failing_does_not_starve_the_others(tmp_path):
+    """The failures counted against --limit and came first on every run: 5 persistent failers meant nothing else was ever
+    reached. A failure is remembered for six hours and skipped, so the next run moves on."""
+    conn = _store(
+        tmp_path,
+        [(f"bad{i}", "shared", 0, "t", {"auto_body": True}) for i in range(5)]
+        + [("good", "shared", 0, "t", {"auto_body": True})],
+    )
+    remote = [_remote(f"bad{i}") for i in range(5)] + [_remote("good")]
+    state = tmp_path / "failed.json"
+    calls = []
+
+    def push(u, k, cu, c, m, replace=False):
+        calls.append(cu)
+        return {"pushed": cu == "good"} if cu == "good" else {"pushed": False, "status": 403, "error": "HTTP 403"}
+
+    with (
+        patch.object(rc, "_push_source_body_to_cortex", side_effect=push),
+        patch.object(rc, "_patch_file_body_hash", return_value={"sent": True}),
+    ):
+        first = rc.sync_bodies(conn, "http://c", "k", remote, limit=5, state_path=state, now=1000.0)
+        second = rc.sync_bodies(conn, "http://c", "k", remote, limit=5, state_path=state, now=1000.0 + 3600)
+        later = rc.sync_bodies(conn, "http://c", "k", remote, limit=5, state_path=state, now=1000.0 + 7 * 3600)
+    assert first["pushed"] == 0 and len(first["failed"]) == 5  # the five failers filled the limit
+    assert second["pushed"] == 1 and second["failed"] == []  # an hour later they are skipped and the good one goes
+    assert later["failed"] != [] or len(calls) > 6  # after six hours they are tried again
+
+
+def test_a_file_that_grew_since_registration_is_not_read_past_the_cap(tmp_path, monkeypatch):
+    f = tmp_path / "grew.md"
+    f.write_bytes(b"x" * 500)
+    row = {"canonical_path": str(f), "size_bytes": 10, "mime_type": "text/markdown", "source_type": "document"}
+    monkeypatch.setattr(rc, "_SMALL_BODY_THRESHOLD", 100)
+    monkeypatch.setattr(rc, "_learned_limit", None)
+    with patch.object(rc, "_push_source_body_to_cortex", side_effect=AssertionError("an over-cap file was sent")):
+        assert rc._maybe_push_small_body("http://c", "k", "cx", row, replace=True) is None
+
+
+def test_the_marker_reports_whether_it_was_written_and_merges_atomically(tmp_path):
+    conn = _store(tmp_path, [("a", "shared", 0, "t", {"keep": 1}), ("b", "shared", 0, "t", None)])
+    assert rc.mark_auto_body(conn, "a") is True and rc.mark_auto_body(conn, "a") is True  # idempotent: still written
+    assert rc.mark_auto_body(conn, "no-such-row") is False
+    meta = json.loads(conn.execute("SELECT source_metadata FROM epistemic_sources WHERE id = 'a'").fetchone()[0])
+    assert meta == {"keep": 1, "auto_body": True}
+    conn.close()
+    assert rc.mark_auto_body(conn, "b") is False  # a closed database: said, not swallowed silently
+
+
+def test_a_row_with_a_retained_body_but_no_hash_is_held_for_every_purpose(tmp_path):
+    """The held map counts retained_at as a body; sync_candidates must agree, or a marked row is re-sent forever."""
+    conn = _store(tmp_path, [("a", "shared", 0, "t", {"auto_body": True})])
+    assert rc.sync_candidates(conn, [_remote("a", retained_at="2026-12-01")]) == []
+
+
+@pytest.mark.parametrize("behind", ["false", "true", 1, "yes", None, 0])
+def test_only_a_real_true_from_cortex_means_behind(tmp_path, behind):
+    conn = _store(tmp_path, [("a", "shared", 0, "same", None)])
+    picked = rc.sync_candidates(conn, [_remote("a", body_hash=_sha("same"), body_behind=behind)])
+    assert picked == []  # the hash says current; a string, a number or a missing flag is not the boolean true
+
+
+def test_behind_without_a_body_hash_is_not_a_replacement(tmp_path):
+    conn = _store(tmp_path, [("a", "shared", 0, "t", None)])
+    assert rc.sync_candidates(conn, [_remote("a", body_behind=True)]) == []  # nothing held, so nothing to replace
+
+
+# ── the marker is written before Cortex is asked, so a share made while Cortex is down is still retried ─────────────────
+
+
+def test_source_add_marks_a_shared_source_before_anything_reaches_cortex():
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    conn = _marker_db()
+    conn.execute("UPDATE epistemic_sources SET cortex_uuid = NULL")
+    alc._mark_if_shared(conn, "s", "shared")
+    assert _marked(conn)
+    local = _marker_db()
+    alc._mark_if_shared(local, "s", "local")
+    assert not _marked(local)  # a local source is never marked
+
+
+def test_a_visibility_change_marks_even_when_cortex_refuses_or_has_no_row(monkeypatch):
+    from empirica.cli.command_handlers import graph_commands as gc
+
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "k"))
+    refused = _marker_db()
+    monkeypatch.setattr(gc, "_patch_json", lambda url, key, body: (503, {"error": "down"}))
+    gc._source_visibility_to_cortex(refused.cursor(), "s", "shared")
+    assert _marked(refused)
+    unregistered = _marker_db()
+    unregistered.execute("UPDATE epistemic_sources SET cortex_uuid = NULL")
+    gc._source_visibility_to_cortex(unregistered.cursor(), "s", "shared")
+    assert _marked(unregistered)
+    no_creds = _marker_db()
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: (None, None))
+    gc._source_visibility_to_cortex(no_creds.cursor(), "s", "shared")
+    assert _marked(no_creds)

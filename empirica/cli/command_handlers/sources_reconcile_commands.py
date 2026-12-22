@@ -135,6 +135,10 @@ def _file_sha256(path: str | None) -> str | None:
         return None
 
 
+def _body_cap() -> int:
+    return min(_SMALL_BODY_THRESHOLD, _learned_limit) if _learned_limit else _SMALL_BODY_THRESHOLD
+
+
 def _body_skip_reason(row: dict) -> str | None:
     """Why this source's body cannot be sent, or None when it can: the one rule the real push and the dry run share, so
     the listing a person reviews is what the push then does (goal a6bdeaa1)."""
@@ -236,6 +240,8 @@ def _maybe_push_small_body(
 
         p = resolve(str(path).replace("file://", ""))
         if p is None or not p.is_file():
+            return None
+        if p.stat().st_size > _body_cap():  # size_bytes is the size at registration: a file that grew is not read whole
             return None
         content = p.read_bytes()
     except OSError:
@@ -618,28 +624,23 @@ def _check_body_current(out: dict, sid: str, path: str | None, body_hash: str) -
         out["stale_ids"].append(sid)
 
 
-def mark_auto_body(db_conn, source_id: str) -> None:
+def mark_auto_body(db_conn, source_id: str) -> bool:
     """Record that this source was shared since bodies travel by themselves (source_metadata.auto_body). It is what tells a
-    share-time upload that left no body (to retry) from the old default-shared backlog (which stays a reviewed run). Merged into
-    the row's metadata, idempotent, never raises."""
+    share-time upload that left no body (to retry) from the old default-shared backlog (which stays a reviewed run). One atomic
+    UPDATE (json_set), so another writer of source_metadata is not clobbered; a column that is not a JSON object starts afresh.
+    True when the row now carries the marker, False when it could not be written (no such row, a closed or locked database):
+    said, not swallowed. Never raises."""
     try:
-        row = db_conn.execute("SELECT source_metadata FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()
-        if row is None:
-            return
-        raw = row[0] if not hasattr(row, "keys") else row["source_metadata"]
-        try:
-            meta = json.loads(raw) if raw else {}
-        except ValueError:
-            meta = {}
-        if not isinstance(meta, dict):
-            meta = {}
-        if meta.get("auto_body") is True:
-            return
-        meta["auto_body"] = True
-        db_conn.execute("UPDATE epistemic_sources SET source_metadata = ? WHERE id = ?", (json.dumps(meta), source_id))
+        cur = db_conn.execute(
+            "UPDATE epistemic_sources SET source_metadata = json_set("
+            "CASE WHEN json_valid(source_metadata) AND json_type(source_metadata) = 'object' THEN source_metadata ELSE '{}' END, "
+            "'$.auto_body', json('true')) WHERE id = ?",
+            (source_id,),
+        )
         db_conn.commit()
+        return cur.rowcount > 0
     except Exception:
-        return
+        return False
 
 
 def sync_candidates(db_conn, remote_rows: list[dict] | None) -> list[dict]:
@@ -678,33 +679,78 @@ def sync_candidates(db_conn, remote_rows: list[dict] | None) -> list[dict]:
             meta = {}
         marked = isinstance(meta, dict) and meta.get("auto_body") is True
         body_hash = listed.get("body_hash")
+        has_body = bool(
+            body_hash or listed.get("retained_at")
+        )  # the same test as _catalogue_held: a retained body is held
         held = {cu: str(body_hash)} if body_hash else None
-        stale = bool(listed.get("body_behind")) or (held is not None and _held_state(cu, row, held) == "stale")
+        stale = bool(body_hash) and (
+            listed.get("body_behind") is True or (held is not None and _held_state(cu, row, held) == "stale")
+        )
         if stale:
             picked.append({"cortex_uuid": cu, "row": row, "replace": True})
-        elif not body_hash and (listed.get("body_wanted_at") or marked):
+        elif not has_body and (listed.get("body_wanted_at") or marked):
             picked.append({"cortex_uuid": cu, "row": row, "replace": False})
     return picked
 
 
-def sync_bodies(db_conn, cortex_url, api_key, remote_rows: list[dict] | None, limit: int = 5) -> dict:
+_SYNC_RETRY_AFTER = 6 * 3600  # a body that failed is not tried again for this long
+
+
+def _load_failed(state_path) -> dict[str, float]:
+    try:
+        raw = json.loads(Path(state_path).read_text()) if state_path else {}
+        return {str(k): float(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _save_failed(state_path, failed: dict[str, float]) -> None:
+    if not state_path:
+        return
+    try:
+        Path(state_path).write_text(json.dumps(failed))
+    except OSError:
+        return
+
+
+def sync_bodies(
+    db_conn,
+    cortex_url,
+    api_key,
+    remote_rows: list[dict] | None,
+    limit: int = 5,
+    state_path=None,
+    now: float | None = None,
+) -> dict:
     """Send what sync_candidates picks, at most ``limit`` per run, then the file's current hash for held bodies. One failure never
-    stops the rest. Returns {pushed, replaced, failed: [{id, error}], remaining, file_hashes_sent}."""
-    picked = sync_candidates(db_conn, remote_rows)
+    stops the rest, and a body that failed is remembered (``state_path``, a small JSON file) and skipped for six hours: failures
+    counted against ``limit`` and came first on every run, so a few persistent ones (a 403, a 413) starved everything behind them.
+    Returns {pushed, replaced, failed: [{id, error}], remaining, skipped_recent_failures, file_hashes_sent}."""
+    import time as _time
+
+    moment = _time.time() if now is None else now
+    failed_before = _load_failed(state_path)
+    recent = {k for k, ts in failed_before.items() if moment - ts < _SYNC_RETRY_AFTER}
+    picked = [p for p in sync_candidates(db_conn, remote_rows) if p["cortex_uuid"] not in recent]
     out: dict = {
         "pushed": 0,
         "replaced": 0,
         "failed": [],
         "remaining": max(0, len(picked) - limit),
+        "skipped_recent_failures": len(recent),
         "file_hashes_sent": 0,
     }
+    failed_now = {k: ts for k, ts in failed_before.items() if moment - ts < _SYNC_RETRY_AFTER}
     for item in picked[:limit]:
         result = _maybe_push_small_body(cortex_url, api_key, item["cortex_uuid"], item["row"], replace=item["replace"])
         if result and result.get("pushed"):
             out["pushed"] += 1
             out["replaced"] += 1 if item["replace"] else 0
+            failed_now.pop(item["cortex_uuid"], None)
         else:
             out["failed"].append({"id": item["cortex_uuid"], "error": (result or {}).get("error") or "not sent"})
+            failed_now[item["cortex_uuid"]] = moment
+    _save_failed(state_path, failed_now)
     for update in file_hash_updates(db_conn, remote_rows)[:limit]:
         if _patch_file_body_hash(cortex_url, api_key, update["cortex_uuid"], update["file_body_hash"]).get("sent"):
             out["file_hashes_sent"] += 1
@@ -729,7 +775,10 @@ def _run_sync_bodies(args, output) -> int:
         return 1
     db = SessionDatabase()
     try:
-        result = sync_bodies(db.conn, cortex_url, api_key, remote_rows, limit=int(getattr(args, "limit", None) or 5))
+        state = Path(db.db_path).parent.parent / "source_sync_failed.json" if getattr(db, "db_path", None) else None
+        result = sync_bodies(
+            db.conn, cortex_url, api_key, remote_rows, limit=int(getattr(args, "limit", None) or 5), state_path=state
+        )
     finally:
         db.close()
     _emit(output, {"ok": not result["failed"], "sync": result})

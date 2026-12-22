@@ -2938,6 +2938,9 @@ def handle_source_add_command(args):
             ),
         )
         db.conn.commit()
+        _mark_if_shared(
+            db.conn, source_id, visibility
+        )  # before Cortex is asked: a share made while it is down is retried
         _record_predicted_importance(db, source_id, args)
         try:  # tie it to the goal in play, as an artifact is (goal cbdb24d9)
             in_play = _resolve_goal_for_artifact(
@@ -3178,6 +3181,17 @@ def _upsert_media_to_cortex(
         return {"pushed": False, "status": e.code, "error": err}
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         return {"pushed": False, "error": f"{type(e).__name__}: {e}"}
+
+
+def _mark_if_shared(db_conn, source_id: str, visibility: str) -> None:
+    """Mark a source shared at a tier that reaches Cortex (source_metadata.auto_body), before anything is sent: the marker is what
+    lets the automatic sync retry an upload that failed, and tells it from the old default-shared backlog."""
+    from empirica.data.visibility import source_reaches_cortex
+
+    if source_reaches_cortex(visibility):
+        from empirica.cli.command_handlers import sources_reconcile_commands as _sr
+
+        _sr.mark_auto_body(db_conn, source_id)
 
 
 def _register_shared_source_if_applicable(

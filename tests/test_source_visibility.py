@@ -350,3 +350,26 @@ def test_normalize_visibility_invariants():
     # Critical: bogus must NOT promote to 'public'
     for bogus in (None, "", "x", "pub", "secret"):
         assert normalize_visibility(bogus) != "public"
+
+
+# ── 1.20.3 sweep: the marker is set by the handler itself, before Cortex is asked ───────────────────────────────────────────
+
+
+def _read_marker(db_path: Path, source_id: str) -> bool:
+    conn = sqlite3.connect(str(db_path))
+    try:
+        raw = conn.execute("SELECT source_metadata FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()[0]
+    finally:
+        conn.close()
+    return bool(raw) and json.loads(raw).get("auto_body") is True
+
+
+@pytest.mark.parametrize("tier, marked", [("shared", True), ("public", True), ("local", False)])
+def test_source_add_marks_what_reaches_cortex_even_with_no_cortex_sign_in(fake_db, capsys, monkeypatch, tier, marked):
+    """A share made while Cortex is unreachable (or before any sign-in) is still a share: marked, so the automatic sync retries
+    it once Cortex answers; a local source is never marked."""
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.projects_commands._resolve_cortex_config", lambda args: (None, None)
+    )
+    rc, payload = _run_handler(_make_args(visibility=tier), capsys, fake_db)
+    assert rc == 0 and _read_marker(fake_db, payload["source_id"]) is marked
