@@ -3191,7 +3191,13 @@ def _mark_if_shared(db_conn, source_id: str, visibility: str) -> None:
     if source_reaches_cortex(visibility):
         from empirica.cli.command_handlers import sources_reconcile_commands as _sr
 
-        _sr.mark_auto_body(db_conn, source_id)
+        if not _sr.mark_auto_body(db_conn, source_id):
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "source %s: the auto-sync marker could not be written; a failed upload will not be retried",
+                source_id[:8],
+            )
 
 
 def _register_shared_source_if_applicable(

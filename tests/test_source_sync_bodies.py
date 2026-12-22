@@ -329,3 +329,45 @@ def test_a_visibility_change_marks_even_when_cortex_refuses_or_has_no_row(monkey
     monkeypatch.setattr(gc, "_cortex_creds", lambda: (None, None))
     gc._source_visibility_to_cortex(no_creds.cursor(), "s", "shared")
     assert _marked(no_creds)
+
+
+# ── 1.20.3 second pass ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_failure_memory_lives_in_the_practice_or_nowhere():
+    from pathlib import Path
+
+    standard = types_ns("/work/p/.empirica/sessions/sessions.db")
+    assert rc._failure_memory_path(standard) == Path("/work/p/.empirica/source_sync_failed.json")
+    for odd in (
+        "/data/sessions.db",
+        "/tmp/x.db",
+        "/work/p/sessions/sessions.db",
+        "/work/p/.empirica/other/sessions.db",
+    ):
+        assert rc._failure_memory_path(types_ns(odd)) is None  # never a file outside a practice's own .empirica
+    assert rc._failure_memory_path(types_ns(None)) is None
+
+
+def types_ns(db_path):
+    import types
+
+    return types.SimpleNamespace(db_path=db_path)
+
+
+def test_a_clock_that_stepped_back_does_not_pin_a_failure(tmp_path):
+    conn = _store(tmp_path, [("a", "shared", 0, "t", {"auto_body": True})])
+    state = tmp_path / "failed.json"
+    state.write_text(json.dumps({"a": 10_000.0 + 3600, "b": "Infinity", "c": float("nan")}))  # an entry from the future
+    sent = []
+    with (
+        patch.object(
+            rc,
+            "_push_source_body_to_cortex",
+            side_effect=lambda u, k, cu, c, m, replace=False: sent.append(cu) or {"pushed": True},
+        ),
+        patch.object(rc, "_patch_file_body_hash", return_value={"sent": True}),
+    ):
+        out = rc.sync_bodies(conn, "http://c", "k", [_remote("a")], limit=5, state_path=state, now=10_000.0)
+    assert sent == ["a"] and out["pushed"] == 1  # a timestamp in the future is not 'recent'
+    assert json.loads(state.read_text()) == {}  # and the bad entries are dropped

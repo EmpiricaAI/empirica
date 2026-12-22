@@ -78,3 +78,49 @@ def test_the_parser_has_the_flag():
 
     args = create_argument_parser().parse_args(["update-artifacts", "-", "--project-id", "other"])
     assert args.project_id == "other"
+
+
+# ── 1.20.3 second pass: re-asserting a tier is not a share (the old default-shared backlog stays a reviewed run) ────────────
+
+
+def _sources_db(tmp_path, rows):
+    path = tmp_path / "src" / ".empirica" / "sessions" / "sessions.db"
+    path.parent.mkdir(parents=True)
+    db = SessionDatabase(db_path=str(path))
+    for sid, vis in rows:
+        db.conn.execute(
+            "INSERT INTO epistemic_sources (id, project_id, source_type, title, visibility, discovered_at) "
+            "VALUES (?, 'p', 'document', 't', ?, 0)",
+            (sid, vis),
+        )
+    db.conn.commit()
+    db.close()
+    return path
+
+
+def _marker(path, sid) -> bool:
+    import sqlite3
+
+    with sqlite3.connect(path) as conn:
+        raw = conn.execute("SELECT source_metadata FROM epistemic_sources WHERE id = ?", (sid,)).fetchone()[0]
+    return bool(raw) and json.loads(raw).get("auto_body") is True
+
+
+def test_reasserting_the_tier_a_source_already_has_does_not_mark_it_but_a_real_change_does(tmp_path, monkeypatch):
+    from empirica.cli.command_handlers import graph_commands as gc
+
+    path = _sources_db(tmp_path, [("old-default-shared", "shared"), ("was-local", "local")])
+    monkeypatch.setattr(alc, "_get_db_for_project", lambda name: SessionDatabase(db_path=str(path)))
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: (None, None))
+    _rc, out = _run(
+        {
+            "updates": [
+                {"type": "source", "id": "old-default-shared", "visibility": "shared"},  # the same tier: not a share
+                {"type": "source", "id": "was-local", "visibility": "shared"},  # a real change
+            ]
+        },
+        **{"project_id": "src"},
+    )
+    assert out["updated"] >= 1, out
+    assert _marker(path, "old-default-shared") is False
+    assert _marker(path, "was-local") is True

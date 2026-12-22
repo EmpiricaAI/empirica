@@ -3019,6 +3019,26 @@ def _source_visibility_to_cortex(cursor, sid: str, visibility: str) -> dict | No
     return {"cortex": "failed", "error": error, "hint": f"Cortex still has the old visibility for {cuuid}: {error}"}
 
 
+def _prior_source_tier(cursor, atype: str, aid: str) -> str | None:
+    """A source's tier before an update, for telling a real change from a re-assertion; None for anything else."""
+    if atype != "source":
+        return None
+    from empirica.data.visibility import normalize_source_visibility
+
+    row = cursor.execute("SELECT visibility FROM epistemic_sources WHERE id = ?", (aid,)).fetchone()
+    return normalize_source_visibility(row[0]) if row and row[0] else None
+
+
+def _source_tier_changed(changed, atype: str, item: dict, prior: str | None) -> bool:
+    """True when this update moved a source to a different tier. Re-asserting the tier it already has is not a share: it would mark
+    an old default-shared source for automatic upload, and the old backlog stays a reviewed run (David 2026-12-21)."""
+    if not (changed and atype == "source" and item.get("visibility")):
+        return False
+    from empirica.data.visibility import normalize_source_visibility
+
+    return normalize_source_visibility(item["visibility"]) != prior
+
+
 def _tell_cortex_visibility(cursor, changes: list[tuple[str, str]], errors: list) -> list[dict]:
     """Each changed source's visibility, told to Cortex; a change Cortex did not take is also an error line."""
     from empirica.data.visibility import normalize_source_visibility as normalize_visibility
@@ -3129,11 +3149,10 @@ def handle_update_artifacts_command(args):
                     errors.append(f"{atype}: {id_error}")
                     continue
 
+                prior_tier = _prior_source_tier(cursor, atype, aid)
                 changed = _apply_session_row(cursor, atype, aid, item, errors, rejected_report)
                 updated += changed
-                vis_changes += [(aid, item.get("visibility"))] * bool(
-                    changed and atype == "source" and item.get("visibility")
-                )
+                vis_changes += [(aid, item.get("visibility"))] * _source_tier_changed(changed, atype, item, prior_tier)
             db.conn.commit()
             cortex_sync = _tell_cortex_visibility(
                 cursor, vis_changes, errors

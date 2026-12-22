@@ -696,6 +696,18 @@ def sync_candidates(db_conn, remote_rows: list[dict] | None) -> list[dict]:
 _SYNC_RETRY_AFTER = 6 * 3600  # a body that failed is not tried again for this long
 
 
+def _failure_memory_path(db) -> Path | None:
+    """<practice>/.empirica/source_sync_failed.json for a store at <practice>/.empirica/sessions/*.db, else None: EMPIRICA_SESSION_DB can
+    point a store anywhere, and a path derived from an unusual layout would land outside the practice or be shared between runs."""
+    raw = getattr(db, "db_path", None)
+    if not raw:
+        return None
+    store = Path(raw)
+    if store.parent.name == "sessions" and store.parent.parent.name == ".empirica":
+        return store.parent.parent / "source_sync_failed.json"
+    return None
+
+
 def _load_failed(state_path) -> dict[str, float]:
     try:
         raw = json.loads(Path(state_path).read_text()) if state_path else {}
@@ -730,7 +742,8 @@ def sync_bodies(
 
     moment = _time.time() if now is None else now
     failed_before = _load_failed(state_path)
-    recent = {k for k, ts in failed_before.items() if moment - ts < _SYNC_RETRY_AFTER}
+    # 0 <= age < six hours: a stamp from the future (a clock that stepped back) or a non-finite one is not 'recent'
+    recent = {k for k, ts in failed_before.items() if 0 <= moment - ts < _SYNC_RETRY_AFTER}
     picked = [p for p in sync_candidates(db_conn, remote_rows) if p["cortex_uuid"] not in recent]
     out: dict = {
         "pushed": 0,
@@ -740,7 +753,7 @@ def sync_bodies(
         "skipped_recent_failures": len(recent),
         "file_hashes_sent": 0,
     }
-    failed_now = {k: ts for k, ts in failed_before.items() if moment - ts < _SYNC_RETRY_AFTER}
+    failed_now = {k: failed_before[k] for k in recent}
     for item in picked[:limit]:
         result = _maybe_push_small_body(cortex_url, api_key, item["cortex_uuid"], item["row"], replace=item["replace"])
         if result and result.get("pushed"):
@@ -775,7 +788,7 @@ def _run_sync_bodies(args, output) -> int:
         return 1
     db = SessionDatabase()
     try:
-        state = Path(db.db_path).parent.parent / "source_sync_failed.json" if getattr(db, "db_path", None) else None
+        state = _failure_memory_path(db)
         result = sync_bodies(
             db.conn, cortex_url, api_key, remote_rows, limit=int(getattr(args, "limit", None) or 5), state_path=state
         )
