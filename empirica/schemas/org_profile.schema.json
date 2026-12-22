@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://getempirica.com/schemas/org-profile/0.1.0.json",
+  "$comment": "revision 1. Bumped with every change to this file; a stricter-only change keeps the $id and schema_version. Its SHA-256 is empirica.core.org_profile.SCHEMA_SHA256, so a vendored copy can be checked against a release.",
+  "title": "Empirica organisation profile",
+  "description": "What an organisation is, in the few facts an onboarding interview needs before it proposes practices. Declared by the organisation's admins, never derived from artifacts, and readable by every member. Closed at every level: a field this version does not define is refused, and a new field arrives with a new version. Everything but schema_version is optional; omit what nobody declared. Left out on purpose: goals and a description of the team (free text that tends to carry names and deal terms), and engagements, clients and people (Records and the roster hold them).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version"],
+  "properties": {
+    "schema_version": {
+      "description": "The version of this schema the profile follows.",
+      "enum": ["0.1.0"]
+    },
+    "type": {
+      "description": "company: an organisation of its own. team: a team inside a larger one. evaluation: someone trying Empirica out.",
+      "enum": ["company", "team", "evaluation"]
+    },
+    "size": {
+      "description": "How many people, as a band.",
+      "enum": ["1", "2-10", "11-50", "51-250", "251+"]
+    },
+    "data_location": {
+      "description": "Where the organisation's data has to stay. `other` is a short text, required with where: other and refused with any other value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["where"],
+      "properties": {
+        "where": {
+          "description": "no_restriction: anywhere. eu_eea, uk, switzerland, us: inside that jurisdiction. own_infrastructure: only on machines the organisation runs. undecided: asked, and not known yet. other: none of these; say what in `other`.",
+          "enum": ["no_restriction", "eu_eea", "uk", "switzerland", "us", "own_infrastructure", "undecided", "other"]
+        },
+        "other": { "$ref": "#/$defs/text", "maxLength": 200 }
+      },
+      "if": { "properties": { "where": { "const": "other" } }, "required": ["where"] },
+      "then": { "required": ["other"] },
+      "else": { "properties": { "other": false } }
+    },
+    "roles": {
+      "description": "The kinds of work people do here, as role names (support, bookkeeping). Never people's names.",
+      "type": "array",
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/text", "maxLength": 60 }
+    },
+    "codebases": {
+      "description": "The software the organisation builds, by short name.",
+      "$ref": "#/$defs/names"
+    },
+    "live_systems": {
+      "description": "What runs in production and must not break, by short name.",
+      "$ref": "#/$defs/names"
+    },
+    "systems_of_record": {
+      "description": "Where the authoritative data lives (accounting package, client records), by short name.",
+      "$ref": "#/$defs/names"
+    }
+  },
+  "$defs": {
+    "text": {
+      "description": "Text with at least one visible character and no control character. Written as a search, not an anchored pattern: a Python validator's `$` matches before a final newline.",
+      "type": "string",
+      "pattern": "\\S",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f]" }
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/text", "maxLength": 200 }
+    }
+  }
+}

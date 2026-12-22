@@ -5,6 +5,12 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `empirica/schemas/org_profile.schema.json` (0.1.0) and `empirica.core.org_profile`: the closed schema for what an organisation declares about itself (type, size, data location, roles, codebases, live systems, systems of record), with a published revision and SHA-256 so Cortex can vendor it.
+
 ## [1.20.3] - 2026-12-22
 
 ### Highlights
