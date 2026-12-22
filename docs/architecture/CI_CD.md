@@ -112,6 +112,11 @@ Two image variants per release:
 - `nubaeon/empirica:<version>` + `:latest` from `Dockerfile` (Debian slim)
 - `nubaeon/empirica:<version>-alpine` from `Dockerfile.alpine` (security-hardened)
 
+The job then copies the same images, by digest, to GitHub's registry as `ghcr.io/empiricaai/empirica`, with the
+workflow's own token (`packages: write`, no secret). It runs after Docker Hub, so a failure there cannot keep a
+release from `nubaeon/empirica`. A new package starts private: make it public once in its settings. `release.py
+--verify` pulls both tags the way a stranger would and says so while it is private.
+
 Required secrets:
 - `DOCKERHUB_USERNAME` — Docker Hub login name
 - `DOCKERHUB_TOKEN` — Docker Hub access token with push scope

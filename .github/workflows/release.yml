@@ -9,7 +9,8 @@ name: Release
 #      → publishes empirica to PyPI via OIDC trusted publishing
 #        (no PYPI_API_TOKEN secret needed once trusted publisher is configured
 #        at pypi.org/manage/account/publishing/)
-#      → builds + pushes Docker images (nubaeon/empirica:<tag> + :latest + :<tag>-alpine)
+#      → builds + pushes Docker images (nubaeon/empirica:<tag> + :latest + :<tag>-alpine), then copies them to
+#        ghcr.io/empiricaai/empirica under the same tags
 #      → updates EmpiricaAI/homebrew-tap Formula/empirica.rb
 #      → creates GitHub release with auto-generated notes
 #
@@ -95,6 +96,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write  # ghcr.io/empiricaai/empirica, with the job's own token
 
     steps:
       - uses: actions/checkout@v7
@@ -165,6 +169,26 @@ jobs:
           push: true
           tags: |
             nubaeon/empirica:${{ steps.ver.outputs.version }}-alpine
+
+      # The same images, by digest, on GitHub's registry. After Docker Hub on purpose: nubaeon/empirica is where existing users pull
+      # from, and nothing that goes wrong here may keep a release from them. A new package starts private; `release.py --verify` says
+      # so until it is made public once, in the package's settings.
+      - name: GitHub registry login
+        if: steps.secrets.outputs.skip == 'false'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy the images to GitHub's registry
+        if: steps.secrets.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          for tag in "${VERSION}" latest "${VERSION}-alpine"; do
+            docker buildx imagetools create -t "ghcr.io/empiricaai/empirica:${tag}" "nubaeon/empirica:${tag}"
+          done
 
   # ── Homebrew tap ────────────────────────────────────────────────────
   # Checks out EmpiricaAI/homebrew-tap, updates Formula/empirica.rb with the

@@ -23,6 +23,8 @@ Each release publishes:
 `<version>` is the PyPI version, for example `nubaeon/empirica:1.19.2` or `nubaeon/empirica:1.19.2-alpine`. The
 [release list](https://github.com/EmpiricaAI/empirica/releases) shows them all.
 
+From 1.20.4 the same images are also on GitHub's registry, under the same tags: `ghcr.io/empiricaai/empirica`.
+
 ## Run
 
 The image runs as a non-root user (`empirica`) and keeps its data under `/data/.empirica` (`EMPIRICA_HOME`). Mount a

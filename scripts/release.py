@@ -1401,6 +1401,14 @@ class ReleaseManager:
     def _recovery_hint(missing: list[str], pypi_landed: bool | None, v: str, unknown: bool = False) -> str:
         """What to do about the misses. Republishing races CI, so it is named only when PyPI itself does not list ``v``, and
         never on a check that could not look (1.18.4 sweep: an unreachable index during the wait read as absent)."""
+        if missing and all(
+            n.startswith("GitHub registry") for n in missing
+        ):  # a copy of what Docker Hub has: nothing to republish
+            return (
+                "   Every other channel is fine; do NOT republish. If the package is private, make it public once (github.com/orgs/EmpiricaAI\n"
+                "   -> Packages -> empirica -> Package settings). If a tag is missing, copy it:\n"
+                f"   docker buildx imagetools create -t ghcr.io/empiricaai/empirica:{v} nubaeon/empirica:{v}"
+            )
         pypi_only = all(n.startswith("PyPI") or n.startswith("Install check") for n in missing)
         if unknown and pypi_only:
             return "   A check could not reach its source: that is UNKNOWN, not absent. Re-run --verify; do NOT republish on it."
@@ -1529,6 +1537,9 @@ class ReleaseManager:
                 results.append((f"Docker {tag}", False, "COULD NOT REACH Docker Hub — UNKNOWN, not absent"))
             else:
                 results.append((f"Docker {tag}", code == 200, "present" if code == 200 else f"tag not found ({code})"))
+            ghcr_ok, ghcr_detail = self._ghcr_tag(tag)
+            unknown = unknown or ghcr_ok is None
+            results.append((f"GitHub registry {tag}", bool(ghcr_ok), ghcr_detail))
 
         gh = subprocess.run(
             ["gh", "release", "view", f"v{v}", "--json", "assets", "-q", ".assets|length"],
@@ -1595,6 +1606,38 @@ class ReleaseManager:
                 f"{self._recovery_hint(missing, pypi_landed, v, unknown=unknown)}"
             )
         success(f"All {len(results)} channels carry {v}")
+
+    @staticmethod
+    def _ghcr_tag(tag: str) -> tuple[bool | None, str]:
+        """(can anyone pull ghcr.io/empiricaai/empirica:<tag>, what to say); None when the registry could not be asked. It asks as a
+        stranger does: an anonymous token, then the manifest. The registry refuses that token alike for a private package and
+        for one that was never pushed, so the message names both."""
+        import urllib.error
+        import urllib.request
+
+        repo = "empiricaai/empirica"
+        try:
+            with urllib.request.urlopen(
+                f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull", timeout=15
+            ) as r:
+                token = json.loads(r.read().decode("utf-8", "replace"))["token"]
+            accept = (
+                "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
+            )
+            request = urllib.request.Request(
+                f"https://ghcr.io/v2/{repo}/manifests/{tag}",
+                headers={"Authorization": f"Bearer {token}", "Accept": accept},
+            )
+            with urllib.request.urlopen(request, timeout=15):
+                return True, "present"
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return False, "tag not found (404)"
+            if e.code in (401, 403):
+                return False, f"not pullable by the public ({e.code}): the package is private, or was never pushed"
+            return None, f"the registry answered {e.code} — UNKNOWN, not absent"
+        except Exception:
+            return None, "COULD NOT REACH ghcr.io — UNKNOWN, not absent"
 
     def _verify_install_closure(self, v: str):
         """Resolve `pip install -U empirica` in a throwaway venv and assert it lands on ``v``. Returns (ok, detail); ok is None (skip → WARN)
