@@ -5,6 +5,25 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.3] - 2026-12-22
+
+### Highlights
+
+- **A shared body follows its file.** When the file behind a shared source changes, the text on Cortex is replaced (owner only), and the file's current hash is sent beside it so Cortex's screen can say a body is behind. Audio is kept up to the 50 MB cap; only video stays a pointer.
+- **Shared sources sync by themselves, without publishing the backlog.** At session start `sources-reconcile --sync-bodies` replaces stale bodies, retries uploads that failed at share time and answers Cortex's request for a text. A source shared by the pre-November default, with no body, is never sent unasked.
+- **A closed list of source types.** `source-add --source-type` takes one of 26 listed types (`doc` becomes `document`, `url` becomes `web`); an unknown spelling is refused with the list.
+
+### Added
+
+- `empirica sources-reconcile --sync-bodies [--limit N]`: the automatic path on its own, bounded per run, started detached by the SessionStart hook at most every 15 minutes and only in a practice that has a shared source on Cortex.
+- `file_hashes` in `sources-reconcile` JSON (`would_send` on a dry run, `sent` and `failed` on `--apply`); `replace` on each entry of `bodies_would_push`.
+- `empirica/data/source_types.py`: the list, the aliases and `normalize_source_type`.
+
+### Changed
+
+- A source shared by `source-add` or by a visibility change to shared is marked (`source_metadata.auto_body`) before its upload is tried, so a failed upload is retried.
+- `--push-bodies` replaces a body Cortex holds that is older than the file, instead of failing with `409 hash_mismatch`.
+
 ## [1.20.2] - 2026-12-21
 
 ### Highlights
