@@ -858,9 +858,9 @@ def _push_body_if_held(source_id: str, held_cache: dict) -> bool | None:
         if "held" not in held_cache:
             held_cache["held"] = rc._catalogue_held(cortex_url, bearer)
         held = held_cache["held"]
-        if held is None or data["cortex_uuid"] not in held:
-            return None
-        pushed = rc._maybe_push_small_body(cortex_url, bearer, data["cortex_uuid"], data)
+        if rc._held_state(data["cortex_uuid"], data, held) != "stale":
+            return None  # not held (not this path's business), or Cortex already holds this text
+        pushed = rc._maybe_push_small_body(cortex_url, bearer, data["cortex_uuid"], data, replace=True)
         return bool(pushed and pushed.get("pushed"))
     except Exception:
         return None

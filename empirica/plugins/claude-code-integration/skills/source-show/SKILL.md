@@ -75,7 +75,7 @@ Showing is one moment in a source's life. The rest, each one command:
 | You read it and judged it | `source-update --source-id <id> --review valid\|stale\|superseded\|irrelevant` |
 | A client asks that a copy not be kept | `source-update --source-id <id> --delete-snapshot --reason "<who, why>"` (the citation stays) |
 | Gone, replaced or wrong | `source-archive --source-id <id> --reason user_deleted\|file_missing\|url_unreachable\|superseded` (`superseded` needs `--target-id`) |
-| Shared sources not on Cortex yet | Since 1.20.2 a source's text goes up by itself when it is shared (source-add or a visibility change). The backlog does not: `sources-reconcile --register-shared`, then review the dry run of `--apply --push-bodies` before running it (up to 50 MB; audio and video stay links). It sends to Cortex: say so first |
+| Shared sources not on Cortex yet | Since 1.20.2 a source's text goes up by itself when it is shared (source-add or a visibility change), and since 1.20.3 a body that falls behind its file is replaced, a share-time upload that failed is retried and a text Cortex is asked for is sent: `empirica sources-reconcile --sync-bodies`, started at session start. The old default-shared backlog does not go by itself: `sources-reconcile --register-shared`, then review the dry run of `--apply --push-bodies` before running it, and set what should not be readable to local first. Audio is sent within Cortex's 50 MB cap; only video stays a link. |
 | Old findings cite by text, not by link | `sources-reconcile --backfill-citations` turns them into `sourced_from` edges |
 
 ## Rules

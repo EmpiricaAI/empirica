@@ -97,7 +97,7 @@ def _push_source_body_to_cortex(
     except urllib.error.HTTPError as e:
         if (
             e.code in (409, 413, 415)
-        ):  # too_large carries limit_bytes; pointer_only for audio and video (cortex 2cd39c22); 409 is hash_mismatch: the row's registered hash is not this body's
+        ):  # too_large carries limit_bytes; pointer_only for video (cortex 2cd39c22); 409 is hash_mismatch: the row's registered hash is not this body's
             try:
                 body = json.loads(e.read().decode("utf-8") or "{}")
             except Exception:

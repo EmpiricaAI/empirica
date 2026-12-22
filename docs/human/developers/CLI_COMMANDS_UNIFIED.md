@@ -23,7 +23,7 @@
 > dictionary, then running this script.
 
 **Framework version:** 1.20.3
-**Generated:** 2026-12-22 10:14:37 UTC
+**Generated:** 2026-12-22 10:23:09 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1201,7 +1201,7 @@ Match local sources against the central catalogue by content identity and adopt 
 - `--converge` — optional · flag
   With --apply: PK-swap local ids to the catalogue uuid (destructive one-uuid convergence + edge cascade). Default is a non-destructive alias adopt. Run `empirica rebuild` after --converge to re-point Qdrant.
 - `--push-bodies` — optional · flag
-  With --apply: also upload the BODY of each adopted source (<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; audio and video stay pointers) to cortex via POST /v1/sources/{id}/body, so a remote peer can fetch it — sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many catalogue matches it would adopt and push (bodies_pending_adoption). A body Cortex holds that is older than the file is REPLACED (owner only, X-Replace-Body), and the file's current hash is sent beside it.
+  With --apply: also upload the BODY of each adopted source (<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; only video stays a pointer) to cortex via POST /v1/sources/{id}/body, so a remote peer can fetch it — sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many catalogue matches it would adopt and push (bodies_pending_adoption). A body Cortex holds that is older than the file is REPLACED (owner only, X-Replace-Body), and the file's current hash is sent beside it.
 - `--project-id` — optional
   Project UUID (auto-derived from active session when omitted)
 - `--cortex-url` — optional

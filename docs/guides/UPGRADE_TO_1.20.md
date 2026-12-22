@@ -122,4 +122,14 @@ backlog stays a reviewed `sources-reconcile --apply --push-bodies` run, whose dr
 UTC); the workflow protocol schema is 0.5.0 with an optional `cockpit` section, and `provision-practice --from-protocol
 --cockpit-profile` builds the cockpit from it. Older 0.3.0 and 0.4.0 protocols stay valid.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0, 1.20.1 and 1.20.2.
+---
+
+## In 1.20.3
+
+Nothing to run by hand. Visible changes: a shared source whose file changes has its text on Cortex replaced (and the file's current
+hash sent beside it); a share-time upload that failed is retried; at session start `empirica sources-reconcile --sync-bodies`
+runs once in the background, at most every 15 minutes, and only in a practice with a shared source on Cortex: it never sends the old
+default-shared backlog, which stays a reviewed `--apply --push-bodies` run. Audio is sent up to Cortex's 50 MB cap (only video stays a
+link). `source-add --source-type` takes a closed list (`doc` becomes `document`); an unknown spelling is refused with the list.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.3.

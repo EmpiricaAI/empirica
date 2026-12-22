@@ -467,3 +467,54 @@ def test_sending_a_file_hash_is_a_patch_of_that_one_field(monkeypatch):
         and seen["url"].endswith("/v1/sources/cx1")
         and seen["body"] == {"file_body_hash": "a" * 64}
     )
+
+
+# ── 1.20.3 sweep: sources-check --apply refreshes a held body that is behind its file (it hit 409 before) ──────────────────
+
+
+def _check_world(tmp_path, monkeypatch, *, held, text="current text"):
+    import types
+
+    from empirica.cli.command_handlers import sources_check_commands as sc
+
+    f = tmp_path / "doc.md"
+    f.write_text(text)
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, size_bytes INTEGER, canonical_path TEXT, mime_type TEXT, "
+        "source_type TEXT, visibility TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO epistemic_sources VALUES ('s', 'cu', ?, ?, 'text/markdown', 'document', 'shared')",
+        (len(text), str(f)),
+    )
+
+    class DB:
+        def __init__(self):
+            self.conn = conn
+
+        def close(self):
+            pass
+
+    calls = []
+    monkeypatch.setattr("empirica.data.session_database.SessionDatabase", DB)
+    monkeypatch.setattr(
+        "empirica.cli.command_handlers.projects_commands._resolve_cortex_config", lambda a: ("https://c", "k")
+    )
+    monkeypatch.setattr(rc, "_catalogue_held", lambda u, k: held)
+    monkeypatch.setattr(
+        rc, "_maybe_push_small_body", lambda u, k, cu, row, replace=False: calls.append(replace) or {"pushed": True}
+    )
+    return sc, calls, types
+
+
+def test_a_held_body_behind_its_file_is_replaced_by_the_refresh(tmp_path, monkeypatch):
+    sc, calls, _ = _check_world(tmp_path, monkeypatch, held={"cu": _sha("an older upload")})
+    assert sc._push_body_if_held("s", {}) is True and calls == [True]
+
+
+def test_a_current_body_and_an_unheld_one_are_left_alone(tmp_path, monkeypatch):
+    sc, calls, _ = _check_world(tmp_path, monkeypatch, held={"cu": _sha("current text")})
+    assert sc._push_body_if_held("s", {}) is None and calls == []  # already holds this text
+    sc, calls, _ = _check_world(tmp_path, monkeypatch, held={})
+    assert sc._push_body_if_held("s", {}) is None and calls == []  # not held: not this path's business

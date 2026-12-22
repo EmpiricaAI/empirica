@@ -1829,7 +1829,7 @@ def add_checkpoint_parsers(subparsers):
         help=(
             "With --apply: also upload the BODY of each adopted source "
             "(<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; "
-            "audio and video stay pointers) to cortex via "
+            "only video stays a pointer) to cortex via "
             "POST /v1/sources/{id}/body, so a remote peer can fetch it — "
             "sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies "
             "a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many "

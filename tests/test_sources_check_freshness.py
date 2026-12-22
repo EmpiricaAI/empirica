@@ -55,7 +55,8 @@ def test_apply_refreshes_each_changed_source(tmp_path, capsys):
     assert refreshed == ["s-plan"] and out["changed"][0]["refreshed"] is True
 
 
-def test_a_refresh_pushes_a_body_only_where_cortex_already_holds_one(monkeypatch):
+def test_a_refresh_pushes_a_body_only_where_cortex_already_holds_one(monkeypatch, tmp_path):
+    import hashlib
     import sqlite3
 
     import empirica.data.session_database as sdb
@@ -67,11 +68,14 @@ def test_a_refresh_pushes_a_body_only_where_cortex_already_holds_one(monkeypatch
         "CREATE TABLE epistemic_sources (id TEXT, cortex_uuid TEXT, size_bytes INT, canonical_path TEXT, "
         "mime_type TEXT, source_type TEXT, visibility TEXT)"
     )
+    doc = tmp_path / "a.md"
+    doc.write_text("the text now")
     rows = [("local", "c-local", "local"), ("held", "c-held", "shared"), ("notheld", "c-new", "shared")]
     for sid, cuuid, vis in rows:
         conn.execute(
-            "INSERT INTO epistemic_sources VALUES (?, ?, 10, 'docs/a.md', 'text/markdown', 'doc', ?)", (sid, cuuid, vis)
+            "INSERT INTO epistemic_sources VALUES (?, ?, 10, ?, 'text/markdown', 'doc', ?)", (sid, cuuid, str(doc), vis)
         )
+    older = hashlib.sha256(b"the text before the edit").hexdigest()  # what Cortex holds: behind the file
 
     class FakeDB:
         def __init__(self):
@@ -83,13 +87,15 @@ def test_a_refresh_pushes_a_body_only_where_cortex_already_holds_one(monkeypatch
     pushed = []
     monkeypatch.setattr(sdb, "SessionDatabase", FakeDB)
     monkeypatch.setattr(projects_commands, "_resolve_cortex_config", lambda a: ("https://cortex.invalid", "k"))
-    monkeypatch.setattr(rc, "_catalogue_held", lambda u, k: {"c-held", "c-local"})
-    monkeypatch.setattr(rc, "_maybe_push_small_body", lambda u, k, c, d: pushed.append(c) or {"pushed": True})
+    monkeypatch.setattr(rc, "_catalogue_held", lambda u, k: {"c-held": older, "c-local": older})
+    monkeypatch.setattr(
+        rc, "_maybe_push_small_body", lambda u, k, c, d, replace=False: pushed.append((c, replace)) or {"pushed": True}
+    )
     cache: dict = {}
     assert sc._push_body_if_held("local", cache) is None  # a local source never leaves the machine
     assert sc._push_body_if_held("notheld", cache) is None  # Cortex has no body for it: nothing new is sent
     assert sc._push_body_if_held("held", cache) is True
-    assert pushed == ["c-held"]
+    assert pushed == [("c-held", True)]  # a body Cortex holds that is behind the file is REPLACED (it was a 409 before)
 
 
 def test_a_refresh_that_fails_under_apply_fails_the_check(tmp_path, capsys):
