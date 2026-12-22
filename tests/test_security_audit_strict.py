@@ -89,10 +89,12 @@ def test_kev_empirica_cve_fails_even_if_waived(monkeypatch):
 # ── shared waiver source ──────────────────────────────────────────────────────
 
 
-def test_waiver_source_empty_by_default():
-    assert waivers.CVE_WAIVERS == []
-    assert waivers.waived_ids() == set()
-    assert waivers.is_waived(["CVE-2026-9999"]) is False
+def test_the_waiver_source_holds_only_the_reviewed_entries():
+    # one active, reviewed waiver (see tests/test_security_waivers.py); anything else must come with its own review
+    assert [w["id"] for w in waivers.CVE_WAIVERS] == ["CVE-2026-137940"]
+    assert waivers.waived_ids() == {"CVE-2026-137940"}
+    assert waivers.is_waived(["CVE-2026-137940"]) is True
+    assert waivers.is_waived(["CVE-2026-9999"]) is False  # anything not listed is still refused
 
 
 def test_is_waived_matches_id_or_alias():

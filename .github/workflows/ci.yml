@@ -167,7 +167,9 @@ jobs:
         continue-on-error: true  # informational; doesn't gate merge yet
 
       - name: pip-audit (block on CVEs)
-        run: pip-audit --skip-editable
+        # honors the governed waivers (empirica/core/security/waivers.py), the same list the release gate and security-audit use
+        run: |
+          pip-audit --skip-editable $(python -c "from empirica.core.security.waivers import waived_ids; print(' '.join('--ignore-vuln ' + i for i in sorted(waived_ids())))")
 
       - name: Upload compliance report
         if: always()
