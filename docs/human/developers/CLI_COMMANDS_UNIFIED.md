@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.2
-**Generated:** 2026-12-21 22:08:01 UTC
+**Framework version:** 1.20.3
+**Generated:** 2026-12-22 10:14:37 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1056,7 +1056,7 @@ Register external material as a citable source. Use for any evidence outside the
 - `--description` — optional
   Source description
 - `--source-type` — optional · default=`document`
-  Source type (document, meeting, email, calendar, code, web, design, api, subagent_transcript)
+  Source type, from a closed list (doc becomes document, url becomes web; an unknown value is refused with the list): document, pointer, reference, subagent_transcript, design, article, tool, paper, web, code, email, meeting, calendar, api, media, contact, organization, profile, publication, github_issue, internal_report, data, log, peer_report, blog, engagement_brief
 - `--path` — optional
   File path (for local documents)
 - `--media` — optional
@@ -1201,13 +1201,17 @@ Match local sources against the central catalogue by content identity and adopt 
 - `--converge` — optional · flag
   With --apply: PK-swap local ids to the catalogue uuid (destructive one-uuid convergence + edge cascade). Default is a non-destructive alias adopt. Run `empirica rebuild` after --converge to re-point Qdrant.
 - `--push-bodies` — optional · flag
-  With --apply: also upload the BODY of each adopted source (<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; audio and video stay pointers) to cortex via POST /v1/sources/{id}/body, so a remote peer can fetch it — sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many catalogue matches it would adopt and push (bodies_pending_adoption). Cortex refuses a replacement body for a source whose file changed (409 hash_mismatch): the result names it.
+  With --apply: also upload the BODY of each adopted source (<= EMPIRICA_SMALL_BODY_THRESHOLD, default 50 MB, cortex's own cap; a 413 lowers it for the run; audio and video stay pointers) to cortex via POST /v1/sources/{id}/body, so a remote peer can fetch it — sync-when-small (P2). Best-effort + idempotent (cortex dedupes on body_hash). Without --apply it LISTS the bodies a real run would send (bodies_would_push), those it cannot (bodies_not_sendable, by reason) and how many catalogue matches it would adopt and push (bodies_pending_adoption). A body Cortex holds that is older than the file is REPLACED (owner only, X-Replace-Body), and the file's current hash is sent beside it.
 - `--project-id` — optional
   Project UUID (auto-derived from active session when omitted)
 - `--cortex-url` — optional
   Cortex base URL (default: credentials.yaml / CORTEX_URL env)
 - `--api-key` — optional
   Cortex bearer (default: the OAuth sign-in from `empirica auth login`)
+- `--sync-bodies` — optional · flag
+  The automatic path, on its own: send what is behind its file (a replacement), what Cortex says someone asked for (body_wanted_at), and what a share-time upload left without a body (marked at share time), at most --limit per run, then the files' current hashes. Never the old default-shared backlog (that stays the reviewed --apply --push-bodies run), never a local or archived source. Runs standalone.
+- `--limit` — optional · type=`int` · default=`5`
+  With --sync-bodies: at most this many bodies per run (default 5)
 - `--register-shared` — optional · flag
   One-time convergence: push existing local-only shared/public sources up to cortex's catalogue (POST /v1/sources/register) so they materialize on the shared surface. Skips already-registered rows. Runs standalone (ignores the reconcile flow).
 - `--backfill-citations` — optional · flag

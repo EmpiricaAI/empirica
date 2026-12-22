@@ -449,18 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.2
+## What's New in 1.20.3
 
-- **The cockpit builds itself from a profile.** `provision-practice --from-protocol FILE --cockpit-profile NAME` reads the protocol's new optional `cockpit` section (schema 0.5.0) and writes the profile: a window per tab, each practice started by `claude`, `codex` or `ecodex`. It requests a layout and carries no command, and never replaces an existing profile.
-- **You can see what reached Cortex.** `sources-reconcile` reports, per shared source, whether Cortex lists it, holds its text, shows it at the scope it was shared at, and whether that text is older than the file. The `--push-bodies` dry run lists what it would send.
-- **Onboarding data is published.** The preset and template catalogue is a hash-pinned JSON that Cortex and the Team app read, so the setup form cannot drift from core.
+- **A shared body follows its file.** When the file behind a shared source changes, the text on Cortex is replaced (owner only), and the file's current hash is sent beside it so Cortex's screen can say a body is behind. Audio is kept up to the 50 MB cap; only video stays a pointer.
+- **Shared sources sync by themselves, without publishing the backlog.** At session start `sources-reconcile --sync-bodies` replaces stale bodies, retries uploads that failed at share time and answers Cortex's request for a text. A source shared by the pre-November default, with no body, is never sent unasked.
+- **A closed list of source types.** `source-add --source-type` takes one of 26 listed types (`doc` becomes `document`, `url` becomes `web`); an unknown spelling is refused with the list.
 
-All 13 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.2** — The cockpit builds itself from a profile. `provision-practice --from-protocol FILE --cockpit-profile NAME` reads the protocol's new optional `cockpit` sect…
 - **1.20.1** — Practices waiting on each other are named. `goals-ready --workload` shows one item, ranked first, when a peer's message awaits your reply while your own op…
-- **1.20.0** — The session inbox is a plugin monitor. In Claude Code CLI sessions the plugin runs `empirica mesh tail --here`: nothing to arm, no 30-minute expiry, one fo…
 
 ## What's Coming
 
