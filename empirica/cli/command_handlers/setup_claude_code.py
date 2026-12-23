@@ -1162,6 +1162,19 @@ def _print_ownership_summary(plugin_dir: Path, manifest: dict, modified_owned: l
             print(f"      {name}  (prior copy in {backup}/skills/{name})")
 
 
+def _skills_cortex_now_carries(plugin_dir) -> set[str]:
+    """The skills Cortex's own Claude Code plugin has, when that plugin is switched on. One of them inside Empirica's plugin is an
+    old second copy the bundle once put there: nothing updates it, and a session saw both, the old rules beside the new
+    (2026-12-23). Empty when Cortex's plugin is absent or off, or the settings cannot be read: then the copy is all there is."""
+    try:
+        settings = json.loads((plugin_dir.parents[2] / "settings.json").read_text(encoding="utf-8"))
+        if settings["enabledPlugins"]["cortex@local"] is not True:
+            return set()
+        return {p.parent.name for p in (plugin_dir.parent / "cortex" / "skills").glob("*/SKILL.md")}
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return set()
+
+
 def _snapshot_foreign_skills(source_dir, plugin_dir):
     """Snapshot skill directories the OPEN plugin does not ship — i.e. skills
     installed on top of it by the CORTEX BUNDLE (present in the installed
@@ -1184,7 +1197,8 @@ def _snapshot_foreign_skills(source_dir, plugin_dir):
     # makes retirement expressible.
     previously_owned = set((_read_skill_manifest(plugin_dir).get("skills") or {}).keys())
     retired = previously_owned - shipped
-    foreign = [p for p in installed_skills.iterdir() if p.is_dir() and p.name not in shipped and p.name not in retired]
+    moved = _skills_cortex_now_carries(plugin_dir)
+    foreign = [p for p in installed_skills.iterdir() if p.is_dir() and p.name not in shipped | retired | moved]
     if not foreign:
         return None, []
     import tempfile

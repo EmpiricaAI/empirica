@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `empirica doctor` compares every artifact's visibility with what its notes say, and names a share that came back after it was withdrawn. It used to look only for an unfinished rebuild.
 - Notes are read about 100 times faster by a rebuild and by doctor (one git process for all of them instead of two for each).
 
+### Fixed
+
+- `empirica setup-claude-code` no longer keeps an old copy of a Cortex skill inside Empirica's plugin once Cortex's own plugin has it, so a session does not read old and new rules side by side.
+
 ## [1.20.4] - 2026-12-23
 
 ### Highlights
