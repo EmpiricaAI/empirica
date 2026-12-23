@@ -17,8 +17,8 @@ SCHEMA_VERSION = "0.1.0"
 SCHEMA_ID = f"https://getempirica.com/schemas/org-profile/{SCHEMA_VERSION}.json"
 #: The schema file's revision and its SHA-256: every change to the file bumps the revision in its `$comment` and updates both
 #: here (a test fails otherwise), so a consumer that vendors the file can tell a stale copy from the hash alone.
-SCHEMA_REVISION = 1
-SCHEMA_SHA256 = "97cca6f2e88838a923a41432e38ea0c92063eff1ebde16907594f50870000bb9"
+SCHEMA_REVISION = 2
+SCHEMA_SHA256 = "933e7107433e7660cd1398ce65eca2a670127433d4bb5919dfabb056c607be23"
 
 
 @lru_cache(maxsize=1)

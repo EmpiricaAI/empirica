@@ -78,11 +78,35 @@ def test_each_list_is_bounded_in_length_and_in_text(field, longest):
     assert op.validate(_with(**{field: [{"name": "x"}]}))
 
 
-@pytest.mark.parametrize("bad", ["", "   ", "billing\n", "a\tb", "a\x00b", "a\x7f"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "   ",
+        "\u00a0",
+        "\u200d",
+        "\u200b",
+        "\u2060",
+        "\ufeff",
+        "billing\n",
+        "a\tb",
+        "a\x00b",
+        "a\x7f",
+        "a\x85b",
+        "a\x9bb",
+        "a\u202eb",
+    ],
+)
 def test_blank_text_and_control_characters_are_refused_by_the_schema_alone(bad):
     """No rule lives outside the file, so a consumer that only runs the schema refuses the same profiles."""
     assert list(Draft202012Validator(op.schema()).iter_errors(_with(live_systems=[bad])))
     assert list(Draft202012Validator(op.schema()).iter_errors(_with(data_location={"where": "other", "other": bad})))
+
+
+@pytest.mark.parametrize("good", ["Büro", "会計", "می\u200cخواهم", "R&D 👩\u200d💻", "a b"])
+def test_names_in_any_script_are_accepted(good):
+    """The two joiners stay allowed inside a text: Persian and joined emoji are written with them."""
+    assert op.validate(_with(roles=[good])) == []
 
 
 def test_a_problem_names_the_field_and_a_non_object_is_a_problem():

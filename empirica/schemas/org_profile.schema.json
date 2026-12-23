@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://getempirica.com/schemas/org-profile/0.1.0.json",
-  "$comment": "revision 1. Bumped with every change to this file; a stricter-only change keeps the $id and schema_version. Its SHA-256 is empirica.core.org_profile.SCHEMA_SHA256, so a vendored copy can be checked against a release.",
+  "$comment": "revision 2. Bumped with every change to this file; a stricter-only change keeps the $id and schema_version. Its SHA-256 is empirica.core.org_profile.SCHEMA_SHA256, so a vendored copy can be checked against a release.",
   "title": "Empirica organisation profile",
   "description": "What an organisation is, in the few facts an onboarding interview needs before it proposes practices. Declared by the organisation's admins, never derived from artifacts, and readable by every member. Closed at every level: a field this version does not define is refused, and a new field arrives with a new version. Everything but schema_version is optional; omit what nobody declared. Left out on purpose: goals and a description of the team (free text that tends to carry names and deal terms), and engagements, clients and people (Records and the roster hold them).",
   "type": "object",
@@ -58,10 +58,10 @@
   },
   "$defs": {
     "text": {
-      "description": "Text with at least one visible character and no control character. Written as a search, not an anchored pattern: a Python validator's `$` matches before a final newline.",
+      "description": "Text with at least one visible character, and no control, zero-width-space, text-direction or line-separator character. Two searches, not an anchored pattern: a Python validator's `$` matches before a final newline. The second also removes the characters that Python and ECMAScript disagree on for \\s (U+0085, U+FEFF), so every validator reads the first alike.",
       "type": "string",
-      "pattern": "\\S",
-      "not": { "pattern": "[\\u0000-\\u001f\\u007f]" }
+      "pattern": "[^\\s\\u200c\\u200d]",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]" }
     },
     "names": {
       "type": "array",
