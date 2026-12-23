@@ -993,35 +993,55 @@ def _with_clash_notice(context: str) -> str:
 
 
 _PLATFORM_NOTICES = None  # the running fetch's result function, once _start_platform_notices has started one
+_NOTICES_WAIT_FOR_SIGN_IN = False  # the stored sign-in had expired when this hook started
+
+
+def _stored_cortex_sign_in() -> tuple[str, str]:
+    """(token, url) of the stored sign-in while it is valid, else ("", url). Never renews it: that can take 15 s against a server
+    that does not answer, and a renewal cut off when this hook ends would lose the sign-in."""
+    from empirica.config.credentials_loader import CredentialsLoader
+    from empirica.core.auth.cortex_oauth import preferred_practice_org
+    from empirica.core.auth.credential_health import dead_reason
+
+    loader = CredentialsLoader()  # a fresh one: another process may have renewed it since this hook began
+    token = loader.cortex_access_token(refresh=None, org_id=preferred_practice_org(loader)) or ""
+    return ("" if token and dead_reason(token) else token), loader.get_cortex_config().get("url") or ""
 
 
 def _start_platform_notices() -> str:
     """Fetch Empirica's unread notices for the person (goal 356f79db) beside the rest of this hook, so the session does not wait
-    for them. Not in a headless run: nobody reads it, and the text would end up in a script's output. The sign-in is resolved
-    here, on the main path, never in the background (see platform_notices.start). Returns why it did or did not start; never raises."""
-    global _PLATFORM_NOTICES
-    _PLATFORM_NOTICES = None
+    for them. Not in a headless run: nobody reads it, and the text would end up in a script's output. Returns why it did or did
+    not start; never raises."""
+    global _PLATFORM_NOTICES, _NOTICES_WAIT_FOR_SIGN_IN
+    _PLATFORM_NOTICES, _NOTICES_WAIT_FOR_SIGN_IN = None, False
     try:
         if _headless_run():
             return "headless"
-        key, url = _resolve_cortex_creds()
-        if not (key and url):
-            return "no sign-in"
+        token, url = _stored_cortex_sign_in()
+        if not url:
+            return "no Cortex"
+        if not token:
+            _NOTICES_WAIT_FOR_SIGN_IN = True
+            return "no valid sign-in"
         import empirica
         from empirica.core import platform_notices
 
-        _PLATFORM_NOTICES = platform_notices.start(url, key, empirica.__version__)
+        _PLATFORM_NOTICES = platform_notices.start(url, token, empirica.__version__)
         return "started"
     except Exception as e:
         return f"error: {type(e).__name__}"
 
 
 def _platform_notices_text() -> str:
-    """What the fetch brought, waiting at most half a second more. A failure is one line on stderr, never the session's problem:
-    the notice stays unseen at Cortex and comes back at the next start."""
+    """What the fetch brought, waiting at most half a second more; a second when it only starts now, because the rest of this hook
+    has renewed the sign-in. A failure is one line on stderr, never the session's problem: the notice comes back next time."""
+    wait = 0.5
+    if _NOTICES_WAIT_FOR_SIGN_IN:
+        _start_platform_notices()
+        wait = 1.0
     if _PLATFORM_NOTICES is None:
         return ""
-    text, why = _PLATFORM_NOTICES(0.5)
+    text, why = _PLATFORM_NOTICES(wait)
     if why:
         print(f"empirica: Empirica's notices were not read at session start ({why})", file=sys.stderr)
     return text

@@ -100,8 +100,9 @@ def add_mesh_parsers(subparsers) -> None:
     tail.add_argument(
         "--here",
         action="store_true",
-        help="This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints "
-        "nothing when the folder is no practice or the practice has no wake source (no listener, no local server)",
+        help="This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Prints nothing "
+        "when the folder is no practice or the practice has no wake source (no listener, no local server): under Claude it idles "
+        "until one appears, at a terminal it returns",
     )
     tail.add_argument(
         "--feed",

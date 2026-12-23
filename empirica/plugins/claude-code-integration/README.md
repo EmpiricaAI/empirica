@@ -44,10 +44,10 @@ Hooks fire on Claude Code events. They are registered by `_register_all_hooks` i
 |---|---|---|
 | **sentinel-gate** | PreToolUse (`Edit\|Write`, `Bash`) | The noetic firewall. Allows reads, safe shell and planning freely; allows a state-changing call only when the transaction certifies it: a CHECK, PREFLIGHT claims grounded by `read` or `ran` (with scope and count), or PREFLIGHT vectors that already clear the threshold. Also counts tool calls and emits nudges. See the [Sentinel Gate Reference](https://github.com/EmpiricaAI/empirica/blob/main/docs/reference/SENTINEL_GATE_REFERENCE.md) |
 | **ruling-shape** | PreToolUse (`AskUserQuestion`) | Reminds the model, without blocking, when a single-select question has no option marked "(Recommended)" |
-| **session-init** | SessionStart (`startup\|resume`) | Creates an Empirica session, runs `project-bootstrap`, injects the system prompt plus the calibration bias block from `.breadcrumbs.yaml`, and prompts for PREFLIGHT |
+| **session-init** | SessionStart (`startup\|resume`) | Creates an Empirica session, runs `project-bootstrap`, injects the system prompt plus the calibration bias block from `.breadcrumbs.yaml`, and prompts for PREFLIGHT; shows Empirica's unread notices to the person |
 | **post-compact** | SessionStart (`compact`) | Re-grounds after compaction: a finished transaction gets a new session and PREFLIGHT, a mid-work one is re-checked on the old session |
 | **ewm-protocol-loader** | SessionStart (both) | Loads `workflow-protocol.yaml` (project, then `~/.empirica/`) for personalised collaboration |
-| **session-monitor-arm** | SessionStart (both) | Tells the session to arm a Monitor that bridges registered loop fires into it; silent when no loops are enabled |
+| **session-monitor-arm** | SessionStart (both) | Says how the session hears its messages: the plugin's own inbox monitor in a CLI session, or a Monitor to arm where that does not run; silent when nothing wakes this practice |
 | **pre-compact** | PreCompact (`auto\|manual`) | Captures vectors, bootstrap context, the last human task and git context into a breadcrumbs git note before compaction |
 | **session-end-postflight** | SessionEnd | Captures a POSTFLIGHT from the last known vectors if a transaction is still open |
 | **curate-snapshots** | SessionEnd | Prunes pre-compact snapshots by impact and completion |
@@ -90,6 +90,9 @@ Skills load on demand when the AI recognises the situation, or by name (`/skill-
 | **epistemic-persistence-protocol** | The user disagrees or pushes back | Calibrated position-holding: classifies the pushback and chooses HOLD, SOFTEN, UPDATE or REFRAME |
 | **pre-action-grounding** | A task arrives without its why or a checkable done-condition | Investigates first, asks last, records the ungrounded residue as assumptions, emits a goal with typed criteria |
 | **pre-publish** | Before pushing, tagging or publishing code others will run | The ordered release-gate sequence with an independent, traced sweep, and the traps that green CI hides |
+| **autonomous-run** | The person says to keep going without stopping | Works through every open goal, routes uncertainty, keeps every gate |
+| **unasked-gaps** | You noticed something wrong or missing that nobody asked about | Three questions decide: fix, flag, ask first or leave it (experimental) |
+| **capability-review** | Nobody remembers what Empirica provides, or what to keep | A tour of what is here, what is used, and proposals the person decides |
 | **forecast** | Deciding what comes next, preparing a release, or grading earlier predictions | Predicted directions with evidence kinds and capped confidence, questions only where evidence is thin, planned goals after confirmation, and gardening so the forecast stays honest |
 | **reporting-discipline** | Before reporting finished work, a correction or a release | Turns finished work into done/next bullets keyed to goal ids |
 | **code-audit** | `/code-audit` | Structured noetic review of code quality using ruff, radon and pyright, producing Empirica artifacts |

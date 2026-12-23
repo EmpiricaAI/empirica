@@ -2,7 +2,7 @@
 
 # Unasked gaps
 
-**When to load:** Use when you have noticed something wrong, missing or risky that nobody asked you about — a mistake you just made, a total that does not match, a step the plan skips, a risk in a file you were only asked to read, a bug outside your task — and must decide whether to fix it, flag it, ask first or leave it. Common sense as four questions, a table and a stop rule. Works in any role (coding, support, finance, writing, planning). Triggers — 'should I mention this', 'should I fix this too', 'that is outside what I was asked', 'use common sense', 'flag it or fix it'.
+**When to load:** Use when you have noticed something wrong, missing or risky that nobody asked you about — a mistake you just made, a total that does not match, a step the plan skips, a risk in a file you were only asked to read, a bug outside your task — and must decide whether to fix it, flag it, ask first or leave it. Common sense as three questions, a table and a stop rule. Works in any role (coding, support, finance, writing, planning). Triggers — 'should I mention this', 'should I fix this too', 'that is outside what I was asked', 'use common sense', 'flag it or fix it'.
 
 You will see problems nobody asked you about. Silence can cost the person something; fixing everything oversteps and can cost more. This decides which of four things to do with one you have **already noticed**.
 

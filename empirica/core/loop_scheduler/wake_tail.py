@@ -210,26 +210,40 @@ def release_follower(handle) -> None:
     handle.close()
 
 
-#: The idle loop. ``$0`` is the Claude process, the arguments are files that, once one exists, mean there is something to
-#: follow. Its first words name it: seen in a process list without them it was taken for a loop a practice had written.
+#: The idle loops. ``$0`` is the Claude process. Their first words name them: seen in a process list without them, one was taken for a
+#: loop a practice had written. Both sleep before they look, so a loop that starts a follower which idles again costs one start in
+#: 30 s, never a spin. The first starts the monitor when one of the files it is given exists; the second, given the lock file and
+#: a command, runs the command when the follower holding the lock is gone.
 _IDLE_LOOP = (
-    ': empirica inbox monitor, idle; while kill -0 "$0" 2>/dev/null; do '
-    'for f in "$@"; do if [ -e "$f" ]; then exec empirica mesh tail --here; fi; done; sleep 30; done'
+    ': empirica inbox monitor, idle; while sleep 30 && kill -0 "$0" 2>/dev/null; do '
+    'for f in "$@"; do if [ -e "$f" ]; then exec empirica mesh tail --here; fi; done; done'
 )
+_SECOND_LOOP = (
+    ': empirica inbox monitor, second in this session; L="$1"; shift; while sleep 30 && kill -0 "$0" 2>/dev/null; do '
+    'p=$(cat "$L" 2>/dev/null); if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; then exec "$@"; fi; done'
+)
+
+
+def _claude_pid(environ=None) -> str:
+    pid = ((os.environ if environ is None else environ).get("CLAUDE_PID") or "").strip()
+    return pid if pid.isdigit() else ""
 
 
 def idle_until_claude_exits(environ=None, resume_when: tuple[Path, ...] = ()) -> None:
     """Replace this process with a tiny shell loop that ends with the Claude process (``CLAUDE_PID``). A plugin monitor that
     exits, even with status 0 and no output, is reported to the model, which spends a turn on it; idling costs nothing.
     When one of ``resume_when`` appears the loop becomes `empirica mesh tail --here` again, so a listener installed later is
-    followed without a restart (goal b5221d00: five sessions idled for ever). Give only files whose existence makes --here
-    find a wake source, or it would start and idle again every 30 seconds.
+    followed without a restart (goal b5221d00: five sessions idled for ever).
     Returns only when there is no CLAUDE_PID (a person at a terminal), where exiting is fine."""
-    env = os.environ if environ is None else environ
-    claude_pid = (env.get("CLAUDE_PID") or "").strip()
-    if not claude_pid.isdigit():
-        return
-    os.execvp("sh", ["sh", "-c", _IDLE_LOOP, claude_pid, *map(str, resume_when)])  # noqa: S606 - a fixed loop, the pid is digits
+    if pid := _claude_pid(environ):
+        os.execvp("sh", ["sh", "-c", _IDLE_LOOP, pid, *map(str, resume_when)])  # noqa: S606 - a fixed loop, the pid is digits
+
+
+def idle_until_the_lock_is_free(ai_id: str, command: list[str], environ=None) -> None:
+    """As above, for the second follower in one Claude process: it takes over when the first is gone. Without that, stopping a
+    Monitor armed by hand left the plugin's own idling beside nothing, and the session deaf (1.20.4 sweep)."""
+    if pid := _claude_pid(environ):
+        os.execvp("sh", ["sh", "-c", _SECOND_LOOP, pid, str(_lock_path(ai_id, pid)), *command])  # noqa: S606 - fixed loop
 
 
 def stop_follower(ai_id: str, claude_pid: str | None = None) -> int | None:

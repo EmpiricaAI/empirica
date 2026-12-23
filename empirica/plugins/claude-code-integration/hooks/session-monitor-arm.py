@@ -125,9 +125,10 @@ def _plugin_follower_running(instance_id: str) -> bool:
         return False
 
 
-def _plugin_monitor_coming(instance_id: str, local_server: bool = False) -> bool:
+def _plugin_monitor_coming(instance_id: str, listener_running: bool, local_server: bool = False) -> bool:
     """Whether the plugin's own monitor will follow ``instance_id`` in this session though it holds no lock yet: a Claude Code
-    CLI session, started after the plugin declared the monitor, in a practice `mesh tail --here` finds a wake source for.
+    CLI session, started after the plugin declared the monitor, in a practice `mesh tail --here` finds a wake source for, and
+    whose listener runs: one installed but stopped writes nothing to follow, and the arm that listens itself is the better offer.
 
     This hook used to wait 3 s for the lock and then ask for a manual arm. After a restart of a whole cockpit the monitors came
     up 8 to 32 s after Claude, so 12 of 13 sessions were told to arm one they already had (goal b5221d00)."""
@@ -140,9 +141,9 @@ def _plugin_monitor_coming(instance_id: str, local_server: bool = False) -> bool
             return False
         if local_server:
             return True
-        from empirica.core.loop_scheduler.persistent_listener import installed_listener_ids
+        from empirica.core.loop_scheduler.persistent_listener import has_listener_service
 
-        return instance_id in installed_listener_ids()
+        return listener_running and has_listener_service(instance_id)
     except Exception:
         return False
 
@@ -153,7 +154,8 @@ def _monitor_coming_context(instance_id: str) -> str:
     from empirica.core.loop_scheduler.wake_tail import _lock_path, monitor_command
 
     pids = sorted(_claude_pids())
-    check = " || ".join(f"test -e {shlex.quote(str(_lock_path(instance_id, pid)))}" for pid in pids)
+    # the pid in the lock file, not the file: a follower that was killed leaves its file behind
+    check = " || ".join(f"pgrep -F {shlex.quote(str(_lock_path(instance_id, pid)))}" for pid in pids)
     return (
         f"## 📬 The inbox monitor starts by itself\n\n"
         f"The Empirica plugin follows `{instance_id}`'s messages in this session. It may need up to a minute after a busy start. "
@@ -699,7 +701,7 @@ def main() -> int:
         )
         return 0
 
-    if _plugin_monitor_coming(instance_id, local_server):
+    if _plugin_monitor_coming(instance_id, listener_running, local_server):
         coming = {"hookEventName": "SessionStart", "additionalContext": _monitor_coming_context(instance_id)}
         print(json.dumps({"hookSpecificOutput": coming}))
         return 0

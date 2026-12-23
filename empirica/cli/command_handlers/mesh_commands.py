@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from empirica.core.loop_scheduler.persistent_listener import (
+    has_listener_service,
     install_listener_for,
     installed_listener_ids,
     listener_service_files,
@@ -953,7 +954,7 @@ def _this_practice_with_a_wake_source() -> str | None:
         ai_id = _this_practice()
         if not ai_id:
             return None
-        if ai_id in installed_listener_ids():
+        if has_listener_service(ai_id):
             return ai_id
         from empirica.core.mesh_endpoint import mesh_bearer
 
@@ -980,28 +981,30 @@ def _follow_feed(slug: str, combined: bool = False) -> int:
         return 1
     from pathlib import Path
 
-    return _follow_lines(Path.home() / ".empirica" / "feeds" / f"{slug}.log", f"feed-{slug}", keep=None)
+    return _follow_lines(
+        Path.home() / ".empirica" / "feeds" / f"{slug}.log", f"feed-{slug}", keep=None, again=["--feed", slug]
+    )
 
 
-def _follow_lines(path, lock_name: str | None, keep) -> int:
+def _follow_lines(path, lock_name: str | None, keep, again: list[str]) -> int:
     """Follow ``path`` from its end and write each line (each matching ``keep``, when given) to stdout, holding this
-    Claude process's follower lock for ``lock_name``; idle instead of exiting when another follower holds it. Shared by
-    the inbox (loop_fires.log) and `--feed`."""
+    Claude process's follower lock for ``lock_name``; while another follower holds it, idle instead of exiting, and take over
+    when it is gone by running `mesh tail` with ``again``. Shared by the inbox (loop_fires.log) and `--feed`."""
     import os
 
     from empirica.core.loop_scheduler.wake_tail import (
         claim_follower,
         follow_from_end,
-        idle_until_claude_exits,
+        idle_until_the_lock_is_free,
         process_alive,
         release_follower,
     )
 
     lock = claim_follower(lock_name) if lock_name else None
-    if lock is False:
+    if lock is False and lock_name:
         # Another follower in this Claude process already delivers this practice's wakes: idle rather than exit, since an
         # exit is reported to the model (prop_fhe54sdkdrfpfos465etaagyfi).
-        idle_until_claude_exits()
+        idle_until_the_lock_is_free(lock_name, ["empirica", "mesh", "tail", *again])
         return 0
     parent = os.getppid()
     claude_pid = os.environ.get("CLAUDE_PID")
@@ -1059,7 +1062,8 @@ def handle_mesh_tail_command(args) -> int:
     pattern = re.compile("|".join(re.escape(f'"instance_id": "{i}"') for i in instances))
     if sys.stderr.isatty():  # a person at a terminal; as the session Monitor any stderr reads as a possible failure
         sys.stderr.write(f"tailing {LOOP_FIRES_LOG} for: {', '.join(instances)} (Ctrl-C to stop)\n")
-    return _follow_lines(LOOP_FIRES_LOG, instances[0] if len(instances) == 1 else None, keep=pattern)
+    again = ["--here"] if getattr(args, "here", False) else instances[:1]
+    return _follow_lines(LOOP_FIRES_LOG, instances[0] if len(instances) == 1 else None, keep=pattern, again=again)
 
 
 # ── mesh migrate-topics ─────────────────────────────────────────────────

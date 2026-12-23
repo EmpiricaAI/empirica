@@ -65,16 +65,66 @@ def test_a_monitor_with_nothing_to_follow_waits_for_this_practices_listener(home
     assert "empirica inbox monitor" in execs[0][2]  # a process list says whose loop this is
 
 
-def test_a_second_follower_waits_for_nothing_but_the_end(home, monkeypatch):
+@pytest.mark.parametrize(
+    ("args", "again"),
+    [
+        ({"instance": "lab", "here": False, "feed": None}, ["lab"]),
+        ({"instance": None, "here": False, "feed": "board"}, ["--feed", "board"]),
+    ],
+)
+def test_a_second_follower_is_told_which_lock_to_watch_and_what_to_run(home, monkeypatch, args, again):
     from empirica.cli.command_handlers import mesh_commands as mc
 
-    held = wt.claim_follower("lab")
+    lock = "feed-board" if args["feed"] else "lab"
+    held = wt.claim_follower(lock)
     assert held
     execs: list[list[str]] = []
     monkeypatch.setattr(os, "execvp", lambda prog, argv: execs.append(argv))
-    mc.handle_mesh_tail_command(SimpleNamespace(instance="lab", here=False, feed=None))
-    assert execs[0][3:] == ["4242"]  # with files it would start, find the lock held and idle again every 30 s
+    mc.handle_mesh_tail_command(SimpleNamespace(**args))
+    assert execs[0][3:] == ["4242", str(wt._lock_path(lock, "4242")), "empirica", "mesh", "tail", *again]
     held.close()
+
+
+@pytest.mark.parametrize("how", ["released", "killed"])
+def test_the_second_follower_takes_over_when_the_first_is_gone(tmp_path, how):
+    """A Monitor armed by hand that took the lock first, then stopped, left the plugin's own idling beside nothing."""
+    lock = tmp_path / "a lock"
+    first = subprocess.Popen(["sleep", "30"])
+    lock.write_text(str(first.pid))
+    second = subprocess.Popen(
+        [
+            "sh",
+            "-c",
+            wt._SECOND_LOOP.replace("sleep 30", "sleep 0.1"),
+            str(os.getpid()),
+            str(lock),
+            "echo",
+            "took over",
+        ],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    time.sleep(0.5)
+    assert second.poll() is None
+    first.kill()
+    first.wait()
+    if how == "released":
+        lock.unlink()
+    assert second.communicate(timeout=5)[0] == "took over\n"
+
+
+def test_neither_loop_can_spin():
+    """Each starts a command that may idle again at once: the pause comes before the look, on every round."""
+    for loop in (wt._IDLE_LOOP, wt._SECOND_LOOP):
+        assert loop.index("sleep 30") < loop.index("exec ")
+
+
+def test_a_practice_with_a_dot_in_its_name_finds_its_service(home):
+    unit = pl.listener_service_files("my.app", home)[0]
+    assert unit.name == "empirica-listener-my-app.service" and not pl.has_listener_service("my.app", home)
+    unit.parent.mkdir(parents=True)
+    unit.write_text("")
+    assert pl.has_listener_service("my.app", home) and not pl.has_listener_service("other", home)
 
 
 def test_the_real_loop_becomes_the_monitor_when_the_file_appears(tmp_path):
@@ -145,11 +195,16 @@ def test_a_monitor_that_is_only_slow_is_not_armed_by_hand_and_the_hook_does_not_
 def test_the_check_it_gives_tells_a_listening_session_from_a_deaf_one(hook, home, capsys):
     _install_listener(home)
     check = _start(hook, capsys).split("from now: `")[1].split("`")[0]
-    assert subprocess.run(["sh", "-c", check], check=False).returncode == 1
+    listening = lambda: subprocess.run(["sh", "-c", check], capture_output=True, check=False).returncode == 0  # noqa: E731
+    assert not listening()
     held = wt.claim_follower("lab")
-    assert held and subprocess.run(["sh", "-c", check], check=False).returncode == 0
+    assert held and listening()
     wt.release_follower(held)
-    assert subprocess.run(["sh", "-c", check], check=False).returncode == 1
+    assert not listening()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    wt._lock_path("lab", "4242").write_text(str(dead.pid))  # a follower that was killed leaves its file
+    assert not listening()
 
 
 def test_once_it_follows_the_session_is_told_so(hook, home, capsys):
@@ -159,12 +214,17 @@ def test_once_it_follows_the_session_is_told_so(hook, home, capsys):
     held.close()
 
 
-@pytest.mark.parametrize("why", ["another entrypoint", "older than the plugin", "no listener service"])
+@pytest.mark.parametrize(
+    "why", ["another entrypoint", "older than the plugin", "no listener service", "its listener is stopped"]
+)
 def test_where_the_plugin_monitor_will_not_follow_the_arm_is_still_asked_for(hook, home, monkeypatch, capsys, why):
     if why != "no listener service":
         _install_listener(home)
     if why == "another entrypoint":
         monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")
+    if why == "its listener is stopped":
+        monkeypatch.setattr(hook, "is_listener_running", lambda instance_id: False)
+        monkeypatch.setattr(hook, "_has_active_listener_intent", lambda instance_id: True)
     if why == "older than the plugin":
         monkeypatch.setattr(hook, "_process_start_time", lambda pid: 0.0)
     text = _start(hook, capsys)
@@ -172,8 +232,8 @@ def test_where_the_plugin_monitor_will_not_follow_the_arm_is_still_asked_for(hoo
 
 
 def test_the_local_server_is_a_wake_source_too(hook):
-    assert hook._plugin_monitor_coming("lab", local_server=True) is True
-    assert hook._plugin_monitor_coming("lab") is False
+    assert hook._plugin_monitor_coming("lab", False, local_server=True) is True
+    assert hook._plugin_monitor_coming("lab", True) is False
 
 
 # ── listener off ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -198,6 +258,7 @@ def _off(monkeypatch, capsys, tmp_path, *, armed: bool, follower: int | None):
 def test_off_with_a_hand_armed_monitor_leaves_the_plugins_own(monkeypatch, capsys, tmp_path):
     out, stopped = _off(monkeypatch, capsys, tmp_path, armed=True, follower=77)
     assert stopped == [] and out["next_step"]["args"] == {"task_id": "task1"} and "warning" not in out
+    assert "keeps listening" in out["note"] and "listener off` again" in out["note"]
 
 
 def test_off_without_one_stops_the_plugins_monitor_and_says_what_that_means(monkeypatch, capsys, tmp_path):

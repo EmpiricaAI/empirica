@@ -2361,6 +2361,9 @@ def handle_listener_off_command(args) -> int:
     task_id, then emits structured JSON instructing Claude to
     `TaskStop(task_id)` followed by `empirica listener unregister <name>`.
 
+    That is the Monitor armed by hand. The plugin's own inbox monitor (`mesh tail --here`) is left running then, and the
+    answer says so; with no such record on disk, `off` stops the plugin's and warns that the session hears nothing more.
+
     The 2-step protocol mirrors `on`'s structured next_step shape so
     the AI can chain mechanical actions without bespoke knowledge.
 
@@ -2398,7 +2401,8 @@ def handle_listener_off_command(args) -> int:
     if not active_path.exists():
         # No hand-armed Monitor on record, so `off` means the plugin monitor's follower (`mesh tail --here`). It has no Monitor
         # task id: stop it by the pid its lock file records. With one on record, `off` is about that one and the follower
-        # stays: taking both left a session deaf that had only wanted its duplicate gone (goal b5221d00).
+        # stays: taking both left a session deaf that had only wanted its duplicate gone (goal b5221d00). A record can also
+        # be left from an earlier session, so the answer says that the plugin's monitor is still there.
         from empirica.core.loop_scheduler.wake_tail import monitor_command, stop_follower
 
         practice = ai_id.split(".")[-1] if ai_id else ""
@@ -2491,6 +2495,7 @@ def handle_listener_off_command(args) -> int:
         "state_file_removed": state_file_removed,
         "reaped_orphans": reaped,
         "next_step": next_step,
+        "note": "the plugin's own inbox monitor, where this session runs one, keeps listening; run `listener off` again to stop it too",
     }
     reap_note = f" Reaped {len(reaped)} orphan process(es)." if reaped else ""
     if monitor_task_id:
@@ -2511,7 +2516,7 @@ def handle_listener_off_command(args) -> int:
             f"Run `empirica listener unregister {name}` to clean up; if a tail "
             f"Monitor is still live, TaskList + TaskStop it manually.{reap_note}"
         )
-    return _emit(args, payload, summary)
+    return _emit(args, payload, f"{summary}\nNote: {payload['note']}.")
 
 
 def _gc_installed_service_ai_ids(home: Path) -> set[str]:

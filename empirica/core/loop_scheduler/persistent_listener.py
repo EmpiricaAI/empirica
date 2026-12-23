@@ -902,9 +902,15 @@ def listener_service_files(ai_id: str, home: Path | None = None) -> tuple[Path, 
     unit is left out: it counts only when it runs as this person, which takes reading it."""
     home = home or Path.home()
     return (
-        home / ".config" / "systemd" / "user" / f"empirica-listener-{ai_id}.service",
-        home / "Library" / "LaunchAgents" / f"com.empirica.listener.{ai_id}.plist",
+        home / ".config" / "systemd" / "user" / f"empirica-listener-{_safe(ai_id)}.service",
+        home / "Library" / "LaunchAgents" / f"com.empirica.listener.{_safe(ai_id)}.plist",
     )
+
+
+def has_listener_service(ai_id: str, home: Path | None = None) -> bool:
+    """Whether ``ai_id`` has a listener service on disk. The service carries the file-safe form of the name (``my.app`` is
+    ``my-app``), so a plain look into `installed_listener_ids` missed such a practice."""
+    return _safe(ai_id) in installed_listener_ids(home)
 
 
 def installed_listener_ids(home: Path | None = None) -> set[str]:

@@ -5,9 +5,9 @@ The questions, the four responses and the stop rule in `SKILL.md` stay as they a
 | In the skill | Here |
 |---|---|
 | Checked | `read`, or `ran` with a scope and a count, in the transaction's `claims` |
-| Inferred | `retrieved`: our own earlier artifacts are testimony, not an observation |
+| Inferred | `assumed`, with what it follows from. If it rests on one of our own earlier artifacts, `retrieved`: testimony, not an observation |
 | Guessed | `assumed`: an assumption, never a finding |
-| Fix, and say so | A praxic act: only inside the open transaction and its goal. The Sentinel's gate is unchanged |
+| Fix, and say so | A praxic act, inside the open transaction and its goal, or a one-line fix within discipline mode's budget. The Sentinel's gate is unchanged |
 | Flag | The end-of-task report. Work that should happen later is a `planned` goal, not a sentence |
 | Ask first | `AskUserQuestion`, your predicted answer first and marked Recommended, with its one reason |
 | Leave it | `empirica note "..." --tag doubt` |

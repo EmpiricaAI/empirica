@@ -31,12 +31,12 @@ Behaviour you may notice:
 - **One follower per practice per Claude process.** A second arm in the same session (the hook's Monitor where the plugin
   monitor already runs, or an arm after `/clear`) finds the lock held and idles quietly.
 - **`--here` follows the practice of the session's folder,** and only when it has a wake source (an installed listener
-  service or a local server). With nothing to follow it idles until Claude exits rather than exiting, because a plugin
-  monitor that exits is reported to the model.
+  service or a local server). With nothing to follow it idles rather than exiting, because a plugin
+  monitor that exits is reported to the model; from 1.20.4 it starts following when a listener service is installed later.
 - **`empirica listener off`** stops the plugin monitor's follower too (from 1.20.4 only when no Monitor armed by hand is on
   record, and it says so).
 
-To stop it in one session, run `empirica listener off`.
+To stop it in one session, run `empirica listener off`; if it answers with a Monitor to stop, stop that and run it again.
 
 ## Practice states
 

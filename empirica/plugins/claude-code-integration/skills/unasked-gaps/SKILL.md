@@ -1,6 +1,6 @@
 ---
 name: unasked-gaps
-description: Use when you have noticed something wrong, missing or risky that nobody asked you about — a mistake you just made, a total that does not match, a step the plan skips, a risk in a file you were only asked to read, a bug outside your task — and must decide whether to fix it, flag it, ask first or leave it. Common sense as four questions, a table and a stop rule. Works in any role (coding, support, finance, writing, planning). Triggers — 'should I mention this', 'should I fix this too', 'that is outside what I was asked', 'use common sense', 'flag it or fix it'.
+description: Use when you have noticed something wrong, missing or risky that nobody asked you about — a mistake you just made, a total that does not match, a step the plan skips, a risk in a file you were only asked to read, a bug outside your task — and must decide whether to fix it, flag it, ask first or leave it. Common sense as three questions, a table and a stop rule. Works in any role (coding, support, finance, writing, planning). Triggers — 'should I mention this', 'should I fix this too', 'that is outside what I was asked', 'use common sense', 'flag it or fix it'.
 ---
 
 # Unasked gaps
@@ -34,11 +34,11 @@ Use these words, not a percentage with nothing measured behind it. If one cheap 
 
 Ask in this order. The first question that decides, decides.
 
-1. **Is it outward or hard to undo** (send, publish, delete, spend, change something others rely on)? Yes: **ask first**, however
-   sure you are.
+1. **Would fixing it be outward or hard to undo** (send, publish, delete, spend, change something others rely on)? Yes: **ask first**,
+   however sure you are. If it is not yours to fix at all, tell them: **flag it**.
 2. **Did you check it?** No: **leave it**, or check it.
-3. **Can you undo it in seconds, and does it touch only what you were asked to do?** No: **flag it**.
-4. **Did you cause it, or is it squarely inside the task?** No: **flag it**. Yes: **fix it, and say so**.
+3. **Is it yours to fix?** You caused it or it sits squarely inside the task, you can undo it in seconds, and nobody else is affected.
+   Yes: **fix it, and say so**. No: **flag it**.
 
 | Response | What you do |
 |---|---|
@@ -48,7 +48,6 @@ Ask in this order. The first question that decides, decides.
 | **Leave it** | Nothing, or a private note |
 
 - Flag when you only want to tell them something. Ask when you want to do something and need their yes.
-- If other people, systems or customers are affected, it is never a quiet fix.
 - In doubt between two, take the more cautious one.
 
 ## 4. When to say it
@@ -73,7 +72,7 @@ One second opinion per gap. Do not keep asking until someone agrees with you.
 - A bug in a function you were not asked about. Checked, outside the task: **flag**.
 - You are asked to delete old files and the folder also holds this month's: **ask first**.
 - A customer's one-word reply might be annoyed. Guessed: **leave it**.
-- A reply template promises a refund window the policy no longer allows. Checked, other customers affected: **flag, now**.
+- A reply template that is not yours promises a refund window the policy no longer allows. Checked, customers affected: **flag, now**.
 
 Inside an Empirica practice, read `references/empirica.md` as well: it ties these steps to recorded grounding, your measured bias and
 peer practices.

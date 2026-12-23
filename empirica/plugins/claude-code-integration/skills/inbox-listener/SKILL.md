@@ -230,8 +230,10 @@ The plugin's `session-monitor-arm.py` hook delegates to
 `empirica listener on --output json` and renders the JSON response as
 markdown in `additionalContext`. So:
 
-- Fresh SessionStart with persistent service running → hook emits the
-  LOG-TAIL Monitor block. Arm it + run `empirica listener arm <task_id>`.
+- Claude Code CLI session, listener service running → the plugin's own monitor follows it. The hook says so and gives a check;
+  arm nothing.
+- VS Code, the SDK or `-p`, listener service running → hook emits the LOG-TAIL Monitor block. Arm it + run
+  `empirica listener arm <task_id>`.
 - Fresh SessionStart without persistent service → hook emits the
   Monitor-arming block. You arm the Monitor + run
   `empirica listener arm <task_id>`.

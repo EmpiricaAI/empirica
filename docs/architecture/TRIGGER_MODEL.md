@@ -43,8 +43,9 @@ session-start hook still offers the Monitor-tool arm there. One follower per pra
 keyed on `CLAUDE_PID` (it survives `/clear`), so a second arm idles, and the hook offers no arm when it finds the
 lock held. Where the plugin's monitor will follow but is not up yet (8 to 32 s after a whole cockpit restarts), the hook
 says so, does not wait, and gives a one-line check for whether it arrived. A monitor with nothing to follow idles as a
-small shell loop and starts following within 30 s of a listener service being installed for its practice. `listener off`
-stops a Monitor armed by hand; only with none on record does it stop the plugin's monitor, and it says so.
+small shell loop and starts following within 30 s of a listener service being installed for its practice (a WSL
+system unit is seen only at the next start), or of the follower that held the lock stopping. `listener off`
+stops a Monitor armed by hand; only with none on record does it stop the plugin's monitor. It says which.
 
 The arm follows the log from its end (`empirica mesh tail <id>`, which reads the file itself: `tail -F -n 0` replays
 the whole log on rust-coreutils 0.2.2), so an event written while

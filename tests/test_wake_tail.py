@@ -123,7 +123,9 @@ def test_here_is_quiet_outside_a_practice_or_without_a_wake_source(tmp_path, mon
     assert mc.handle_mesh_tail_command(_here_args()) == 0
     (tmp_path / ".empirica").mkdir()
     (tmp_path / ".empirica" / "project.yaml").write_text("ai_id: lab\n")
-    monkeypatch.setattr(mc, "installed_listener_ids", lambda *a, **k: set())
+    monkeypatch.setattr(
+        "empirica.core.loop_scheduler.persistent_listener.installed_listener_ids", lambda *a, **k: set()
+    )
     monkeypatch.setattr("empirica.core.mesh_endpoint.mesh_bearer", lambda *a, **k: {})
     assert mc.handle_mesh_tail_command(_here_args()) == 0
     assert capsys.readouterr() == ("", "")
@@ -135,7 +137,9 @@ def test_here_follows_only_this_practice_and_stops_when_its_parent_goes(tmp_path
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".empirica").mkdir()
     (tmp_path / ".empirica" / "project.yaml").write_text("ai_id: lab\n")
-    monkeypatch.setattr(mc, "installed_listener_ids", lambda *a, **k: {"lab", "other"})
+    monkeypatch.setattr(
+        "empirica.core.loop_scheduler.persistent_listener.installed_listener_ids", lambda *a, **k: {"lab", "other"}
+    )
     seen = {}
 
     def fake_follow(path, stop=None, **k):
@@ -250,7 +254,7 @@ def test_a_follower_finding_the_lock_held_idles_too(home, monkeypatch):
     execs = []
     monkeypatch.setattr(os, "execvp", lambda prog, argv: execs.append(argv))
     assert mc.handle_mesh_tail_command(types.SimpleNamespace(instance="lab", here=False)) == 0
-    assert execs and execs[0][-1] == "4242"
+    assert execs and execs[0][3] == "4242" and execs[0][5:] == ["empirica", "mesh", "tail", "lab"]
     held.close()
 
 

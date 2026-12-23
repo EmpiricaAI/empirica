@@ -616,9 +616,8 @@ def _add_listener_group(subparsers):
 
     off_p = listener_subs.add_parser(
         "off",
-        help="Tear down the canonical mesh listener — reaps orphan listener "
-        "processes for the ai_id, deletes the state file, and emits "
-        "TaskStop + `unregister` next_step JSON",
+        help="Stop this session's inbox listening: the Monitor armed by hand (emits the TaskStop + `unregister` steps, deletes its "
+        "state file, reaps orphans) and leaves the plugin's own monitor; with none on record, stops the plugin's and warns",
     )
     off_p.add_argument("--name", help="Listener name (default: <ai_id>-inbox)")
     off_p.add_argument("--ai-id", help="AI identifier (default: project basename via .empirica/project.yaml)")

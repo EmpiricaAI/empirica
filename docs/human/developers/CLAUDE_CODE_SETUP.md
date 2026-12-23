@@ -65,7 +65,7 @@ fresh, which picks up a changed timeout or matcher after an upgrade.
 | `session-init.py` | SessionStart (startup, resume) | Creates session, bootstraps project, posts orientation and the practice's facts; starts one detached `empirica sources-reconcile --sync-bodies` at most every 15 minutes in a practice with a shared source on Cortex; shows Empirica's unread notices to the person, when signed in to Cortex and not a headless run (`empirica mailbox archive ntc_…` marks one seen) |
 | `post-compact.py` | SessionStart (compact) | Recovers state after compaction |
 | `ewm-protocol-loader.py` | SessionStart | Loads `workflow-protocol.yaml` if EWM interview ran |
-| `session-monitor-arm.py` | SessionStart | Arms Monitor for canonical loops if registered |
+| `session-monitor-arm.py` | SessionStart | Says how this session hears its messages: the plugin's own inbox monitor in a CLI session, or a Monitor to arm where that does not run |
 | `transaction-enforcer.py` | Stop | Reminds about open transaction before session end |
 | `subagent-start.py` / `subagent-stop.py` | SubagentStart/Stop | Child session lineage + findings rollup |
 | `session-end-postflight.py` | SessionEnd | Auto-POSTFLIGHT if a transaction is still open |

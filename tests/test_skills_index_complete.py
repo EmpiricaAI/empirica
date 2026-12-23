@@ -109,3 +109,9 @@ def test_every_skill_has_a_trigger_description():
             undescribed.append(name)
 
     assert not undescribed, f"no description front-matter, so these can never be triggered: {undescribed}"
+
+
+def test_the_readme_states_the_same_count():
+    """It said 27 for two skills' worth of releases while the index was held to the truth (1.20.4 docs review)."""
+    stated = re.search(r"\*\*(\d+) skills ship with the plugin", (_ROOT / "README.md").read_text())
+    assert stated and int(stated[1]) == len(_shipped_skills())
