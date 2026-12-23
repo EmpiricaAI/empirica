@@ -18,6 +18,10 @@ Three of the five obligations — pull-when-uncertain, push-when-convergent,
 don't-drop-threads — would lose their always-loaded presence entirely, and
 every per-file review would still pass. It survived four careful reviews.
 
+Reworded on 2026-12-23 at David's request: "push when convergent" and "don't drop threads (reply even if can't help)" read as reasons to
+send, and the practices on one machine received about 1,080 messages in a week. What stays is the duty to answer a question and to report
+back once; what is new is that a message must change what its receiver does next.
+
 Found by empirica-mesh-support, who noted the check "does not exist today —
 each practice verified its own file". This is that check, as a mechanism rather
 than a review step, because a review step is an instruction and an instruction
@@ -67,9 +71,10 @@ _TEMPLATE = (
 # survive rewording" is a judgement call this test must not silently make.
 _MESH_OBLIGATIONS = {
     "pull-when-uncertain": "pull when uncertain",
-    "push-when-convergent": "push when convergent",
+    "own-work-first": "your own work comes first",
+    "send-only-what-changes-something": "only when it changes what the receiver does next",
     "ack-what-you-complete": "ack what you complete",
-    "dont-drop-threads": "drop threads",
+    "never-drop-a-question": "never drop a question",
     "register-sources-shared": "register canonical sources",
 }
 
@@ -95,12 +100,12 @@ def test_every_mesh_obligation_has_an_always_loaded_steer(template_text, name, p
     )
 
 
-def test_the_steers_share_one_line_so_a_single_cut_takes_all_five():
+def test_the_steers_share_one_line_so_a_single_cut_takes_them_all():
     """Why this file exists at all, stated as an assertion.
 
-    All five obligations live on ONE bullet. That is what makes the
+    All of them live on ONE bullet. That is what makes the
     single-home table's "duplicate of constitution §V" verdict so dangerous:
-    it licences one deletion that removes five always-loaded steers at once,
+    it licences one deletion that removes every always-loaded steer at once,
     and every per-file review still passes.
     """
     raw = _TEMPLATE.read_text().lower()

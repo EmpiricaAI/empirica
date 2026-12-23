@@ -2,7 +2,7 @@
 
 The wake sends a bare Space + Enter into an idle pane, which submits an empty prompt. An empty prompt carries no instruction, so
 without help the session would take the turn, see nothing, and go back to sleep with its mail unread. tool-router already runs on
-every prompt; on a blank prompt it now polls the practice's inbox and injects the same "Pending mesh messages" block SessionStart
+every prompt; on a blank prompt it now polls the practice's inbox and injects the same "Mesh messages waiting" block SessionStart
 shows, plus a reminder that the Monitor may have expired.
 
 Two properties are tested as black-box behaviour of the real hook, run as a subprocess with a fake `empirica` on PATH:
@@ -82,7 +82,7 @@ def test_a_wake_prompt_injects_the_pending_inbox(box, blank):
     box([_prop(1), _prop(2)])
     ctx = _context(box.run(blank))
     assert "Wake turn" in ctx
-    assert "Pending mesh messages (2)" in ctx and "prop_wake1" in ctx and "prop_wake2" in ctx
+    assert "Mesh messages waiting (2)" in ctx and "prop_wake1" in ctx and "prop_wake2" in ctx
     assert "re-arm" in ctx.lower(), "the wake turn is also the moment to re-arm an expired Monitor"
     assert any("mailbox poll" in c and "wakeproj" in c for c in box.calls()), box.calls()
 
@@ -102,7 +102,7 @@ def test_a_wake_prompt_injects_the_pending_inbox(box, blank):
 def test_any_other_prompt_never_polls_the_inbox(box, prompt):
     box([_prop(1)])
     out = box.run(prompt)
-    assert "Pending mesh messages" not in _context(out) and "Wake turn" not in _context(out)
+    assert "Mesh messages waiting" not in _context(out) and "Wake turn" not in _context(out)
     assert box.calls() == [], "the router runs on every prompt: no poll outside a wake"
 
 
@@ -119,7 +119,7 @@ def test_a_failing_poll_adds_nothing(box):
 def test_other_harnesses_keep_their_own_output_shape(box):
     box([_prop(1)])
     out = box.run("[wake]", harness="ecodex")
-    assert "Pending mesh messages (1)" in out.get("context", "") and "hookSpecificOutput" not in out
+    assert "Mesh messages waiting (1)" in out.get("context", "") and "hookSpecificOutput" not in out
 
 
 @pytest.mark.parametrize("blank", ["", " ", "\n  "])
@@ -135,7 +135,7 @@ def test_off_claude_code_a_blank_prompt_is_not_a_wake(box, blank):
 def test_off_claude_code_the_marker_still_wakes_and_does_not_mention_the_claude_code_monitor(box):
     box([_prop(1)])
     ctx = box.run("[wake]", harness="ecodex").get("context", "")
-    assert "Wake turn" in ctx and "Pending mesh messages (1)" in ctx and "mailbox poll" in ctx
+    assert "Wake turn" in ctx and "Mesh messages waiting (1)" in ctx and "mailbox poll" in ctx
     assert "Monitor" not in ctx and "re-arm" not in ctx.lower() and "listener on" not in ctx, (
         "those tools exist on Claude Code only"
     )
@@ -151,7 +151,7 @@ def test_on_claude_code_the_wake_header_still_carries_the_rearm_step(box):
 def test_the_control_the_fake_empirica_is_actually_called(box):
     """A poll that never ran would also add nothing; the other tests only mean something if the fake is reachable."""
     box([_prop(1)])
-    assert "Pending mesh messages" in _context(box.run(" "))
+    assert "Mesh messages waiting" in _context(box.run(" "))
     assert len(box.calls()) == 1
 
 

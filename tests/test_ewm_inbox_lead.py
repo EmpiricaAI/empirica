@@ -2,7 +2,7 @@
 
 The SessionStart greet-prime dominates injected wakes, so pending mesh messages
 must be PREPENDED before the EWM Protocol block. ``_build_pending_inbox_lead``
-polls the mailbox (best-effort, bounded 6s) and renders a "handle these FIRST"
+polls the mailbox (best-effort, bounded 6s) and renders a "messages waiting"
 block. It MUST fail open to "" on any error — a poll hiccup can never delay or
 break SessionStart.
 """
@@ -52,8 +52,8 @@ def test_renders_pending_messages(monkeypatch):
     monkeypatch.setattr(mod, "_resolve_ai_id_for_poll", lambda: "empirica")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: _fake_run(_poll_json([_prop(1)])))
     out = mod._build_pending_inbox_lead()
-    assert "Pending mesh messages (1)" in out
-    assert "handle these FIRST" in out
+    assert "Mesh messages waiting (1)" in out
+    assert "Mesh messages waiting" in out and "The person's request comes first" in out
     assert "prop_01" in out
     assert "empirica.david.ecodex" in out
     assert "Message 1" in out
@@ -83,7 +83,7 @@ def test_caps_at_three_with_overflow_pointer(monkeypatch):
     proposals = [_prop(i) for i in range(1, 21)]  # 20 pending
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: _fake_run(_poll_json(proposals)))
     out = mod._build_pending_inbox_lead()
-    assert "Pending mesh messages (20)" in out
+    assert "Mesh messages waiting (20)" in out
     assert "prop_03" in out  # 3rd shown
     assert "prop_04" not in out  # 4th elided
     assert "and 17 more" in out

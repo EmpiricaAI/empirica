@@ -41,7 +41,7 @@ OBLIGATIONS: dict[str, tuple[str, list[str]]] = {
     "claims + grounding": ("/epistemic-transaction", ["claims", "grounding"]),
     "mesh: pull when uncertain": ("prompt PROACTIVE BEHAVIORS + cortex skills", ["collab", "uncertain"]),
     "mesh: ack completions": ("/cortex-mailbox-send", ["ack"]),
-    "mesh: don't drop threads": ("/cortex-mailbox-send", ["drop"]),
+    "mesh: never drop a question": ("/cortex-mailbox-send", ["drop"]),
     "mesh: share sources": ("prompt PROACTIVE BEHAVIORS + /artifact-graph", ["visibility", "shared"]),
     "gardening / resolution": ("/epistemic-gardening", ["resolve", "stale"]),
     "delegation: verify subagents": ("/dispatch-agent", ["subagent", "self-report"]),
@@ -93,7 +93,7 @@ def test_lazily_homed_obligation_keeps_an_always_loaded_steer(obligation):
 
 
 def test_the_protected_mesh_bullet_survives():
-    """PROACTIVE BEHAVIORS is the designated always-loaded steer for all five mesh
+    """PROACTIVE BEHAVIORS is the designated always-loaded steer for the mesh
     obligations, and cortex's trim already deferred to it. Cutting it as a
     'duplicate of constitution §V' empties the union — the exact mutual-deference
     gap this gate exists for, which is why the marker comment is in the file."""
@@ -105,10 +105,10 @@ def test_the_protected_mesh_bullet_survives():
     # tests/test_always_loaded_mesh_steers.py, which is what a trimmer is reading
     # when this goes red. Checking the thing rather than the note about the thing
     # also means a reworded bullet still passes and a deleted one still fails.
-    assert "Pull your weight in the mesh" in text, (
+    assert "Your own work comes first; the mesh serves it" in text, (
         "the always-loaded mesh steer is gone — cortex-prompt already deferred to it, "
         "so cutting it here empties the union (see test_always_loaded_mesh_steers.py)"
     )
-    assert "pull when uncertain" in text and "don't drop threads" in text.lower(), (
+    assert "pull when uncertain" in text and "never drop a question" in text.lower(), (
         "the bullet survives but its obligations do not — a trim that kept the heading"
     )

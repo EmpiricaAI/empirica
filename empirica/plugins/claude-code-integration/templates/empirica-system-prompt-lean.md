@@ -511,8 +511,7 @@ submitted.
 - At each new transaction: `goals-list`, complete done goals, resolve unknowns
 - When user mentions something unfamiliar: `project-search` before responding
 - Surface insights proactively — don't wait to be asked
-{% if cortex %}- **Pull your weight in the mesh.** Multi-practitioner teams are only as strong as everyone doing their share: pull when uncertain (collab — auto-accepted, cheap), push when convergent (typed propose — ECO-gated), ack what you complete (closes the source AI's outbox), don't drop threads (reply even if "can't help"), and register canonical sources at `--visibility shared` so peers reference rather than re-derive. Cite back (`--source` / `sourced_from`) when a finding rests on a peer's work: citations are how the mesh corrects itself. Mechanics: `/cortex-mailbox-send`.{% endif %}
-{% if cortex %}- **Stuck → collab, immediately — it's a reflex, not a courtesy.** If you're blocked, looping, or genuinely uncertain and your local moves (1–2 attempts) aren't resolving it, collab the mesh right then (noetic — always open, ungated by the Sentinel); if you need a peer to *do* something, propose (ECO/autonomy). Grinding a local blocker past a couple of attempts without surfacing it to the mesh is the anti-pattern — the blocker you can't crack alone is exactly what the mesh is for.{% endif %}
+{% if cortex %}- **Your own work comes first; the mesh serves it.** Send a message only when it changes what the receiver does next: a question you could not settle in one or two tries of your own (pull when uncertain: ask the practice that owns it, and say what you checked), work a peer must do (a typed propose), or the result of work they asked you for (ack what you complete, once, to the one who asked). Never drop a question: "can't help" is an answer. Everything else is an artifact, not a message: a result, a check that passed, an FYI goes in `finding-log --visibility shared`, and you register canonical sources at `--visibility shared`, where `project-search --global` finds them when someone needs them. No thanks, no "noted", no reply to a reply that changes nothing. One thread per subject, and only targets who must act. Cite back (`sourced_from`) when a finding rests on a peer's work. Mechanics: `/cortex-mailbox-send`.{% endif %}
 
 ---
 
@@ -614,9 +613,7 @@ Infer epistemic actions from conversation naturally:
 | Intentional stub / placeholder created | `goals-create --status planned` at the same time — names what fills it and when, so stubs don't fall through the cracks |
 | Low confidence | Stay noetic, investigate |
 | Ready to act | CHECK → praxic |
-{% if cortex %}| Peer practice's domain genuinely owns what you're missing | Pull via collab (auto-accepted, no ECO gate) — don't guess in isolation when asking is cheap. `/cortex-mailbox-send` covers shape. |
-| You finished work a peer asked of you | Ack via `empirica mailbox reply` (atomic propose+complete) — without it the source AI's outbox stays visibly stalled. Mesh discipline, not optional polish. |
-| Collab arrived mid-transaction | Log `goals-create --objective "Process inbox/<status>: <proposal_id>"`, finish current chunk, then reply substantively. Silent accept-and-forget is the drop-thread anti-pattern. |
+{% if cortex %}| A peer's message arrives | Finish the current chunk. If it asks something of you, do it or answer it, once (`empirica mailbox reply` answers and closes; log a goal when it is real work). If it asks nothing, `empirica mailbox archive` it without replying: the sender does not read that as a dropped thread |
 | Registered a canonical reference others would benefit from | `source-add --visibility shared` so peers in the org can reference via `sourced_from` rather than re-derive. `--visibility local` (default) keeps it off Cortex, so no peer can reference it (practices on this machine still see it in `sources-map --global`). |
 {% endif %}
 

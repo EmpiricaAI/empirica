@@ -442,7 +442,8 @@ def _poll_failure_line(stdout: str) -> str:
 
 
 def _build_pending_inbox_lead() -> str:
-    """Render a 'handle these FIRST' lead block of pending mesh inbox messages.
+    """Render a lead block of pending mesh inbox messages: first in the context, second to the person's own request (David,
+    2026-12-23: practices should concentrate on their work).
 
     The SessionStart greet-prime (the EWM block below) dominates injected wake
     context so hard that models greet + cite the user's goals instead of
@@ -492,7 +493,7 @@ def _build_pending_inbox_lead() -> str:
     shown = proposals[
         :3
     ]  # titles only, three of them: the 300-character excerpts of eight were mostly FYIs (2026-12-10)
-    lines = [f"## 📬 Pending mesh messages ({total}) — handle these FIRST", ""]
+    lines = [f"## 📬 Mesh messages waiting ({total})", ""]
     for p in shown:
         # Full id, NOT truncated: it's copied verbatim into `mailbox show <id>` /
         # `reply --parent-id <id>`. Real ids are "prop_" + 26 chars (31); a [:26]
@@ -517,8 +518,9 @@ def _build_pending_inbox_lead() -> str:
         lines.append(more)
     lines.append("")
     lines.append(
-        "React per the mailbox protocol (`empirica mailbox show <id>`, "
-        "`empirica mailbox reply`) before orienting or asking what to work on."
+        "The person's request comes first. Before you greet or ask what to work on, and otherwise at a natural break: open "
+        "(`empirica mailbox show <id>`) what asks something of you and answer it once (`empirica mailbox reply`); archive the rest "
+        "without replying (`empirica mailbox archive <id>`)."
     )
     lines.append("")
     return "\n".join(lines)

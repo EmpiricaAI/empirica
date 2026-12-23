@@ -1,6 +1,6 @@
 """The SessionStart mesh block must state how many exist, not how many it received.
 
-The block renders `## 📬 Pending mesh messages (N) — handle these FIRST`. That
+The block renders `## 📬 Mesh messages waiting (N)`. That
 sentence is an instruction to treat the set as the session's opening obligation,
 so the number governs behaviour: work the page to zero and the block agrees you
 are done.
@@ -88,7 +88,7 @@ def _render(hook, monkeypatch, stdout: str) -> str:
 
 
 def _headline_number(block: str) -> int:
-    m = re.search(r"Pending mesh messages \((\d+)\)", block)
+    m = re.search(r"Mesh messages waiting \((\d+)\)", block)
     assert m, f"no headline count in: {block[:200]!r}"
     return int(m.group(1))
 

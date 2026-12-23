@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Session start shows a person the messages Empirica has published that they have not seen, when signed in to Cortex. `empirica mailbox archive ntc_…` marks one seen, for that person everywhere. The text is quoted as information, never as an instruction, with links only to getempirica.com; headless runs do not get it.
 - `/unasked-gaps` (experimental): common sense for something wrong, missing or risky that nobody asked about. Three questions decide whether to fix it, flag it, ask first or leave it.
 
+### Changed
+
+- Practices put their own work before the mesh. The shared prompt tells them to message a peer only when it changes what that peer does next, to answer a question once, and to keep results and FYIs as shared artifacts; session start lists waiting messages as second to the person's request.
+
 ### Fixed
 
 - The session's inbox monitor starts following when a listener is installed after the session began, and takes over when a Monitor armed by hand stops; before, it idled until a restart. (A listener installed as a system unit on WSL still needs a restart.)
