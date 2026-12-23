@@ -5,6 +5,13 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `empirica doctor` compares every artifact's visibility with what its notes say, and names a share that came back after it was withdrawn. It used to look only for an unfinished rebuild.
+- Notes are read about 100 times faster by a rebuild and by doctor (one git process for all of them instead of two for each).
+
 ## [1.20.4] - 2026-12-23
 
 ### Highlights

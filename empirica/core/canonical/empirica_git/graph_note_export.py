@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import re
+import subprocess
 import threading
 import time
 import uuid
@@ -269,20 +270,80 @@ def discover_falsifier_notes(root: str) -> list[dict]:
     return [p["falsifier"] for p in _discover(root, FALSIFIER_PREFIX) if isinstance(p.get("falsifier"), dict)]
 
 
+def _objects(root: str, names: list[str]) -> dict[str, tuple[str, bytes]]:
+    """{name: (type, content)} for git objects, in one process; a name git does not have is left out."""
+    if not names:
+        return {}
+    run = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=root,
+        input="\n".join(names).encode(),
+        capture_output=True,
+        timeout=60,
+        check=True,
+    )
+    out: dict[str, tuple[str, bytes]] = {}
+    data, at = run.stdout, 0
+    for name in names:
+        end = data.index(b"\n", at)
+        head = data[at:end].split()
+        at = end + 1
+        if len(head) == 3:  # "<name> missing" has two words and no content
+            size = int(head[2])
+            out[name] = (head[1].decode(), data[at : at + size])
+            at += size + 1
+    return out
+
+
+def _first_entry(tree: bytes, name_bytes: int) -> str | None:
+    """The object a tree's first entry points to: a notes ref here holds one note, under fan-out folders or not."""
+    end = tree.find(b"\0")
+    return tree[end + 1 : end + 1 + name_bytes].hex() if end > 0 else None
+
+
+def _first_notes(root: str, prefix: str) -> tuple[list[bytes], int]:
+    """(the first note under each ref below ``prefix``, how many refs could not be read), in four git processes however many refs
+    there are. It was two processes a ref: 1 to 4 s for one practice's visibility notes."""
+    listing = subprocess.run(
+        ["git", "for-each-ref", "--format=%(tree)", f"refs/notes/{prefix}/"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    waiting = listing.stdout.split("\n")[:-1]
+    total, bodies = len(waiting), []
+    for _ in range(12):  # each round goes one fan-out folder deeper; git never nests notes this far
+        waiting = [w for w in waiting if w]
+        if not waiting:
+            break
+        held = _objects(root, sorted(set(waiting)))
+        deeper: list[str] = []
+        for name in waiting:
+            kind, content = held.get(name, ("", b""))
+            if kind == "blob":
+                bodies.append(content)
+            elif kind == "tree":
+                deeper.append(_first_entry(content, len(name) // 2) or "")
+        waiting = deeper
+    return bodies, total - len(bodies)
+
+
 def _discover(root: str, prefix: str) -> list[dict]:
-    refs = _git(["for-each-ref", "--format=%(refname)", f"refs/notes/{prefix}/"], root)
+    try:
+        bodies, unread = _first_notes(root, prefix)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        logger.warning("the notes under %s could not be read: %s", prefix, e)
+        return []
+    if unread:
+        logger.warning("%d of the notes under %s could not be read", unread, prefix)
     out = []
-    for full in refs.stdout.split() if refs and refs.returncode == 0 else []:
-        short = full.removeprefix("refs/notes/")
-        listed = _git(["notes", f"--ref={short}", "list"], root)
-        first = (listed.stdout.splitlines() or [""])[0].split() if listed and listed.returncode == 0 else []
-        if len(first) < 2:
-            continue
-        shown = _git(["notes", f"--ref={short}", "show", first[1]], root)
+    for body in bodies:
         try:
-            payload = json.loads(shown.stdout) if shown and shown.returncode == 0 else None
+            payload = json.loads(body)
         except ValueError:
-            payload = None
+            continue
         if isinstance(payload, dict):
             out.append(payload)
     return out
@@ -498,6 +559,49 @@ def visibility_health(root: str) -> dict:
     except (OSError, ValueError, TypeError):
         age = None
     return {"rebuild_pending": marker.exists(), "rebuild_marker_age_s": age, "writers": push_writers(root)}
+
+
+def visibility_agreement(conn, root: str) -> dict:
+    """Whether each artifact's tag in this store is the one its notes say (goal 98f65db8). Counts: ``agree``; ``pending``, changed
+    here since the last export, which the next POSTFLIGHT writes; ``elsewhere``, noted but not in this store; ``unnoted``, open
+    here with no note. ``differ`` lists the rest as (id, table, store tier, note tier): a share that came back after it was
+    withdrawn is one of those. Reads only; raises when the notes cannot be read, so that is never taken for agreement."""
+    bodies, unread = _first_notes(root, VISIBILITY_PREFIX)
+    winners: dict[str, list] = {}
+    for body in bodies:
+        try:
+            entries = _entries(json.loads(body))
+        except ValueError:
+            unread += 1
+            continue
+        for artifact_id, entry in entries.items():
+            if artifact_id not in winners or _beats(entry, winners[artifact_id]):
+                winners[artifact_id] = entry
+    store: dict[str, tuple[str, str]] = {}
+    for table in VISIBILITY_TABLES:
+        with contextlib.suppress(Exception):  # a table or column this store lacks
+            store.update(
+                {
+                    str(i): (tier or "local", table)
+                    for i, tier in conn.execute(f"SELECT id, visibility FROM {table}")
+                    if i
+                }
+            )
+    baseline = load_baseline(root) or _own_entries(root)
+    out: dict = {"agree": 0, "pending": 0, "elsewhere": 0, "unread": unread, "differ": []}
+    for artifact_id, (tier, _when) in winners.items():
+        if artifact_id not in store:
+            out["elsewhere"] += 1
+            continue
+        current, table = store[artifact_id]
+        if current == tier:
+            out["agree"] += 1
+        elif artifact_id in baseline and baseline[artifact_id][0] != current:
+            out["pending"] += 1
+        else:
+            out["differ"].append((artifact_id, table, current, tier))
+    out["unnoted"] = sum(tier != "local" and i not in winners for i, (tier, _table) in store.items())
+    return out
 
 
 def load_baseline(root: str) -> dict[str, list]:

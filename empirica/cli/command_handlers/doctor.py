@@ -680,7 +680,60 @@ def check_visibility_notes(cwd: Path | None = None) -> Check:
             "empirica sync-pull --rebuild",
             data=health,
         )
-    return Check("Visibility notes", PASS, f"writers {', '.join(health['writers']) or 'none yet'}", data=health)
+    return _visibility_agreement_check(root, health)
+
+
+def _visibility_agreement_check(root: Path, health: dict) -> Check:
+    """Every tag in the store against its notes (goal 98f65db8). It passed on the marker alone before, whatever the tags said."""
+    import sqlite3
+
+    from empirica.core.canonical.empirica_git.graph_note_export import visibility_agreement
+
+    writers = f"writers {', '.join(health['writers']) or 'none yet'}"
+    store = root / ".empirica" / "sessions" / "sessions.db"
+    if not store.exists():
+        return Check("Visibility notes", PASS, f"{writers}; no store here to compare", data=health)
+    try:
+        conn = sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=5)
+        try:
+            found = visibility_agreement(conn, str(root))
+        finally:
+            conn.close()
+    except Exception as e:
+        return Check(
+            "Visibility notes", WARN, f"not compared with the store: {type(e).__name__}: {str(e)[:120]}", data=health
+        )
+    data = {
+        **health,
+        **{k: v for k, v in found.items() if k != "differ"},
+        "differ": found["differ"][:20],
+        "differing": len(found["differ"]),
+    }
+    if found["differ"]:
+        open_here = sum(tier != "local" and note == "local" for _id, _table, tier, note in found["differ"])
+        which = "; ".join(f"{i[:8]} is {tier}, its notes say {note}" for i, _table, tier, note in found["differ"][:3])
+        withdrawn = f", {open_here} of them open here though withdrawn" if open_here else ""
+        return Check(
+            "Visibility notes",
+            WARN,
+            f"{len(found['differ'])} artifact(s) do not have the tag their notes say{withdrawn}: {which}",
+            "empirica sync-pull --rebuild (sets each to what its notes say; a change made here since the last POSTFLIGHT stays)",
+            data=data,
+        )
+    if found["unread"]:
+        return Check(
+            "Visibility notes",
+            WARN,
+            f"{found['unread']} note(s) could not be read; the rest agree ({found['agree']:,})",
+            data=data,
+        )
+    waiting = f", {found['pending']} changed here and written at the next POSTFLIGHT" if found["pending"] else ""
+    return Check(
+        "Visibility notes",
+        PASS,
+        f"{found['agree']:,} artifacts have the tag their notes say{waiting}; {writers}",
+        data=data,
+    )
 
 
 def check_git_present() -> Check:
