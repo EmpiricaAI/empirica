@@ -1173,6 +1173,19 @@ def handle_mailbox_archive_command(
         sys.stderr.write("mailbox archive: no Cortex sign-in on this machine — run `empirica auth login`.\n")
         return 1
 
+    from empirica.core import platform_notices
+
+    if platform_notices.is_notice_id(proposal_id):  # a message from Empirica to the person: seen, not a mailbox row
+        seen, why = platform_notices.mark_seen(cortex_url, api_key, proposal_id, _http_post)
+        if not seen:
+            sys.stderr.write(f"mailbox archive: {proposal_id} could not be marked seen ({why})\n")
+            return 1
+        if getattr(args, "output", "json") == "human":
+            sys.stdout.write(f"marked seen {proposal_id}\n")
+        else:
+            sys.stdout.write(json.dumps({"ok": True, "notice_id": proposal_id, "seen": True}, indent=2) + "\n")
+        return 0
+
     ai_id = getattr(args, "ai_id", None) or _resolve_canonical_ai_id(cortex_url, api_key, _resolve_ai_id(), _http_get)
 
     archive_url = f"{cortex_url.rstrip('/')}/v1/orchestration/{proposal_id}/archive"

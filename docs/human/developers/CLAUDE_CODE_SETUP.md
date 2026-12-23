@@ -62,7 +62,7 @@ fresh, which picks up a changed timeout or matcher after an upgrade.
 | `tool-failure.py` | PostToolUseFailure | Logs a genuine approach failure as a dead-end (not timeouts, outages or partial successes); records the outcome |
 | `task-completed.py` | TaskCompleted | Bridges Claude Code tasks to Empirica goals |
 | `pre-compact.py` | PreCompact | Saves a snapshot of epistemic state before context loss; never blocks compaction (a failed capture saves a `degraded` snapshot and lets it proceed) |
-| `session-init.py` | SessionStart (startup, resume) | Creates session, bootstraps project, posts orientation and the practice's facts; starts one detached `empirica sources-reconcile --sync-bodies` at most every 15 minutes in a practice with a shared source on Cortex |
+| `session-init.py` | SessionStart (startup, resume) | Creates session, bootstraps project, posts orientation and the practice's facts; starts one detached `empirica sources-reconcile --sync-bodies` at most every 15 minutes in a practice with a shared source on Cortex; shows Empirica's unread notices to the person, when signed in to Cortex and not a headless run (`empirica mailbox archive ntc_…` marks one seen) |
 | `post-compact.py` | SessionStart (compact) | Recovers state after compaction |
 | `ewm-protocol-loader.py` | SessionStart | Loads `workflow-protocol.yaml` if EWM interview ran |
 | `session-monitor-arm.py` | SessionStart | Arms Monitor for canonical loops if registered |

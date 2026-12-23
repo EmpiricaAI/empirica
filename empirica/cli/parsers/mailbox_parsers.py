@@ -240,7 +240,10 @@ def add_mailbox_parsers(subparsers):
         "archive",
         help="Archive a proposal (soft-delete from inbox view) — POST /v1/orchestration/<id>/archive",
     )
-    archive.add_argument("proposal_id", help="Proposal id (prop_…) to archive")
+    archive.add_argument(
+        "proposal_id",
+        help="Proposal id (prop_…) to archive, or a notice id (ntc_…) to mark that message from Empirica as seen",
+    )
     archive.add_argument(
         "--reason",
         help="Optional archive reason (audit trail)",

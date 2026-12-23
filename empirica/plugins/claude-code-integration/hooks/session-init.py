@@ -980,13 +980,51 @@ _INSTANCE_CLASH_NOTICE = ""
 
 
 def _with_clash_notice(context: str) -> str:
-    """``context`` with the instance-clash notice in front of it, when this start was refused the pointer.
+    """``context`` with what has to be read first in front of it: the instance-clash notice, when this start was refused the
+    pointer, then Empirica's notices for the person.
 
     main() did this, but the resume and adoption paths build their own context and exit first, and
     `claude --continue` (the remedy the notice itself recommends) goes through the resume path, so the
     refusal reached stderr only and the model never saw it.
     """
+    notices = _platform_notices_text()
+    context = f"{notices}\n\n{context}" if notices else context
     return f"{_INSTANCE_CLASH_NOTICE}\n\n{context}" if _INSTANCE_CLASH_NOTICE else context
+
+
+_PLATFORM_NOTICES = None  # the running fetch's result function, once _start_platform_notices has started one
+
+
+def _start_platform_notices() -> str:
+    """Fetch Empirica's unread notices for the person (goal 356f79db) beside the rest of this hook, so the session does not wait
+    for them. Not in a headless run: nobody reads it, and the text would end up in a script's output. The sign-in is resolved
+    here, on the main path, never in the background (see platform_notices.start). Returns why it did or did not start; never raises."""
+    global _PLATFORM_NOTICES
+    _PLATFORM_NOTICES = None
+    try:
+        if _headless_run():
+            return "headless"
+        key, url = _resolve_cortex_creds()
+        if not (key and url):
+            return "no sign-in"
+        import empirica
+        from empirica.core import platform_notices
+
+        _PLATFORM_NOTICES = platform_notices.start(url, key, empirica.__version__)
+        return "started"
+    except Exception as e:
+        return f"error: {type(e).__name__}"
+
+
+def _platform_notices_text() -> str:
+    """What the fetch brought, waiting at most half a second more. A failure is one line on stderr, never the session's problem:
+    the notice stays unseen at Cortex and comes back at the next start."""
+    if _PLATFORM_NOTICES is None:
+        return ""
+    text, why = _PLATFORM_NOTICES(0.5)
+    if why:
+        print(f"empirica: Empirica's notices were not read at session start ({why})", file=sys.stderr)
+    return text
 
 
 def _foreign_owner_holds_pointer(
@@ -2203,6 +2241,8 @@ def main():
         )  # a dormant practice: a headless run starts with no bootstrap context (spec v1.0, 512d7727)
         sys.exit(0)
 
+    _start_platform_notices()
+
     # Housekeeping
     _run_stale_cleanup(claude_session_id)
     archived_plans = archive_stale_plans()
@@ -2261,9 +2301,8 @@ def main():
     if calibration_text:
         prompt = f"{prompt}\n\n{calibration_text}\n"
 
-    # Refused another live claude's instance pointer: say so where the model reads it.
-    if _INSTANCE_CLASH_NOTICE:
-        prompt = f"{_INSTANCE_CLASH_NOTICE}\n\n{prompt}"
+    # Refused another live claude's instance pointer: say so where the model reads it. Empirica's notices come with it.
+    prompt = _with_clash_notice(prompt)
 
     output = {
         "ok": True,
