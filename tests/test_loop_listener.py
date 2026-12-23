@@ -87,8 +87,8 @@ def test_ntfy_auth_header_prefers_token_via_bearer():
     """Token (tk_ prefix) wins over user/password → Bearer header.
     This is the preferred path for ntfy access tokens, which are
     revocable + don't expose the account password."""
-    h = _basic_auth_header("alice", "s3cret", "tk_jbp82d9aadkaylkzg4kkqjlv3enau")
-    assert h["Authorization"] == "Bearer tk_jbp82d9aadkaylkzg4kkqjlv3enau"
+    h = _basic_auth_header("alice", "s3cret", "tk_madeup")
+    assert h["Authorization"] == "Bearer tk_madeup"
 
 
 # ── Event filter ─────────────────────────────────────────────────────────
