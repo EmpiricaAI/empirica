@@ -1401,13 +1401,17 @@ class ReleaseManager:
     def _recovery_hint(missing: list[str], pypi_landed: bool | None, v: str, unknown: bool = False) -> str:
         """What to do about the misses. Republishing races CI, so it is named only when PyPI itself does not list ``v``, and
         never on a check that could not look (1.18.4 sweep: an unreachable index during the wait read as absent)."""
-        if missing and all(
-            n.startswith("GitHub registry") for n in missing
-        ):  # a copy of what Docker Hub has: nothing to republish
+        copies = [n for n in missing if n.startswith("GitHub registry")]
+        if copies:  # a copy of what Docker Hub has: republishing does not touch it, whatever else is missing
+            rest = [n for n in missing if n not in copies]
+            tags = " ".join(n.rsplit(" ", 1)[1] for n in copies)
+            advice = (
+                f"   GitHub's registry ({tags}): do NOT republish for it. UNKNOWN above: re-run --verify. Private: make the package\n"
+                "   public once (github.com/orgs/EmpiricaAI -> Packages -> empirica -> Package settings). Missing or old: copy it,\n"
+                f"   for tag in {tags}; do docker buildx imagetools create -t ghcr.io/empiricaai/empirica:$tag nubaeon/empirica:$tag; done"
+            )
             return (
-                "   Every other channel is fine; do NOT republish. If the package is private, make it public once (github.com/orgs/EmpiricaAI\n"
-                "   -> Packages -> empirica -> Package settings). If a tag is missing, copy it:\n"
-                f"   docker buildx imagetools create -t ghcr.io/empiricaai/empirica:{v} nubaeon/empirica:{v}"
+                f"{ReleaseManager._recovery_hint(rest, pypi_landed, v, unknown=unknown)}\n{advice}" if rest else advice
             )
         pypi_only = all(n.startswith("PyPI") or n.startswith("Install check") for n in missing)
         if unknown and pypi_only:
@@ -1537,8 +1541,11 @@ class ReleaseManager:
                 results.append((f"Docker {tag}", False, "COULD NOT REACH Docker Hub — UNKNOWN, not absent"))
             else:
                 results.append((f"Docker {tag}", code == 200, "present" if code == 200 else f"tag not found ({code})"))
-            ghcr_ok, ghcr_detail = self._ghcr_tag(tag)
-            unknown = unknown or ghcr_ok is None
+
+        # The copy on GitHub's registry. An unreachable one does not set `unknown`: that word decides the advice for the channels
+        # republishing can repair, and it cannot repair this one.
+        for tag, same_as in ((v, None), (f"{v}-alpine", None), ("latest", v)):
+            ghcr_ok, ghcr_detail = self._ghcr_tag(tag, same_as)
             results.append((f"GitHub registry {tag}", bool(ghcr_ok), ghcr_detail))
 
         gh = subprocess.run(
@@ -1608,28 +1615,32 @@ class ReleaseManager:
         success(f"All {len(results)} channels carry {v}")
 
     @staticmethod
-    def _ghcr_tag(tag: str) -> tuple[bool | None, str]:
+    def _ghcr_tag(tag: str, same_as: str | None = None) -> tuple[bool | None, str]:
         """(can anyone pull ghcr.io/empiricaai/empirica:<tag>, what to say); None when the registry could not be asked. It asks as a
         stranger does: an anonymous token, then the manifest. The registry refuses that token alike for a private package and
-        for one that was never pushed, so the message names both."""
+        for one that was never pushed, so the message names both. With ``same_as``, both tags must be the same image."""
         import urllib.error
         import urllib.request
 
         repo = "empiricaai/empirica"
-        try:
-            with urllib.request.urlopen(
-                f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull", timeout=15
-            ) as r:
-                token = json.loads(r.read().decode("utf-8", "replace"))["token"]
-            accept = (
-                "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
-            )
+        accept = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
+
+        def digest(name: str, token: str) -> str:
             request = urllib.request.Request(
-                f"https://ghcr.io/v2/{repo}/manifests/{tag}",
+                f"https://ghcr.io/v2/{repo}/manifests/{name}",
                 headers={"Authorization": f"Bearer {token}", "Accept": accept},
             )
-            with urllib.request.urlopen(request, timeout=15):
-                return True, "present"
+            with urllib.request.urlopen(request, timeout=15) as r:
+                return hashlib.sha256(r.read()).hexdigest()
+
+        try:
+            url = f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull"
+            with urllib.request.urlopen(url, timeout=15) as r:
+                token = json.loads(r.read().decode("utf-8", "replace"))["token"]
+            found = digest(tag, token)
+            if same_as and found != digest(same_as, token):
+                return False, f"not the same image as {same_as}"
+            return True, f"the same image as {same_as}" if same_as else "present"
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return False, "tag not found (404)"

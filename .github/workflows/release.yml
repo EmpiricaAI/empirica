@@ -186,9 +186,11 @@ jobs:
         env:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
+          failed=0  # each tag gets its try: one refused copy must not also leave out the ones after it
           for tag in "${VERSION}" latest "${VERSION}-alpine"; do
-            docker buildx imagetools create -t "ghcr.io/empiricaai/empirica:${tag}" "nubaeon/empirica:${tag}"
+            docker buildx imagetools create -t "ghcr.io/empiricaai/empirica:${tag}" "nubaeon/empirica:${tag}" || failed=1
           done
+          exit "$failed"
 
   # ── Homebrew tap ────────────────────────────────────────────────────
   # Checks out EmpiricaAI/homebrew-tap, updates Formula/empirica.rb with the
