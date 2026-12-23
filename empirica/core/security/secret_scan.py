@@ -49,6 +49,8 @@ DETECTORS: dict[str, re.Pattern[str]] = {
     "Cortex key": re.compile(_L + r"ctx_[a-z0-9-]{1,40}_[a-z]{2,8}_(?P<v>[a-f0-9]{24,64})" + _R),
     "ntfy token": re.compile(_L + r"tk_(?P<v>(?=[A-Za-z]*[0-9])[A-Za-z0-9]{24,})" + _R),
 }
+#: One of these is in every token above: most lines hold none, and one look is much cheaper than thirteen.
+_HINT = re.compile(r"PRIVATE KEY|npm_|gh[pousr]_|github_pat_|AKIA|ASIA|xox|xapp-|sk-|k_live_|AIza|re_|tskey-|ctx_|tk_")
 _PRACTICE_DATABASE = re.compile(r"(?:^|/)\.empirica/sessions/[^/]*\.db(?:[-.][^/]*)?$")
 _IGNORE = re.compile(r"secret-scan:\s*ignore\s+\w")
 #: A hunk header, of a merge too (``@@@ -1 -1 +1,2 @@@``): one marker column per parent, then the new side's start and length.
@@ -81,7 +83,10 @@ def _placeholder(match: re.Match[str]) -> bool:
 
 def scan_line(text: str) -> list[str]:
     """The detectors one line trips, by name. A UTF-16 file reads as its letters with NULs between them."""
-    text = text.replace("\0", "")
+    if "\0" in text:
+        text = text.replace("\0", "")
+    if not _HINT.search(text):
+        return []
     if _IGNORE.search(text):
         return []
     return [name for name, rx in DETECTORS.items() if any(not _placeholder(m) for m in rx.finditer(text))]
@@ -128,18 +133,28 @@ def scan_names(names: Iterable[str], commit: str = "") -> list[Finding]:
     return [Finding("practice database", n, 0, commit) for n in map(_path, names) if _PRACTICE_DATABASE.search(n)]
 
 
-def _git(*args: str) -> list[str]:
-    run = subprocess.run(
-        ["git", "-c", "core.quotePath=false", "-c", "log.showRoot=true", *args], capture_output=True, check=True
-    )
-    return run.stdout.decode("utf-8", "replace").split(
-        "\n"
-    )  # not splitlines(): a form feed inside a line is not a line end
+def _git(*args: str) -> Iterator[str]:
+    """git's output line by line as it comes: a first push can be a whole history. Raises after the last line when git failed. Lines
+    end at a newline only, not at a form feed or another character `splitlines` would take."""
+    command = ["git", "-c", "core.quotePath=false", "-c", "log.showRoot=true", *args]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as run:
+        assert run.stdout is not None  # noqa: S101 - PIPE was asked for
+        for raw in run.stdout:
+            yield raw.decode("utf-8", "replace")
+    if run.returncode:
+        raise subprocess.CalledProcessError(run.returncode, command[:2])
+
+
+def _merge_diff() -> str:
+    """How `git log` shows what a merge commit itself adds. --remerge-diff (git 2.35) reads as an ordinary diff, binary files
+    included; --cc, the older way, leaves those out."""
+    version = re.search(r"(\d+)\.(\d+)", "".join(_git("version")))
+    return "--remerge-diff" if version and (int(version[1]), int(version[2])) >= (2, 35) else "--cc"
 
 
 def scan_staged() -> list[Finding]:
     return scan_diff(_git("diff", "--cached", *_DIFF)) + scan_names(
-        _git("diff", "--cached", "--name-only", "-M", _CHANGED)
+        line.rstrip("\n") for line in _git("diff", "--cached", "--name-only", "-M", _CHANGED)
     )
 
 
@@ -150,8 +165,11 @@ def _new_commits(local: str, remote_sha: str, remote: str) -> list[str]:
         known = subprocess.run(["git", "cat-file", "-e", f"{remote_sha}^{{commit}}"], capture_output=True, check=False)
         if known.returncode == 0:
             return [f"{remote_sha}..{local}"]
-    named = remote in _git("remote")
-    return [local, "--not", f"--remotes={remote}" if named else "--remotes"]
+    if not remote:
+        return [local, "--not", "--remotes"]
+    known = dict(line.split()[:2] for line in _git("remote", "-v") if len(line.split()) > 1)
+    name = remote if remote in known else next((n for n, url in known.items() if url == remote), "")
+    return [local, "--not", f"--remotes={name}"] if name else [local]  # a bare URL: nothing is known to be there
 
 
 def scan_push(refs: Iterable[str], remote: str = "") -> tuple[list[Finding], list[str]]:
@@ -165,13 +183,16 @@ def scan_push(refs: Iterable[str], remote: str = "") -> tuple[list[Finding], lis
             continue
         try:
             commits = _new_commits(parts[1], parts[3], remote)
-            found += scan_diff(_git("log", "-p", "--cc", "--format=commit %H", *_DIFF, *commits))
+            many = int("".join(_git("rev-list", "--count", *commits)))
+            if many > 1000:
+                print(f"secret scan: {many} commits are new to this remote, reading them all…", file=sys.stderr)
+            found += scan_diff(_git("log", "-p", _merge_diff(), "--format=commit %H", *_DIFF, *commits))
             commit = ""
             for line in _git("log", "--cc", "--name-only", "-M", _CHANGED, "--format=commit %H", *commits):
                 if line.startswith("commit "):
                     commit = line.split()[1][:9]
                 else:
-                    found += scan_names([line], commit)
+                    found += scan_names([line.rstrip("\n")], commit)
         except (OSError, subprocess.CalledProcessError) as e:
             unread.append(f"{parts[0]} ({type(e).__name__})")
     return list(dict.fromkeys(found)), unread

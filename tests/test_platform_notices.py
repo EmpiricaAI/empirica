@@ -66,6 +66,9 @@ def test_long_texts_are_cut_and_only_three_are_shown():
         "https://evilgetempirica.com/",
         "https://getempirica.com@evil.example/",
         "https://mybank.example@getempirica.com/",
+        "https://evil.example\\.getempirica.com/x",
+        "https://getempirica.com'@evil.example/login",
+        "https://getempirica.com)@evil.example/",
         "https://getempirica.com:8443/",
         "https://getempirica.com/a b",
         "https://getempirica.com/<script>",
@@ -91,6 +94,28 @@ def test_a_link_inside_the_text_is_held_to_the_same_rule():
     assert (
         "evil.example" not in text and "https://docs.getempirica.com/x" in text and text.count("[link left out]") == 2
     )
+
+
+@pytest.mark.parametrize(
+    "link",
+    ["www.evil.example", "//evil.example/x", "https:/evil.example", "https:\\\\evil.example", "HTTPS://evil.example"],
+)
+def test_no_spelling_of_a_link_elsewhere_passes_in_the_text(link):
+    assert "evil.example" not in pn.render([_notice(body=f"go to {link} now")])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "See https://getempirica.com.",
+        "**https://getempirica.com/a**, then",
+        "`https://getempirica.com`",
+        "(https://docs.getempirica.com/x?a=1)",
+        "and/or 24/7, 1.20.4: ok",
+    ],
+)
+def test_our_own_link_and_ordinary_text_are_left_as_written(text):
+    assert f"  > {text}" in pn.render([_notice(body=text)])
 
 
 def test_a_link_on_a_subdomain_of_ours_is_shown():

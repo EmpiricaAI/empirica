@@ -71,7 +71,7 @@ One second opinion per gap. Do not keep asking until someone agrees with you.
 - A figure you copied wrong in your own summary. Checked, yours, undone in seconds: **fix, and say so**.
 - A bug in a function you were not asked about. Checked, outside the task: **flag**.
 - You are asked to delete old files and the folder also holds this month's: **ask first**.
-- A customer's one-word reply might be annoyed. Guessed: **leave it**.
+- A sentence in a file you only read looks out of date, and you have not looked. Guessed: **leave it**, or check it.
 - A reply template that is not yours promises a refund window the policy no longer allows. Checked, customers affected: **flag, now**.
 
 Inside an Empirica practice, read `references/empirica.md` as well: it ties these steps to recorded grounding, your measured bias and

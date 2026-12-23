@@ -93,6 +93,10 @@ def _lock_path(ai_id: str, claude_pid: str) -> Path:
     return Path.home() / ".empirica" / "locks" / f"mesh-tail.{safe}.{claude_pid}.lock"
 
 
+def _off_mark(lock: Path) -> Path:
+    return lock.with_name(f"{lock.name}.off")
+
+
 def claim_follower(ai_id: str, environ=None):
     """Take this Claude process's follower lock for ``ai_id``: an open file to keep for the follower's life, ``None`` when
     there is nothing to lock (no CLAUDE_PID: a person at a terminal; no flock: Windows), or ``False`` when another follower
@@ -107,6 +111,7 @@ def claim_follower(ai_id: str, environ=None):
         return None
     path = _lock_path(ai_id, claude_pid)
     _clear_dead_locks(path.parent)
+    _off_mark(path).unlink(missing_ok=True)  # started on purpose after a `listener off`
     handle = None
     for attempt in range(4):
         try:
@@ -197,6 +202,10 @@ def _clear_dead_locks(folder: Path) -> None:
                 f.unlink()
         except OSError:
             pass
+    for mark in folder.glob("mesh-tail.*.lock.off"):
+        pid = mark.name.rsplit(".", 3)[-3]
+        if pid.isdigit() and not process_alive(pid):
+            mark.unlink(missing_ok=True)
 
 
 def release_follower(handle) -> None:
@@ -213,13 +222,14 @@ def release_follower(handle) -> None:
 #: The idle loops. ``$0`` is the Claude process. Their first words name them: seen in a process list without them, one was taken for a
 #: loop a practice had written. Both sleep before they look, so a loop that starts a follower which idles again costs one start in
 #: 30 s, never a spin. The first starts the monitor when one of the files it is given exists; the second, given the lock file and
-#: a command, runs the command when the follower holding the lock is gone.
+#: a command, runs the command when the follower holding the lock is gone, unless `listener off` stopped it: that leaves a mark.
 _IDLE_LOOP = (
     ': empirica inbox monitor, idle; while sleep 30 && kill -0 "$0" 2>/dev/null; do '
     'for f in "$@"; do if [ -e "$f" ]; then exec empirica mesh tail --here; fi; done; done'
 )
 _SECOND_LOOP = (
     ': empirica inbox monitor, second in this session; L="$1"; shift; while sleep 30 && kill -0 "$0" 2>/dev/null; do '
+    'if [ -e "$L.off" ]; then continue; fi; '
     'p=$(cat "$L" 2>/dev/null); if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; then exec "$@"; fi; done'
 )
 
@@ -255,7 +265,9 @@ def stop_follower(ai_id: str, claude_pid: str | None = None) -> int | None:
     if not claude_pid or not follower_running(ai_id, claude_pid):
         return None
     try:
-        pid = int(_lock_path(ai_id, claude_pid).read_text().strip())
+        lock = _lock_path(ai_id, claude_pid)
+        pid = int(lock.read_text().strip())
+        _off_mark(lock).touch()  # first, or a second follower idling beside it would take over
         os.kill(pid, signal.SIGTERM)
     except (OSError, ValueError):
         return None

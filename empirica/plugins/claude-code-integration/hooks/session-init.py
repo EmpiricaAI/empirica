@@ -1039,6 +1039,10 @@ def _platform_notices_text() -> str:
     if _NOTICES_WAIT_FOR_SIGN_IN:
         _start_platform_notices()
         wait = 1.0
+        if _PLATFORM_NOTICES is None:
+            print(
+                "empirica: Empirica's notices were not read at session start (no valid Cortex sign-in)", file=sys.stderr
+            )
     if _PLATFORM_NOTICES is None:
         return ""
     text, why = _PLATFORM_NOTICES(wait)

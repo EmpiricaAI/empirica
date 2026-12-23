@@ -9,6 +9,7 @@ import re
 import string
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -283,6 +284,40 @@ def test_a_line_only_the_merge_commit_adds_is_seen_and_the_merged_ones_are_not_r
     assert f"GitHub token at a.py:2 (commit {tip[:9]})" in err and err.count("GitHub token at") == 1
 
 
+def test_a_binary_file_added_in_a_merge_is_read_on_push(repo):
+    base = repo.git("rev-parse", "HEAD")
+    repo.git("checkout", "-qb", "side")
+    repo.commit("s.py", "x = 1\n")
+    repo.git("checkout", "-q", "develop")
+    repo.commit("d.py", "x = 1\n")
+    repo.git("merge", "-q", "--no-commit", "side")
+    repo.stage(".env", f"K={TOKEN}\n".encode("utf-16"))
+    repo.git("commit", "-qm", "merge")
+    tip = repo.git("rev-parse", "HEAD")
+    if ss._merge_diff() == "--cc":
+        pytest.skip("git older than 2.35 does not show it")
+    r = repo.scan("--push", f"refs/heads/develop {tip} refs/heads/develop {base}\n", **BLOCK)
+    assert r.returncode == 10 and f"GitHub token at .env:1 (commit {tip[:9]})" in r.stderr
+
+
+def test_an_older_git_still_reads_what_a_merge_adds(repo, monkeypatch):
+    """--cc instead of --remerge-diff: the combined diff has one marker column per parent."""
+    diff = f"commit {'a' * 40}\n\ndiff --cc a.py\n--- a/a.py\n+++ b/a.py\n@@@ -1,1 -1,1 +1,2 @@@\n- x = 1\n -x = 2\n++x = 3\n++k = '{TOKEN}'\n"
+    assert ss.scan_diff(diff.splitlines(keepends=True)) == [ss.Finding("GitHub token", "a.py", 2, "a" * 9)]
+
+
+def test_a_big_binary_does_not_hold_up_a_commit(repo):
+    repo.stage("big.bin", random.Random(1).randbytes(8_000_000))  # noqa: S311 - test data
+    began = time.monotonic()
+    repo.scan()
+    assert time.monotonic() - began < 6  # it took 1.2 s for each megabyte before the first look
+
+
+def test_every_token_has_the_hint_the_first_look_goes_by():
+    for name, (token, _near) in TOKENS.items():
+        assert ss._HINT.search(token), name
+
+
 def test_a_symlink_that_became_a_file_is_read(repo):
     (repo.path / "link").symlink_to("README.md")
     repo.git("add", "link")
@@ -336,6 +371,13 @@ def test_a_commit_on_a_private_remote_is_new_to_a_public_one(repo):
     refs = f"refs/heads/f {tip} refs/heads/f {'0' * 40}\n"
     assert "GitHub token at a.py:1" in repo.scan("--push", refs, remote="public").stderr
     assert repo.scan("--push", refs, remote="private").stderr == ""
+    assert (
+        "GitHub token at a.py:1" in repo.scan("--push", refs, remote="https://public.invalid/r.git").stderr
+    )  # by its URL
+    assert repo.scan("--push", refs, remote="https://private.invalid/r.git").stderr == ""
+    assert (
+        "GitHub token at a.py:1" in repo.scan("--push", refs, remote="../somewhere.git").stderr
+    )  # nothing known to be there
 
 
 def test_a_remote_tip_never_fetched_does_not_hide_anything(repo):

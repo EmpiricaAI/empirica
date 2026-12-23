@@ -113,6 +113,34 @@ def test_the_second_follower_takes_over_when_the_first_is_gone(tmp_path, how):
     assert second.communicate(timeout=5)[0] == "took over\n"
 
 
+def test_off_is_not_undone_by_a_second_follower(home):
+    """`listener off` stops the one that follows; another idling beside it must not take that for an accident."""
+    held = subprocess.Popen(["sleep", "30"])
+    lock = wt._lock_path("lab", "4242")
+    lock.parent.mkdir(parents=True)
+    lock.write_text(str(held.pid))
+    loop = [wt._SECOND_LOOP.replace("sleep 30", "sleep 0.1"), str(os.getpid()), str(lock), "echo", "took over"]
+    second = subprocess.Popen(["sh", "-c", *loop], stdout=subprocess.PIPE, text=True)
+    wt._off_mark(lock).touch()  # what stop_follower leaves before it signals
+    held.kill()
+    held.wait()
+    time.sleep(0.6)
+    assert second.poll() is None
+    claimed = wt.claim_follower("lab")  # a monitor started on purpose clears the mark
+    assert claimed and not wt._off_mark(lock).exists()
+    second.kill()
+    second.wait()
+    wt.release_follower(claimed)
+
+
+def test_stopping_a_follower_leaves_the_mark_before_the_signal(home, monkeypatch):
+    held = wt.claim_follower("lab")
+    order = []
+    monkeypatch.setattr(os, "kill", lambda pid, sig: order.append(wt._off_mark(wt._lock_path("lab", "4242")).exists()))
+    assert held and wt.stop_follower("lab", "4242") and order[-1] is True
+    held.close()
+
+
 def test_neither_loop_can_spin():
     """Each starts a command that may idle again at once: the pause comes before the look, on every round."""
     for loop in (wt._IDLE_LOOP, wt._SECOND_LOOP):
