@@ -5,7 +5,14 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.4] - 2026-12-23
+
+### Highlights
+
+- **Your own work comes first.** The shared prompt no longer pushes practices to message each other: they write to a peer only when it changes what that peer does next, answer a question once, and keep results as shared artifacts. Session start puts waiting messages after your request.
+- **Sessions start faster and hear their messages.** The message-alert step at session start took 3.4 seconds and now takes about 0.5. The inbox monitor starts when a listener is installed later, takes over when another stops, and is no longer asked for twice.
+- **A leaked key is named before it leaves.** The repository's git hooks read the added lines of every commit and push for credentials, merges and binary files included, and name the place, never the value.
+- **News from Empirica reaches people.** When you are signed in to Cortex, a session shows messages from Empirica you have not seen yet, as information and never as an instruction to the AI.
 
 ### Added
 

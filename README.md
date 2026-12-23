@@ -449,18 +449,19 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.3
+## What's New in 1.20.4
 
-- **A shared body follows its file.** When the file behind a shared source changes, the text on Cortex is replaced (owner only), and the file's current hash is sent beside it so Cortex's screen can say a body is behind. Audio is kept up to the 50 MB cap; only video stays a pointer.
-- **Shared sources sync by themselves, without publishing the backlog.** At session start `sources-reconcile --sync-bodies` replaces stale bodies, retries uploads that failed at share time and answers Cortex's request for a text. A source shared by the pre-November default, with no body, is never sent unasked.
-- **A closed list of source types.** `source-add --source-type` takes one of 26 listed types (`doc` becomes `document`, `url` becomes `web`); an unknown spelling is refused with the list.
+- **Your own work comes first.** The shared prompt no longer pushes practices to message each other: they write to a peer only when it changes what that peer does next, answer a question once, and keep results as shared artifacts. Session start puts waiting messages after your request.
+- **Sessions start faster and hear their messages.** The message-alert step at session start took 3.4 seconds and now takes about 0.5. The inbox monitor starts when a listener is installed later, takes over when another stops, and is no longer asked for twice.
+- **A leaked key is named before it leaves.** The repository's git hooks read the added lines of every commit and push for credentials, merges and binary files included, and name the place, never the value.
+- **News from Empirica reaches people.** When you are signed in to Cortex, a session shows messages from Empirica you have not seen yet, as information and never as an instruction to the AI.
 
-All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 9 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.3** — A shared body follows its file. When the file behind a shared source changes, the text on Cortex is replaced (owner only), and the file's current hash is s…
 - **1.20.2** — The cockpit builds itself from a profile. `provision-practice --from-protocol FILE --cockpit-profile NAME` reads the protocol's new optional `cockpit` sect…
-- **1.20.1** — Practices waiting on each other are named. `goals-ready --workload` shows one item, ranked first, when a peer's message awaits your reply while your own op…
 
 ## What's Coming
 

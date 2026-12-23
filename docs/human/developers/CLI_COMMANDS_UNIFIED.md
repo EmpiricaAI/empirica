@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.3
-**Generated:** 2026-12-22 10:23:09 UTC
+**Framework version:** 1.20.4
+**Generated:** 2026-12-23 12:04:16 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -3556,7 +3556,7 @@ Record the Monitor task_id post-arm (chained after `on` + Monitor); warns if the
 
 ##### `empirica listener off`
 
-Tear down the canonical mesh listener — reaps orphan listener processes for the ai_id, deletes the state file, and emits TaskStop + `unregister` next_step JSON
+Stop this session's inbox listening: the Monitor armed by hand (emits the TaskStop + `unregister` steps, deletes its state file, reaps orphans) and leaves the plugin's own monitor; with none on record, stops the plugin's and warns
 
 **Arguments:**
 
@@ -3843,7 +3843,7 @@ Archive a proposal (soft-delete from inbox view) — POST /v1/orchestration/<id>
 **Arguments:**
 
 - `proposal_id` — **required**
-  Proposal id (prop_…) to archive
+  Proposal id (prop_…) to archive, or a notice id (ntc_…) to mark that message from Empirica as seen
 - `--reason` — optional
   Optional archive reason (audit trail)
 - `--ai-id` — optional
@@ -5206,7 +5206,7 @@ Live tail loop_fires.log filtered by instance(s)
 - `instance` — optional
   ai_id (default: tail all installed instances)
 - `--here` — optional · flag
-  This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Exits 0 and prints nothing when the folder is no practice or the practice has no wake source (no listener, no local server)
+  This practice only (its ai_id from .empirica/project.yaml): the plugin monitor's form. Prints nothing when the folder is no practice or the practice has no wake source (no listener, no local server): under Claude it idles until one appears, at a terminal it returns
 - `--feed` — optional
   Follow ~/.empirica/feeds/NAME.log instead (a plain name, never a path): another practice's event feed, such as autonomy's fleet board, for a plugin monitor. Silent start, one line per event, idles while the file is absent
 

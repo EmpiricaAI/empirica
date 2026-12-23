@@ -133,4 +133,18 @@ runs once in the background, at most every 15 minutes, and only in a practice wi
 default-shared backlog, which stays a reviewed `--apply --push-bodies` run. Audio is sent up to Cortex's 50 MB cap (only video stays a
 link). `source-add --source-type` takes a closed list (`doc` becomes `document`); an unknown spelling is refused with the list.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.3.
+---
+
+## In 1.20.4
+
+Restart running sessions to pick up the new prompt and the inbox monitor. Visible changes:
+
+- **Fewer messages between practices.** The shared prompt puts a practice's own work first; waiting messages are listed after your request.
+- **The session no longer asks to arm a Monitor** in a Claude Code CLI session whose listener runs, even when the plugin's monitor is slow to
+  start. It gives a one-line check instead.
+- **`empirica listener off`** stops a Monitor armed by hand and leaves the plugin's; run it again to stop that too.
+- **Messages from Empirica** appear at session start when you are signed in to Cortex. The session marks one seen with `empirica mailbox archive ntc_…`.
+- **Contributors:** run `make install-hooks` for the secret scan. It warns; `EMPIRICA_SECRET_SCAN=block` refuses.
+- **Docker:** the images are also at `ghcr.io/empiricaai/empirica`; `nubaeon/empirica` stays.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.4.
