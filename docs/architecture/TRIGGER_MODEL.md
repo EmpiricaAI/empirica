@@ -40,8 +40,11 @@ Since 1.20 the plugin declares the inbox as a monitor (`monitors/monitors.json`:
 session starts by itself with no 30-minute expiry; `--here` resolves the practice from `.empirica/project.yaml` and exits
 quietly where there is nothing to follow. Plugin monitors do not start in the VS Code extension, the SDK or `-p`, so the
 session-start hook still offers the Monitor-tool arm there. One follower per practice per Claude process holds a lock
-keyed on `CLAUDE_PID` (it survives `/clear`), so a second arm exits at once, and the hook offers no arm when it finds the
-lock held.
+keyed on `CLAUDE_PID` (it survives `/clear`), so a second arm idles, and the hook offers no arm when it finds the
+lock held. Where the plugin's monitor will follow but is not up yet (8 to 32 s after a whole cockpit restarts), the hook
+says so, does not wait, and gives a one-line check for whether it arrived. A monitor with nothing to follow idles as a
+small shell loop and starts following within 30 s of a listener service being installed for its practice. `listener off`
+stops a Monitor armed by hand; only with none on record does it stop the plugin's monitor, and it says so.
 
 The arm follows the log from its end (`empirica mesh tail <id>`, which reads the file itself: `tail -F -n 0` replays
 the whole log on rust-coreutils 0.2.2), so an event written while

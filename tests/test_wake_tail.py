@@ -235,7 +235,7 @@ def test_here_with_nothing_to_follow_idles_until_claude_exits_instead_of_exiting
     execs = []
     monkeypatch.setattr(os, "execvp", lambda prog, argv: execs.append(argv))
     assert mc.handle_mesh_tail_command(_here_args()) == 0
-    assert execs == [["sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 30; done', "4242"]]
+    assert [e[:2] + e[3:] for e in execs] == [["sh", "-c", "4242"]]  # outside a practice there is no file to wait for
 
 
 def test_a_follower_finding_the_lock_held_idles_too(home, monkeypatch):
@@ -276,7 +276,9 @@ def test_the_idle_loop_ends_when_its_process_does(tmp_path):
     import time
 
     target = subprocess.Popen(["sleep", "1"])
-    loop = subprocess.Popen(["sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done', str(target.pid)])
+    from empirica.core.loop_scheduler.wake_tail import _IDLE_LOOP
+
+    loop = subprocess.Popen(["sh", "-c", _IDLE_LOOP.replace("sleep 30", "sleep 0.2"), str(target.pid)])
     target.wait()
     deadline = time.time() + 5
     while loop.poll() is None and time.time() < deadline:

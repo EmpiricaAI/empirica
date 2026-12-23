@@ -33,7 +33,8 @@ Behaviour you may notice:
 - **`--here` follows the practice of the session's folder,** and only when it has a wake source (an installed listener
   service or a local server). With nothing to follow it idles until Claude exits rather than exiting, because a plugin
   monitor that exits is reported to the model.
-- **`empirica listener off`** stops the plugin monitor's follower too.
+- **`empirica listener off`** stops the plugin monitor's follower too (from 1.20.4 only when no Monitor armed by hand is on
+  record, and it says so).
 
 To stop it in one session, run `empirica listener off`.
 

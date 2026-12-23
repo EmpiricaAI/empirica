@@ -897,6 +897,16 @@ def is_listener_running(ai_id: str) -> bool:
         return False
 
 
+def listener_service_files(ai_id: str, home: Path | None = None) -> tuple[Path, ...]:
+    """The two per-person files whose existence alone puts ``ai_id`` in `installed_listener_ids`. The WSLg fallback's system
+    unit is left out: it counts only when it runs as this person, which takes reading it."""
+    home = home or Path.home()
+    return (
+        home / ".config" / "systemd" / "user" / f"empirica-listener-{ai_id}.service",
+        home / "Library" / "LaunchAgents" / f"com.empirica.listener.{ai_id}.plist",
+    )
+
+
 def installed_listener_ids(home: Path | None = None) -> set[str]:
     """The ai_ids with a listener service on disk: systemd-user units, launchd plists, and system units (the WSLg fallback)
     that run as this person."""

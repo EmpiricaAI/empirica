@@ -93,8 +93,10 @@ is what delivers. Without it the events reach disk and you never see them.
 
 Since 1.20 the plugin declares the inbox as a plugin monitor: in a Claude Code CLI session it runs
 `empirica mesh tail --here` itself, with no deadline, and the session-start hook does not offer an arm. One follower runs
-per practice per Claude process (a lock); a second arm finds it held and idles quietly, and `empirica listener off` stops
-it. Plugin monitors do not start in VS Code, the Agent SDK or `claude -p`: there, arm the Monitor as below.
+per practice per Claude process (a lock); a second arm finds it held and idles quietly. On a busy start it can take
+half a minute to come up: the session-start text then says so and gives a check, and arming one by hand is not needed.
+`empirica listener off` stops a Monitor you armed; with none on record it stops the plugin's and warns that this session
+hears nothing more. Plugin monitors do not start in VS Code, the Agent SDK or `claude -p`: there, arm the Monitor as below.
 
 ### Monitors expire — re-arming is the contract (VS Code, SDK, `-p`)
 

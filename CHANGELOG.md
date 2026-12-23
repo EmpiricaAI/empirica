@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker images on GitHub's registry as well: `ghcr.io/empiricaai/empirica`, with the same tags and the same images as `nubaeon/empirica`, which stays.
 - Session start shows a person the messages Empirica has published that they have not seen, when signed in to Cortex. `empirica mailbox archive ntc_…` marks one seen, for that person everywhere. The text is quoted as information, never as an instruction; headless runs do not get it.
 
+### Fixed
+
+- The session's inbox monitor starts following when a listener is installed after the session began; before, it idled until a restart.
+- Session start no longer asks for a second inbox monitor when the plugin's own is only slow to come up, and no longer waits up to 3 seconds for it.
+- `empirica listener off` leaves the plugin's inbox monitor running when it stops one armed by hand, and says what is lost when it does stop it.
+
 ## [1.20.3] - 2026-12-22
 
 ### Highlights

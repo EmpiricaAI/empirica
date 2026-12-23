@@ -38,6 +38,7 @@ from typing import NamedTuple
 from empirica.core.loop_scheduler.persistent_listener import (
     install_listener_for,
     installed_listener_ids,
+    listener_service_files,
     listener_status_for,
     privileged_command,
     start_listener_for,
@@ -929,16 +930,27 @@ def handle_mesh_off_command(args) -> int:
     return 0
 
 
+def _this_practice() -> str | None:
+    """The ai_id of the practice this folder is in, or None."""
+    from empirica.utils.yaml_cache import _practice_root, load_project_yaml
+
+    root = _practice_root(Path.cwd())
+    return (str(load_project_yaml(root).get("ai_id") or "").strip() or None) if root is not None else None
+
+
+def _files_that_would_wake_this_practice() -> tuple[Path, ...]:
+    try:
+        ai_id = _this_practice()
+        return listener_service_files(ai_id) if ai_id else ()
+    except Exception:
+        return ()
+
+
 def _this_practice_with_a_wake_source() -> str | None:
     """The ai_id of the practice this folder is in, when something writes its wake lines: a listener service installed for
     it, or the local server. None otherwise, and never raises: the plugin monitor runs in every folder a session opens."""
     try:
-        from empirica.utils.yaml_cache import _practice_root, load_project_yaml
-
-        root = _practice_root(Path.cwd())
-        if root is None:
-            return None
-        ai_id = str(load_project_yaml(root).get("ai_id") or "").strip()
+        ai_id = _this_practice()
         if not ai_id:
             return None
         if ai_id in installed_listener_ids():
@@ -1034,10 +1046,11 @@ def handle_mesh_tail_command(args) -> int:
         target = _this_practice_with_a_wake_source()
         if not target:
             # Nothing to follow here. As the plugin monitor, even a quiet exit is reported to the model and costs a turn
-            # (prop_fhe54sdkdrfpfos465etaagyfi), so idle until the Claude process ends; at a terminal, just return.
+            # (prop_fhe54sdkdrfpfos465etaagyfi), so idle until the Claude process ends, or until this practice gets a
+            # listener service; at a terminal, just return.
             from empirica.core.loop_scheduler.wake_tail import idle_until_claude_exits
 
-            idle_until_claude_exits()
+            idle_until_claude_exits(resume_when=_files_that_would_wake_this_practice())
             return 0
     instances = [target] if target else _enumerate_instances()
     if not instances:

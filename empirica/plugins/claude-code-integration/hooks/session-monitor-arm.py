@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -98,8 +99,8 @@ def _process_start_time(pid: str) -> float | None:
 
 def _started_before_plugin_monitor(claude_pids) -> bool:
     """Whether every Claude process here started before the plugin declared its inbox monitor, so none of them runs it.
-    A long-running session from before the upgrade would otherwise wait the full 3 s at each start and compaction for a
-    follower that cannot come (1.20.0 sweep, measured on a 23-day-old session). Unknown reads as False: keep waiting."""
+    A long-running session from before the upgrade never loads it (1.20.0 sweep, measured on a 23-day-old session). Unknown
+    reads as False: the monitor is expected."""
     try:
         declared = (Path(__file__).resolve().parent.parent / "monitors" / "monitors.json").stat().st_mtime
     except OSError:
@@ -108,31 +109,59 @@ def _started_before_plugin_monitor(claude_pids) -> bool:
     return bool(starts) and all(t is not None and t < declared for t in starts)
 
 
+def _claude_pids() -> set[str]:
+    return {os.environ["CLAUDE_PID"]} if os.environ.get("CLAUDE_PID") else _claude_ancestors()
+
+
 def _plugin_follower_running(instance_id: str) -> bool:
     """Whether this Claude process already runs a follower for ``instance_id`` (the plugin monitor, or an earlier arm before a
-    /clear), read from its flock (wake_tail.claim_follower). The plugin monitor starts about 0.2 s after this hook
-    (mesh-support's real-session probe, prop_ku3jtvgldrb6pi233k4ubk46iu), but `empirica` itself takes 1.3-1.7 s to start on
-    a loaded box (1.20.0 sweep), so a CLI session waits up to 3 s, returning as soon as the lock is seen. If it never is, the
-    arm block is emitted: a second follower finds the lock held and idles, so the cost of waiting too little is one turn."""
+    /clear), read from its flock (wake_tail.claim_follower). One look, no waiting: a monitor that is only on its way is
+    `_plugin_monitor_coming`'s answer."""
     try:
-        import time
-
         from empirica.core.loop_scheduler.wake_tail import follower_running
 
-        claude_pids = {os.environ["CLAUDE_PID"]} if os.environ.get("CLAUDE_PID") else _claude_ancestors()
-        if not claude_pids:
-            return False
-        waits = 30 if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" else 0
-        if waits and _started_before_plugin_monitor(claude_pids):
-            waits = 0  # a Claude process older than the plugin's monitors.json never loaded it: nothing to wait for
-        for i in range(waits + 1):
-            if any(follower_running(instance_id, pid) for pid in claude_pids):
-                return True
-            if i < waits:
-                time.sleep(0.1)
+        return any(follower_running(instance_id, pid) for pid in _claude_pids())
     except Exception:
         return False
-    return False
+
+
+def _plugin_monitor_coming(instance_id: str, local_server: bool = False) -> bool:
+    """Whether the plugin's own monitor will follow ``instance_id`` in this session though it holds no lock yet: a Claude Code
+    CLI session, started after the plugin declared the monitor, in a practice `mesh tail --here` finds a wake source for.
+
+    This hook used to wait 3 s for the lock and then ask for a manual arm. After a restart of a whole cockpit the monitors came
+    up 8 to 32 s after Claude, so 12 of 13 sessions were told to arm one they already had (goal b5221d00)."""
+    try:
+        if os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "cli":
+            return False
+        pids = _claude_pids()
+        monitors = Path(__file__).resolve().parent.parent / "monitors" / "monitors.json"
+        if not pids or not monitors.exists() or _started_before_plugin_monitor(pids):
+            return False
+        if local_server:
+            return True
+        from empirica.core.loop_scheduler.persistent_listener import installed_listener_ids
+
+        return instance_id in installed_listener_ids()
+    except Exception:
+        return False
+
+
+def _monitor_coming_context(instance_id: str) -> str:
+    """No arm, and how to notice that the monitor never came: a session told "it starts by itself" where plugin monitors are
+    switched off would otherwise be deaf without knowing it."""
+    from empirica.core.loop_scheduler.wake_tail import _lock_path, monitor_command
+
+    pids = sorted(_claude_pids())
+    check = " || ".join(f"test -e {shlex.quote(str(_lock_path(instance_id, pid)))}" for pid in pids)
+    return (
+        f"## 📬 The inbox monitor starts by itself\n\n"
+        f"The Empirica plugin follows `{instance_id}`'s messages in this session. It may need up to a minute after a busy start. "
+        f"**Do not arm a Monitor for it.** Load `/cortex-mailbox-poll` and `/cortex-mailbox-send` before your first transaction.\n\n"
+        f"Check once, a minute or more from now: `{check}` succeeds when it is listening. Only if it fails are plugin monitors "
+        f'off here; then arm one: `Monitor(description="{instance_id} inbox", command="{monitor_command(instance_id)}", '
+        f"timeout_ms={MONITOR_MAX_TIMEOUT_MS})`, and again each time it expires."
+    )
 
 
 def _has_live_log_tail(instance_id: str) -> bool:
@@ -668,6 +697,11 @@ def main() -> int:
                 }
             )
         )
+        return 0
+
+    if _plugin_monitor_coming(instance_id, local_server):
+        coming = {"hookEventName": "SessionStart", "additionalContext": _monitor_coming_context(instance_id)}
+        print(json.dumps({"hookSpecificOutput": coming}))
         return 0
 
     additional = _build_additional_context(

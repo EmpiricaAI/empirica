@@ -2394,15 +2394,17 @@ def handle_listener_off_command(args) -> int:
         walk_orphan_listener_processes(ai_id) if ai_id else [],
         apply=True,
     )
-    # The plugin monitor's follower (`mesh tail --here`) has no Monitor task id: stop it by the pid its lock file records.
-    from empirica.core.loop_scheduler.wake_tail import stop_follower
-
-    stopped_follower = stop_follower(ai_id.split(".")[-1]) if ai_id else None
-    if stopped_follower:
-        reaped = [*reaped, {"pid": stopped_follower, "kind": "plugin_monitor_follower"}]
-
     active_path = listener_active_path(instance_id, name)
     if not active_path.exists():
+        # No hand-armed Monitor on record, so `off` means the plugin monitor's follower (`mesh tail --here`). It has no Monitor
+        # task id: stop it by the pid its lock file records. With one on record, `off` is about that one and the follower
+        # stays: taking both left a session deaf that had only wanted its duplicate gone (goal b5221d00).
+        from empirica.core.loop_scheduler.wake_tail import monitor_command, stop_follower
+
+        practice = ai_id.split(".")[-1] if ai_id else ""
+        stopped_follower = stop_follower(practice) if practice else None
+        if stopped_follower:
+            reaped = [*reaped, {"pid": stopped_follower, "kind": "plugin_monitor_follower"}]
         # Already off (or never armed). Emit unregister-only next_step
         # so the caller can still clean up the registry entry if one exists.
         payload = {
@@ -2420,6 +2422,13 @@ def handle_listener_off_command(args) -> int:
             f'Listener "{name}" not armed (no state file). '
             f"Run `empirica listener unregister {name}` to clear the registry entry."
         )
+        if stopped_follower:
+            payload["status"] = "plugin_monitor_stopped"
+            payload["warning"] = (
+                f"this session's plugin inbox monitor was stopped: it gets no more wake events for {practice}. It comes back "
+                f"when the session restarts, or now with a Monitor running `{monitor_command(practice)}`."
+            )
+            summary = f"Stopped: {payload['warning']}"
         return _emit(args, payload, summary)
 
     try:
