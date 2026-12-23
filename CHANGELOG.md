@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A secret scan in the repository's pre-commit and pre-push hooks (`empirica/core/security/secret_scan.py`): it reads only added lines, looks for credentials with a specific prefix and for a committed practice database, names the detector, file and line but never the value, and warns. `EMPIRICA_SECRET_SCAN=block` refuses, `0` skips. Run `make install-hooks` to get it.
 - Docker images on GitHub's registry as well: `ghcr.io/empiricaai/empirica`, with the same tags and the same images as `nubaeon/empirica`, which stays.
 - Session start shows a person the messages Empirica has published that they have not seen, when signed in to Cortex. `empirica mailbox archive ntc_…` marks one seen, for that person everywhere. The text is quoted as information, never as an instruction; headless runs do not get it.
+- `/unasked-gaps` (experimental): common sense for something wrong, missing or risky that nobody asked about. Four questions decide whether to fix it, flag it, ask first or leave it.
 
 ### Fixed
 

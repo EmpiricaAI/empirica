@@ -1,6 +1,6 @@
 # Skills — what ships, when each fires, which are load-bearing
 
-Empirica ships **28 skills** with the Claude Code plugin. They are *lazy*: a
+Empirica ships **29 skills** with the Claude Code plugin. They are *lazy*: a
 skill does nothing until it is loaded, so knowing when each one fires matters
 more than knowing what it contains.
 
@@ -77,6 +77,7 @@ ship in this plugin — they are not Cortex-gated.
 | **`/pre-publish`** | About to push, tag, release or publish code other people will run. The ordered gate sequence: scope the diff, deterministic gates, an independent read-only sweep whose every finding you trace, docs and code gaps, hot-path timing, a clean re-run on the exact commit, then the cut. Carries the traps green CI hides; empirica's release steps are in its references |
 | **`/capability-review`** | Someone has lost track of what Empirica provides, or the question is what to keep, teach or retire; monthly and before a minor release. `refresh` tours what is here by the moment it is used, filtered to the practice; `usage` runs the census (`empirica efficiency-report`); `assess` proposes keep, more prominent, demote or retire with evidence, and nothing changes without the human's yes. Retired commands go through `config/deprecated_commands.yaml` |
 | **`/autonomous-run`** | The person says to work autonomously or keep going. Works through every open goal without stopping to report after each chunk; routes high uncertainty to investigation, then the peer practice that owns it, then the person as batched predicted-answer questions; keeps every gate; evidence per item; stops only when done, blocked on a person, or uncertain |
+| **`/unasked-gaps`** | You noticed something wrong, missing or risky that nobody asked about. Four questions decide whether to fix it, flag it, ask first or leave it, with a stop rule for second opinions and a page on how each step is recorded in Empirica. Experimental: the page says what was tested. |
 | **`/forecast`** | Deciding what comes next, preparing a release or quarter, or grading earlier predictions. Drafts directions as predictions with an evidence kind and a capped confidence, turns thin evidence into at most three questions with predicted answers, routes human attention by impact and confidence, creates planned goals only after confirmation, and gardens the forecast (retraction, horizon, planned vs unplanned, no silent edits). `plan` takes a sentence of intent to a goal with kind-tagged tasks; `explore` works a brainstormed direction in the private roadmap. The schema lives in `docs/ROADMAP.yaml` |
 | **`/epistemic-persistence-protocol`** | The user pushes back on a position. Load it **before** responding, to classify the pushback type. Its five-way vocabulary is contracted on by the `UserPromptSubmit` hook — it is not decorative |
 | **`/ewm-interview`** | "set up my workflow", "create workflow protocol". Guided multi-choice interview producing `workflow-protocol.yaml`, and it provisions the practices the answers imply rather than describing them |

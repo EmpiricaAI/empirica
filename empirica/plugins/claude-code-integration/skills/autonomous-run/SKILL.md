@@ -21,7 +21,7 @@ and he had to say "continue" again and again. This skill is the run rule; the pi
    2. ask the practice whose domain owns the question (`cortex_collab`, noetic and ungated; `/cortex-mailbox-send`);
    3. ask the person: predicted-answer questions (`AskUserQuestion`, the predicted answer first and marked Recommended, with
       its one reason), batched into one ask, never one question per turn (`/reporting-discipline`).
-   Where the `unasked-gaps` skills are installed they decide whether a gap nobody asked about is fixed, flagged or left.
+   `/unasked-gaps` decides whether a gap nobody asked about is fixed, flagged, asked about or left.
 4. **Every gate stays.** Outward, irreversible, credential, publishing, release, cross-org and other people's stores keep
    their rules. An autonomous run never widens what needs a person's explicit word; it only stops waiting for words that
    were never needed.
