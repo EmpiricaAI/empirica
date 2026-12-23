@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/practice-mail`: how practices on one machine message each other without Cortex, through the local server. Session start names it there; it used to name two skills only Cortex's plugin has.
+
 ### Changed
 
 - `empirica doctor` compares every artifact's visibility with what its notes say, and names a share that came back after it was withdrawn. It used to look only for an unfinished rebuild.

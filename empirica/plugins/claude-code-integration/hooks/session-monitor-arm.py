@@ -148,7 +148,13 @@ def _plugin_monitor_coming(instance_id: str, listener_running: bool, local_serve
         return False
 
 
-def _monitor_coming_context(instance_id: str) -> str:
+def _mail_skills(local_server: bool) -> str:
+    """The skills that say how to answer a message. Cortex's come with Cortex's plugin, which a machine using the local server
+    does not have: it was told to load two skills that were not there."""
+    return "`/practice-mail`" if local_server else "`/cortex-mailbox-poll` and `/cortex-mailbox-send`"
+
+
+def _monitor_coming_context(instance_id: str, local_server: bool = False) -> str:
     """No arm, and how to notice that the monitor never came: a session told "it starts by itself" where plugin monitors are
     switched off would otherwise be deaf without knowing it."""
     from empirica.core.loop_scheduler.wake_tail import _lock_path, monitor_command
@@ -159,7 +165,7 @@ def _monitor_coming_context(instance_id: str) -> str:
     return (
         f"## 📬 The inbox monitor starts by itself\n\n"
         f"The Empirica plugin follows `{instance_id}`'s messages in this session. It may need up to a minute after a busy start. "
-        f"**Do not arm a Monitor for it.** Load `/cortex-mailbox-poll` and `/cortex-mailbox-send` before your first transaction.\n\n"
+        f"**Do not arm a Monitor for it.** Load {_mail_skills(local_server)} before your first transaction.\n\n"
         f"Check once, a minute or more from now: `{check}` succeeds when it is listening. Only if it fails are plugin monitors "
         f'off here; then arm one: `Monitor(description="{instance_id} inbox", command="{monitor_command(instance_id)}", '
         f"timeout_ms={MONITOR_MAX_TIMEOUT_MS})`, and again each time it expires."
@@ -572,19 +578,19 @@ def _build_additional_context(
     )
 
     # Trimmed 2026-12-10 (goal 7882d4a3) from ~730 words: the reaction protocol, the ECO property and the arming rationale live
-    # in /cortex-mailbox-poll and /cortex-mailbox-send, which this block tells the AI to load. What stays is what arming needs.
+    # in the mail skills this block names. What stays is what arming needs.
     return f"""\
 ## 📬 Empirica orchestration listener — arm at session start
 
 {wake_source}
 
-**REQUIRED: load `/cortex-mailbox-poll` and `/cortex-mailbox-send` before your first transaction** (the reaction table and the
-completion-ack contract must be in context before you act). If either is missing on this box, say so in your first reply.
+**REQUIRED: load {_mail_skills(local_server)} before your first transaction** (how to react, and how to report back once, must be in
+context before you act). If one is missing on this box, say so in your first reply.
 
 {reaction_section}{monitor_block}
 
-**When an event arrives:** mid-transaction, log a goal `Process <direction>/<status>: <proposal_id>` and pick it up at the next
-break; idle, react per `/cortex-mailbox-poll`. **Arm once per ai_id:** if a loop_fires Monitor for `{instance_id}` is still running in this session, TaskStop it first
+**When an event arrives:** finish the current chunk, then read it (`empirica mailbox show <id>`) and answer it once if it asks
+something of you. **Arm once per ai_id:** if a loop_fires Monitor for `{instance_id}` is still running in this session, TaskStop it first
 (`empirica listener off`); one that expired needs no stop. Then arm and run `empirica listener arm <task id>`.
 {_build_orphan_warning()}"""
 
@@ -702,7 +708,10 @@ def main() -> int:
         return 0
 
     if _plugin_monitor_coming(instance_id, listener_running, local_server):
-        coming = {"hookEventName": "SessionStart", "additionalContext": _monitor_coming_context(instance_id)}
+        coming = {
+            "hookEventName": "SessionStart",
+            "additionalContext": _monitor_coming_context(instance_id, local_server),
+        }
         print(json.dumps({"hookSpecificOutput": coming}))
         return 0
 

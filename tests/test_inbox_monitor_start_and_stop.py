@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -298,3 +299,48 @@ def test_off_without_one_stops_the_plugins_monitor_and_says_what_that_means(monk
 def test_off_with_nothing_running_says_nothing_was_armed(monkeypatch, capsys, tmp_path):
     out, _stopped = _off(monkeypatch, capsys, tmp_path, armed=False, follower=None)
     assert out["status"] == "not_armed" and "warning" not in out
+
+
+# ── which skills a session is told to load ──────────────────────────────────────────────────────────────────────────
+
+SKILLS = HOOKS.parent / "skills"
+
+
+@pytest.mark.parametrize("entrypoint", ["cli", "claude-vscode"])
+def test_without_cortex_a_session_is_pointed_at_the_skill_core_ships(hook, monkeypatch, capsys, entrypoint):
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entrypoint)
+    monkeypatch.setattr(hook, "is_listener_running", lambda instance_id: False)
+    monkeypatch.setattr(hook, "_local_server_wake_source", lambda: True)
+    text = _start(hook, capsys)
+    assert "`/practice-mail`" in text and "/cortex-mailbox" not in text
+    assert (SKILLS / "practice-mail" / "SKILL.md").exists()
+
+
+@pytest.mark.parametrize("entrypoint", ["cli", "claude-vscode"])
+def test_with_cortex_it_is_pointed_at_cortexs(hook, home, monkeypatch, capsys, entrypoint):
+    _install_listener(home)
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entrypoint)
+    text = _start(hook, capsys)
+    assert "/cortex-mailbox-poll" in text and "/cortex-mailbox-send" in text and "/practice-mail" not in text
+
+
+def test_the_mail_skill_names_only_commands_and_flags_that_exist():
+    import re
+
+    text = (SKILLS / "practice-mail" / "SKILL.md").read_text()
+    commands = re.findall(r"empirica ((?:mailbox|serve-service) [a-z]+)((?: [^`\n|]*)?)", text)
+    assert {c for c, _rest in commands} >= {
+        "mailbox send",
+        "mailbox poll",
+        "mailbox show",
+        "mailbox reply",
+        "mailbox archive",
+        "serve-service status",
+    }
+    for command, rest in commands:
+        out = subprocess.run(
+            [sys.executable, "-m", "empirica.cli.cli_core", *command.split(), "--help"], capture_output=True, text=True
+        ).stdout
+        assert out, command
+        for flag in re.findall(r"--[a-z-]+", rest):
+            assert flag in out, f"{command} {flag}"

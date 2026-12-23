@@ -153,6 +153,9 @@ empirica mailbox poll                 # in my-research: the message is there
 empirica mailbox reply --parent-id <id> --summary "..." --result shipped
 ```
 
+The plugin's `/practice-mail` skill tells an AI when to send, how to answer and what a request without a
+review gate means.
+
 In a Claude Code CLI session the plugin follows `~/.empirica/loop_fires.log`
 itself (`empirica mesh tail --here`), so a running session is woken when a message
 for its practice arrives. In VS Code, the SDK and `-p` runs the SessionStart hook

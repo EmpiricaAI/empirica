@@ -91,6 +91,7 @@ Skills load on demand when the AI recognises the situation, or by name (`/skill-
 | **pre-action-grounding** | A task arrives without its why or a checkable done-condition | Investigates first, asks last, records the ungrounded residue as assumptions, emits a goal with typed criteria |
 | **pre-publish** | Before pushing, tagging or publishing code others will run | The ordered release-gate sequence with an independent, traced sweep, and the traps that green CI hides |
 | **autonomous-run** | The person says to keep going without stopping | Works through every open goal, routes uncertainty, keeps every gate |
+| **practice-mail** | A message from another practice on this machine, without Cortex | Ask, answer and report back through the local server |
 | **unasked-gaps** | You noticed something wrong or missing that nobody asked about | Three questions decide: fix, flag, ask first or leave it (experimental) |
 | **capability-review** | Nobody remembers what Empirica provides, or what to keep | A tour of what is here, what is used, and proposals the person decides |
 | **forecast** | Deciding what comes next, preparing a release, or grading earlier predictions | Predicted directions with evidence kinds and capped confidence, questions only where evidence is thin, planned goals after confirmation, and gardening so the forecast stays honest |
