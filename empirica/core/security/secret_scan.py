@@ -9,7 +9,7 @@ Warns and lets the commit through. ``EMPIRICA_SECRET_SCAN=block`` refuses instea
 that has to hold such a text says why: ``secret-scan: ignore <reason>``.
 
 Standard library only and run as a file, so a hook pays for no package import:
-``python3 -I empirica/core/security/secret_scan.py --staged`` or ``--push`` (git's pre-push lines on stdin).
+``python3 -I empirica/core/security/secret_scan.py --staged`` or ``--push <remote>`` (git's pre-push lines on stdin).
 Exit status: 0 clean or warned, 10 refused (block), anything else the scan did not run (a Python crash exits 1, so refusing has
 a status of its own: a defect here must not stop every commit).
 """
@@ -24,7 +24,9 @@ from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
 #: What may not touch either end of a token: a longer word that happens to contain one is not one.
-_L, _R = r"(?<![A-Za-z0-9_-])", r"(?![A-Za-z0-9_-])"
+#: An escape before it (``\\n``, ``\\u0027``, ``%3D``) is not part of a word.
+_L = r"(?:(?<![A-Za-z0-9_-])|(?<=\\[nrt])|(?<=\\u00[0-9A-Fa-f]{2})|(?<=%[0-9A-Fa-f]{2}))"
+_R = r"(?![A-Za-z0-9_-])"
 
 #: name -> pattern. The group ``v`` is the random part, which is checked for placeholders.
 DETECTORS: dict[str, re.Pattern[str]] = {
@@ -32,8 +34,8 @@ DETECTORS: dict[str, re.Pattern[str]] = {
     "npm token": re.compile(_L + r"npm_(?P<v>[A-Za-z0-9]{36})" + _R),
     "GitHub token": re.compile(_L + r"(?:gh[pousr]_(?P<v>[A-Za-z0-9]{36,})|github_pat_(?P<w>[A-Za-z0-9_]{60,}))" + _R),
     "AWS access key id": re.compile(_L + r"(?:AKIA|ASIA)(?P<v>[A-Z2-7]{16})" + _R),
-    "Slack token": re.compile(_L + r"(?:xox[abeprs]|xapp)-(?P<v>[A-Za-z0-9-]{24,})"),
-    "Anthropic key": re.compile(_L + r"sk-ant-(?P<v>[A-Za-z0-9_-]{32,})"),
+    "Slack token": re.compile(_L + r"(?:xox[a-eprs]|xapp)-(?P<v>(?=[A-Za-z-]*[0-9])[A-Za-z0-9-]{24,})"),
+    "Anthropic key": re.compile(_L + r"sk-ant-(?P<v>(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]{32,})"),
     "OpenAI key": re.compile(
         _L + r"sk-(?:(?:proj|svcacct|admin)-(?P<v>[A-Za-z0-9_-]{40,})|(?P<w>[A-Za-z0-9]{48})" + _R + ")"
     ),
@@ -42,18 +44,21 @@ DETECTORS: dict[str, re.Pattern[str]] = {
     "Resend key": re.compile(
         _L + r"re_(?P<v>(?=[A-Za-z0-9_]*[0-9])(?=[A-Za-z0-9_]*[A-Z])(?=[A-Za-z0-9_]*[a-z])[A-Za-z0-9_]{24,})" + _R
     ),
-    "Tailscale key": re.compile(_L + r"tskey-[a-z]+-(?P<v>[A-Za-z0-9-]{20,})"),
+    "Tailscale key": re.compile(_L + r"tskey-[a-z]+-(?P<v>(?=[A-Za-z-]*[0-9])[A-Za-z0-9-]{20,})"),
     # Empirica's own formats; the same shapes as security/trufflehog-detectors.yaml, which a test keeps in step.
-    "Cortex key": re.compile(_L + r"ctx_empirica_[a-z]{2,8}_(?P<v>[a-f0-9]{24,64})" + _R),
-    "ntfy token": re.compile(_L + r"tk_(?P<v>[A-Za-z0-9]{24,})" + _R),
+    "Cortex key": re.compile(_L + r"ctx_[a-z0-9-]{1,40}_[a-z]{2,8}_(?P<v>[a-f0-9]{24,64})" + _R),
+    "ntfy token": re.compile(_L + r"tk_(?P<v>(?=[A-Za-z]*[0-9])[A-Za-z0-9]{24,})" + _R),
 }
 _PRACTICE_DATABASE = re.compile(r"(?:^|/)\.empirica/sessions/[^/]*\.db(?:[-.][^/]*)?$")
 _IGNORE = re.compile(r"secret-scan:\s*ignore\s+\w")
-_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-_REFUSED = 10
+#: A hunk header, of a merge too (``@@@ -1 -1 +1,2 @@@``): one marker column per parent, then the new side's start and length.
+_HUNK = re.compile(r"^(@@+) (?:-\d+(?:,\d+)? )+\+(\d+)(?:,(\d+))? @@+")
+_REFUSED, _NOT_RUN = 10, 3
 _ZERO = re.compile(r"^0+$")
-#: One shape of diff whatever the person's git config says (prefixes, colours, external tools).
-_DIFF = ["--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--diff-filter=ACMR"]
+#: One shape of diff whatever the person's git config says (prefixes, colours, external tools). --text: a file with a NUL or marked
+#: ``-diff`` is read too. T: a symlink that became a file.
+_CHANGED = "--diff-filter=ACMRT"
+_DIFF = ["--unified=0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "-M", _CHANGED]
 _DIFF += ["--src-prefix=a/", "--dst-prefix=b/"]
 
 
@@ -75,29 +80,44 @@ def _placeholder(match: re.Match[str]) -> bool:
 
 
 def scan_line(text: str) -> list[str]:
-    """The detectors one line trips, by name."""
+    """The detectors one line trips, by name. A UTF-16 file reads as its letters with NULs between them."""
+    text = text.replace("\0", "")
     if _IGNORE.search(text):
         return []
     return [name for name, rx in DETECTORS.items() if any(not _placeholder(m) for m in rx.finditer(text))]
 
 
+def _path(name: str) -> str:
+    """A path as git prints it: in quotes with C escapes when it holds a quote, a backslash or a control character."""
+    if not (name.startswith('"') and name.endswith('"') and len(name) > 1):
+        return name
+    known = {"t": "\t", "n": "\n", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v"}
+    return re.sub(
+        r"\\([0-7]{3}|.)", lambda m: chr(int(m[1], 8)) if len(m[1]) == 3 else known.get(m[1], m[1]), name[1:-1]
+    )
+
+
 def added_lines(diff: Iterable[str]) -> Iterator[tuple[str, str, int, str]]:
-    """(commit, path, line number, text) for each added line of a ``--unified=0`` diff or ``git log -p``. The hunk headers'
-    counts say which lines are content, so an added line that itself looks like a header is read as text."""
+    """(commit, path, line number, text) for each line a diff or ``git log -p --cc`` adds; in a merge, each line no parent had. The
+    hunk header says how many lines of the new file follow, so an added line that itself looks like a header is read as text."""
     commit = path = ""
-    added = number = 0
+    columns = left = number = 0
     for raw in diff:
         line = raw.rstrip("\n")
-        if added and line.startswith("+"):
-            yield commit, path, number, line[1:]
-            added, number = added - 1, number + 1
+        marks = line[:columns]
+        if left and "-" not in marks and marks.strip(" +") == "" and len(marks) == columns:
+            if marks == "+" * columns:
+                yield commit, path, number, line[columns:]
+            left, number = left - 1, number + 1
+        elif left and "-" in marks:
+            continue
         elif hunk := _HUNK.match(line):
-            number = int(hunk[1])
-            added = int(hunk[2]) if hunk[2] is not None else 1
+            columns, number = len(hunk[1]) - 1, int(hunk[2])
+            left = int(hunk[3]) if hunk[3] is not None else 1
         elif line.startswith("commit "):
             commit = line.split()[1][:9]
-        elif line.startswith("+++ b/"):
-            path = line[6:].rstrip("\t")
+        elif line.startswith("+++ "):
+            path = _path(line[4:].rstrip("\t")).removeprefix("b/")
 
 
 def scan_diff(diff: Iterable[str]) -> list[Finding]:
@@ -105,11 +125,13 @@ def scan_diff(diff: Iterable[str]) -> list[Finding]:
 
 
 def scan_names(names: Iterable[str], commit: str = "") -> list[Finding]:
-    return [Finding("practice database", n, 0, commit) for n in names if _PRACTICE_DATABASE.search(n)]
+    return [Finding("practice database", n, 0, commit) for n in map(_path, names) if _PRACTICE_DATABASE.search(n)]
 
 
 def _git(*args: str) -> list[str]:
-    run = subprocess.run(["git", "-c", "core.quotePath=false", *args], capture_output=True, check=True)
+    run = subprocess.run(
+        ["git", "-c", "core.quotePath=false", "-c", "log.showRoot=true", *args], capture_output=True, check=True
+    )
     return run.stdout.decode("utf-8", "replace").split(
         "\n"
     )  # not splitlines(): a form feed inside a line is not a line end
@@ -117,43 +139,64 @@ def _git(*args: str) -> list[str]:
 
 def scan_staged() -> list[Finding]:
     return scan_diff(_git("diff", "--cached", *_DIFF)) + scan_names(
-        _git("diff", "--cached", "--name-only", "-M", "--diff-filter=ACMR")
+        _git("diff", "--cached", "--name-only", "-M", _CHANGED)
     )
 
 
-def scan_push(refs: Iterable[str]) -> list[Finding]:
-    """The commits a push adds to branches: git's ``<local ref> <local sha> <remote ref> <remote sha>`` lines."""
+def _new_commits(local: str, remote_sha: str, remote: str) -> list[str]:
+    """What a push of ``local`` sends that ``remote`` does not have. A new branch, or a remote tip this clone never fetched (a force
+    push), is compared with what we know of THAT remote: a commit on a private one is new to a public one."""
+    if not _ZERO.match(remote_sha):
+        known = subprocess.run(["git", "cat-file", "-e", f"{remote_sha}^{{commit}}"], capture_output=True, check=False)
+        if known.returncode == 0:
+            return [f"{remote_sha}..{local}"]
+    named = remote in _git("remote")
+    return [local, "--not", f"--remotes={remote}" if named else "--remotes"]
+
+
+def scan_push(refs: Iterable[str], remote: str = "") -> tuple[list[Finding], list[str]]:
+    """(findings, refs that could not be read) for the commits a push adds to branches: git's ``<local ref> <local sha> <remote ref>
+    <remote sha>`` lines. One ref that cannot be read does not hide what another holds."""
     found: list[Finding] = []
+    unread: list[str] = []
     for ref in refs:
         parts = ref.split()
         if len(parts) != 4 or not parts[2].startswith("refs/heads/") or _ZERO.match(parts[1]):
             continue
-        # a new branch: what no remote has yet
-        commits = [parts[1], "--not", "--remotes"] if _ZERO.match(parts[3]) else [f"{parts[3]}..{parts[1]}"]
-        found += scan_diff(_git("log", "-p", "--format=commit %H", *_DIFF, *commits))
-        commit = ""
-        for line in _git("log", "--name-only", "-M", "--diff-filter=ACMR", "--format=commit %H", *commits):
-            if line.startswith("commit "):
-                commit = line.split()[1][:9]
-            else:
-                found += scan_names([line], commit)
-    return list(dict.fromkeys(found))
+        try:
+            commits = _new_commits(parts[1], parts[3], remote)
+            found += scan_diff(_git("log", "-p", "--cc", "--format=commit %H", *_DIFF, *commits))
+            commit = ""
+            for line in _git("log", "--cc", "--name-only", "-M", _CHANGED, "--format=commit %H", *commits):
+                if line.startswith("commit "):
+                    commit = line.split()[1][:9]
+                else:
+                    found += scan_names([line], commit)
+        except (OSError, subprocess.CalledProcessError) as e:
+            unread.append(f"{parts[0]} ({type(e).__name__})")
+    return list(dict.fromkeys(found)), unread
 
 
 def main(argv: list[str]) -> int:
     mode = os.environ.get("EMPIRICA_SECRET_SCAN", "warn").strip().lower()
     if mode in ("0", "off"):
         return 0
-    if argv not in (["--staged"], ["--push"]):
-        print("usage: secret_scan.py --staged | --push", file=sys.stderr)
-        return 3
+    if argv != ["--staged"] and not (argv[:1] == ["--push"] and len(argv) <= 2):
+        print("usage: secret_scan.py --staged | --push [remote]", file=sys.stderr)
+        return _NOT_RUN
+    unread: list[str] = []
     try:
-        found = scan_staged() if argv == ["--staged"] else scan_push(sys.stdin.read().splitlines())
+        if argv == ["--staged"]:
+            found = scan_staged()
+        else:
+            found, unread = scan_push(sys.stdin.read().splitlines(), *argv[1:])
     except (OSError, subprocess.CalledProcessError) as e:
         print(f"⚠ secret scan did not run: {e}", file=sys.stderr)
-        return 3
+        return _NOT_RUN
+    if unread:
+        print(f"⚠ secret scan could not read: {', '.join(unread)}", file=sys.stderr)
     if not found:
-        return 0
+        return _NOT_RUN if unread else 0
     blocking = mode == "block"
     print(
         f"{'❌' if blocking else '⚠'} secret scan: {len(found)} possible credential(s); values are not shown",
@@ -165,7 +208,7 @@ def main(argv: list[str]) -> int:
         "   A real one: take it out, and revoke it if it was ever pushed. Not one: add `secret-scan: ignore <reason>` to the line.",
         file=sys.stderr,
     )
-    return _REFUSED if blocking else 0
+    return _REFUSED if blocking else _NOT_RUN if unread else 0
 
 
 if __name__ == "__main__":

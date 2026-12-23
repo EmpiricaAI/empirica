@@ -26,6 +26,8 @@ if [ -f "$SCANNER" ]; then
         10) FAILED="$FAILED secret-scan" ;;
         *) echo "⚠ pre-commit: the secret scan did not finish; nothing was checked for credentials." >&2 ;;
     esac
+else
+    echo "pre-commit: this checkout has no secret scan ($SCANNER); nothing was checked for credentials." >&2
 fi
 
 # One path per line, so a path with a space stays one word.

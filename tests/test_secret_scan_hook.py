@@ -65,7 +65,15 @@ def test_a_token_is_flagged_and_its_near_miss_is_not(name):
 
 
 @pytest.mark.parametrize(
-    "token", ["github" + "_pat_" + _rand(82), "gh" + "s_" + _rand(40), "sk-" + _rand(48), "rk" + "_live_" + _rand(30)]
+    "token",
+    [
+        "github" + "_pat_" + _rand(82),
+        "gh" + "s_" + _rand(40),
+        "sk-" + _rand(48),
+        "rk" + "_live_" + _rand(30),
+        "xo" + "xc-" + _rand(30),
+        "ctx_" + "acme-co_usr_" + _rand(32, "0123456789abcdef"),
+    ],
 )
 def test_the_other_spellings_of_a_format_are_flagged(token):
     assert ss.scan_line(f"k: {token}")
@@ -81,10 +89,19 @@ def test_the_other_spellings_of_a_format_are_flagged(token):
         "stripe = 'sk" + "_test_" + _rand(24) + "'",  # a test key is not live
         "sha256 = " + _rand(64, "0123456789abcdef"),
         "mask-" + "proj-" + _rand(40),  # sk- inside a longer word
+        "sk-" + "ant-your-api-key-goes-here-please-replace-this",
+        "xo" + "xb-your-bot-token-goes-right-here",
+        "ts" + "key-auth-replace-me-with-your-key",
+        "tk" + "_ButtonFrameWithBorderAndPadding",
     ],
 )
 def test_prose_placeholders_and_ordinary_names_are_left_alone(line):
     assert ss.scan_line(line) == []
+
+
+@pytest.mark.parametrize("before", ["\\n", "\\t", "\\u0027", "%3D", "'"])
+def test_a_token_after_an_escape_is_still_seen(before):
+    assert ss.scan_line(f"x{before}{TOKENS['GitHub token'][0]}") == ["GitHub token"]
 
 
 def test_an_ignored_line_needs_a_reason():
@@ -97,7 +114,10 @@ def test_our_own_formats_match_what_trufflehog_is_given():
     """security/trufflehog-detectors.yaml covers the compliance report; a format added there has to be known here too."""
     for d in yaml.safe_load((ROOT / "security" / "trufflehog-detectors.yaml").read_text())["detectors"]:
         rx = re.compile(d["regex"]["key"])
-        samples = [t for t, _ in TOKENS.values()] + ["CORTEX_API_KEY=" + TOKENS["Cortex key"][0]]
+        samples = [t for t, _ in TOKENS.values()] + [
+            "CORTEX_API_KEY=" + TOKENS["Cortex key"][0],
+            "CORTEX_API_KEY=" + TOKENS["Cortex key"][0].replace("empirica", "acme"),
+        ]
         hits = [s for s in samples if rx.search(s)]
         assert hits, f"{d['name']}: no sample here has this format; add a detector and a case"
         assert all(ss.scan_line(s) for s in hits)
@@ -132,9 +152,11 @@ class Repo:
         self.git("commit", "-qm", "c")
         return self.git("rev-parse", "HEAD")
 
-    def scan(self, how: str = "--staged", stdin: str = "", **env: str) -> subprocess.CompletedProcess:
+    def scan(
+        self, how: str = "--staged", stdin: str = "", remote: str | None = None, **env: str
+    ) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, "-I", str(SCANNER), how],
+            [sys.executable, "-I", str(SCANNER), how, *([remote] if remote is not None else [])],
             cwd=self.path,
             env={**self.env, **env},
             input=stdin,
@@ -244,6 +266,94 @@ def test_deleted_branches_tags_and_notes_are_not_scanned(repo):
     assert repo.scan("--push", refs).stderr == ""
 
 
+def test_a_line_only_the_merge_commit_adds_is_seen_and_the_merged_ones_are_not_repeated(repo):
+    repo.commit("a.py", "x = 0\n")
+    base = repo.git("rev-parse", "HEAD")
+    repo.git("checkout", "-qb", "side")
+    repo.commit("a.py", "x = 1\n")
+    repo.git("checkout", "-q", "develop")
+    repo.commit("a.py", "x = 2\n")
+    subprocess.run(
+        ["git", "merge", "-q", "side"], cwd=repo.path, env=repo.env, capture_output=True, check=False
+    )  # conflicts
+    repo.stage("a.py", f"x = 3\nk = '{TOKEN}'\n")
+    repo.git("commit", "-qm", "merge")
+    tip = repo.git("rev-parse", "HEAD")
+    err = repo.scan("--push", f"refs/heads/develop {tip} refs/heads/develop {base}\n").stderr
+    assert f"GitHub token at a.py:2 (commit {tip[:9]})" in err and err.count("GitHub token at") == 1
+
+
+def test_a_symlink_that_became_a_file_is_read(repo):
+    (repo.path / "link").symlink_to("README.md")
+    repo.git("add", "link")
+    repo.git("commit", "-qm", "link")
+    (repo.path / "link").unlink()
+    repo.stage("link", f"{TOKEN}\n")
+    assert "GitHub token at link:1" in repo.scan().stderr
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be"])
+def test_files_git_calls_binary_are_read(repo, encoding):
+    repo.stage(".env", f"A=1\nK={TOKEN}\n".encode(encoding))
+    repo.stage("data.bin", b"\x00\x01\n" + TOKEN.encode() + b"\n")
+    repo.stage(".gitattributes", "*.lock -diff\n")
+    repo.stage("x.lock", f"{TOKEN}\n")
+    err = repo.scan().stderr
+    assert "at .env:2" in err and "at data.bin:2" in err and "at x.lock:1" in err
+
+
+@pytest.mark.parametrize("name", ['b"q.py', "tab\there.py", "back\\slash.py"])
+def test_a_name_git_quotes_is_reported_as_it_is(repo, name):
+    repo.stage("a.py", "x = 1\n")
+    repo.stage(name, f"x = 1\n{TOKEN}\n")
+    assert f"GitHub token at {name}:2" in repo.scan().stderr
+
+
+def test_the_place_is_right_when_the_config_adds_context(repo):
+    repo.commit("a.py", "".join(f"l{i}\n" for i in range(12)))
+    repo.git("config", "diff.interHunkContext", "9")
+    repo.stage(
+        "a.py", "new\n" + "".join(f"l{i}\n" for i in range(6)) + f"{TOKEN}\n" + "".join(f"l{i}\n" for i in range(6, 12))
+    )
+    assert "GitHub token at a.py:8" in repo.scan().stderr
+    assert "GitHub token at a.py:8" in repo.scan(GIT_DIFF_OPTS="-u3").stderr
+
+
+def test_the_first_commit_is_read_whatever_the_config_says(tmp_path):
+    repo = Repo(tmp_path / "fresh")
+    repo.git("checkout", "-q", "--orphan", "new")
+    tip = repo.commit("a.py", f"{TOKEN}\n")
+    repo.git("config", "log.showRoot", "false")
+    assert "GitHub token at a.py:1" in repo.scan("--push", f"refs/heads/new {tip} refs/heads/new {'0' * 40}\n").stderr
+
+
+def test_a_commit_on_a_private_remote_is_new_to_a_public_one(repo):
+    for name in ("private", "public"):
+        repo.git("remote", "add", name, f"https://{name}.invalid/r.git")
+    repo.git("update-ref", "refs/remotes/public/develop", "HEAD")
+    tip = repo.commit("a.py", f"{TOKEN}\n")
+    repo.git("update-ref", "refs/remotes/private/develop", tip)
+    refs = f"refs/heads/f {tip} refs/heads/f {'0' * 40}\n"
+    assert "GitHub token at a.py:1" in repo.scan("--push", refs, remote="public").stderr
+    assert repo.scan("--push", refs, remote="private").stderr == ""
+
+
+def test_a_remote_tip_never_fetched_does_not_hide_anything(repo):
+    repo.git("update-ref", "refs/remotes/origin/develop", "HEAD")
+    tip = repo.commit("a.py", f"{TOKEN}\n")
+    r = repo.scan("--push", f"refs/heads/develop {tip} refs/heads/develop {'ab' * 20}\n", **BLOCK)
+    assert r.returncode == 10 and "GitHub token at a.py:1" in r.stderr
+
+
+def test_a_ref_that_cannot_be_read_is_named_and_the_others_still_count(repo):
+    base = repo.git("rev-parse", "HEAD")
+    tip = repo.commit("a.py", f"{TOKEN}\n")
+    refs = f"refs/heads/gone {'cd' * 20} refs/heads/gone {base}\nrefs/heads/develop {tip} refs/heads/develop {base}\n"
+    r = repo.scan("--push", refs)
+    assert r.returncode == 3 and "could not read: refs/heads/gone" in r.stderr and "GitHub token at a.py:1" in r.stderr
+    assert repo.scan("--push", refs, **BLOCK).returncode == 10
+
+
 # ── the hooks run it ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -300,3 +410,17 @@ def test_a_scanner_that_crashes_is_reported_and_stops_nothing(repo):
         r = _hooked(repo, hook, stdin, scanner_text="raise RuntimeError('broken')\n", **BLOCK)
         assert r.returncode == 0, r.stderr
         assert "secret scan did not finish" in r.stderr
+
+
+def test_a_checkout_without_the_scanner_says_so(repo):
+    """The installed hooks are copies, so an older branch can be checked out under them."""
+    base = repo.git("rev-parse", "HEAD")
+    (repo.path / "Makefile").write_text("format-check lint:\n\t@true\n")
+    refs = f"refs/heads/develop {repo.commit('n.md', 'x')} refs/heads/develop {base}\n"
+    env = {**repo.env, "EMPIRICA_PRECOMMIT_PYRIGHT": "0", "EMPIRICA_PREPUSH_SUITE": "0"}
+    for hook, stdin in (("pre-commit", ""), ("pre-push", refs)):
+        path = str(ROOT / "scripts" / "git-hooks" / hook)
+        r = subprocess.run(
+            ["sh", path, "origin", "url"], cwd=repo.path, env=env, input=stdin, capture_output=True, text=True
+        )
+        assert r.returncode == 0 and "has no secret scan" in r.stderr

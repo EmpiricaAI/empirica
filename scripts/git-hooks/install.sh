@@ -51,4 +51,4 @@ if [ -f "$PC_DEST" ] && grep -qE 'bd-hooks-version|beads' "$PC_DEST" 2>/dev/null
 fi
 cp "$PC_SRC" "$PC_DEST"
 chmod +x "$PC_DEST"
-echo "installed pre-commit hook → $PC_DEST (ruff, format and pyright on staged files; generated docs)"
+echo "installed pre-commit hook → $PC_DEST (secret scan, ruff, format and pyright on staged files; generated docs)"

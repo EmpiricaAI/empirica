@@ -122,7 +122,7 @@ runs after this one).
 In order, it:
 
 1. Runs ruff as CI does: `ruff format --check` and `ruff check` over `empirica/`
-   and `tests/` (`make format-check lint`). Fix with `make check-fix`.
+   and `tests/` (`make format-check lint`). Fix with `make check-fix`. The secret scan described below follows it.
 2. Runs pyright on the Python files the pushed commits change, when pyright is
    installed. A new branch is compared with `origin/develop`.
 3. Refuses the push when the suite could not see what is being pushed:
