@@ -272,28 +272,39 @@ def discover_falsifier_notes(root: str) -> list[dict]:
 
 
 def _objects(root: str, names: list[str]) -> dict[str, tuple[str, bytes]]:
-    """{name: (type, content)} for git objects, in one process; a name git does not have is left out."""
-    if not names:
-        return {}
-    run = subprocess.run(
-        ["git", "cat-file", "--batch"],
-        cwd=root,
-        input="\n".join(names).encode(),
-        capture_output=True,
-        timeout=60,
-        check=True,
-    )
+    """{name: (type, content)} for git objects, in one process; a name git does not have, or whose content is damaged, is left
+    out. For damaged content git either stops there, or answers with less than it announced and no error at all; both
+    show in the next answer not being where it should. git is then asked again for the names after the damaged one."""
     out: dict[str, tuple[str, bytes]] = {}
-    data, at = run.stdout, 0
-    for name in names:
-        end = data.index(b"\n", at)
-        head = data[at:end].split()
-        at = end + 1
-        if len(head) == 3:  # "<name> missing" has two words and no content
-            size = int(head[2])
-            out[name] = (head[1].decode(), data[at : at + size])
-            at += size + 1
-    return out
+    for _ in range(_DAMAGED_MAX):
+        if not names:
+            return out
+        run = subprocess.run(
+            ["git", "cat-file", "--batch"], cwd=root, input="\n".join(names).encode(), capture_output=True, timeout=60
+        )
+        data, at, damaged = run.stdout, 0, None
+        for n, name in enumerate(names):
+            end = data.find(b"\n", at)
+            head = data[at:end].split() if end >= 0 else []
+            if not head or head[0] != name.encode():  # the one before ended short, or git stopped at this one
+                damaged = n - 1 if head and n else n
+                break
+            at = end + 1
+            if len(head) == 3:  # "<name> missing" has two words and no content
+                size = int(head[2])
+                if data[at + size : at + size + 1] != b"\n":
+                    damaged = n
+                    break
+                out[name] = (head[1].decode(), data[at : at + size])
+                at += size + 1
+        if damaged is None:
+            return out
+        out.pop(names[damaged], None)
+        names = names[damaged + 1 :]
+    raise ValueError(f"more than {_DAMAGED_MAX - 1} damaged objects")
+
+
+_DAMAGED_MAX = 50  # one git process for each damaged object; past this the repository itself is the problem
 
 
 def _first_entry(tree: bytes, name_bytes: int) -> str | None:
@@ -343,11 +354,18 @@ def _first_notes(root: str, prefix: str) -> tuple[list[bytes], int]:
     return bodies, unread + len(waiting)
 
 
+def _in_a_repository(root: str) -> bool:
+    """Whether ``root`` lies in a git repository, without asking git, which has just failed. A practice can be a subfolder of one."""
+    here = Path(root).resolve()
+    marks = ((folder / ".git") for folder in (here, *here.parents))
+    return any(mark.is_file() or (mark / "HEAD").exists() for mark in marks)  # a file in a worktree or a submodule
+
+
 def _discover(root: str, prefix: str) -> list[dict]:
     try:
         bodies, unread = _first_notes(root, prefix)
     except NotesUnreadable as e:
-        if (Path(root) / ".git").exists():
+        if _in_a_repository(root):
             raise
         logger.debug("%s", e)  # not a repository: there are no notes to read
         return []
@@ -1015,11 +1033,6 @@ def apply_visibility_notes(conn, root: str, *, held_before: set[str] | None = No
     with _baseline_lock(root):
         restored = _apply_visibility_notes(conn, root, held_before or set())
     _mark_synced(root)
-    if _visibility_unread(root):
-        # Rows whose note could not be read came back untagged. The marker stays, so the next export leaves this rebuild's rows
-        # out; without it, it would write them as withdrawn, and every other machine would follow.
-        logger.warning("some visibility notes could not be read: the rebuild stays open (empirica doctor)")
-        return restored
     with contextlib.suppress(OSError):
         (Path(root) / ".empirica" / REBUILD_MARKER).unlink()
     return restored
@@ -1030,7 +1043,7 @@ def _visibility_unread(root: str) -> int:
     try:
         return _first_notes(root, VISIBILITY_PREFIX)[1]
     except NotesUnreadable:
-        return 1 if (Path(root) / ".git").exists() else 0
+        return 1 if _in_a_repository(root) else 0
 
 
 def mark_for_rewrite(root: str, shards: set[str]) -> None:
@@ -1064,7 +1077,14 @@ def _apply_visibility_notes(conn, root: str, held_before: set[str]) -> int:
     if not baseline and held_before:
         baseline = _own_entries(root)
     restored = 0
-    for artifact_id, (tier, when) in _winning_entries(root).items():
+    winning = _winning_entries(root)
+    if _visibility_unread(root):
+        # A row this rebuild brought back untagged, whose note cannot be read. Its baseline entry would make the next export
+        # write it as withdrawn, and every other machine would follow; without one it is a row never shared from here. It
+        # stays private here until its note can be read again.
+        for artifact_id in set(baseline) - set(winning) - held_before:
+            del baseline[artifact_id]
+    for artifact_id, (tier, when) in winning.items():
         for table in VISIBILITY_TABLES:
             try:
                 row = conn.execute(f"SELECT visibility FROM {table} WHERE id = ?", (artifact_id,)).fetchone()

@@ -14,13 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `empirica doctor` compares every artifact's visibility with what its notes say, names one that is open though its notes say it was withdrawn, and says when a rebuild would open one. It used to look only for an unfinished rebuild.
-- Visibility, link, falsifier and lesson notes are read about 100 times faster, by doctor and by a rebuild (a few git processes for all of them instead of two for each). When git cannot read them a rebuild says so instead of going on as if there were none.
+- Visibility, link, falsifier and lesson notes are read about 100 times faster, by doctor and by a rebuild (a few git processes for all of them instead of two for each). A damaged note costs that note only, and when git cannot read them at all a rebuild fails and says so.
 
 ### Fixed
 
 - In a Claude Code session with no terminal (headless, a container, CI) PREFLIGHT wrote no transaction file, so the Sentinel refused all work, and POSTFLIGHT closed none. Both now find the practice by the conversation Claude Code names.
-- A rebuild that could not read some visibility notes stays open, so the next export does not write their artifacts as withdrawn.
-- Archiving a source no longer archives another practice's source on Cortex. Two stores can hold the same source id; a source is now archived there only when the practice's own catalogue has it, and running the command again finishes an archive Cortex did not take.
+- After a rebuild that could not read some visibility notes, the next export no longer writes their artifacts as withdrawn; they stay private here until the notes can be read.
+- Archiving a source no longer archives another practice's source on Cortex. Two stores can hold the same source id; a source is now archived there only when the practice's own catalogue has it, and running the command again retries an archive Cortex did not take.
 - `empirica setup-claude-code` no longer keeps an old copy of a Cortex skill inside Empirica's plugin once Cortex's own plugin has it, so a session does not read old and new rules side by side.
 
 ## [1.20.4] - 2026-12-23

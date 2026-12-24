@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import subprocess
+import zlib
 from pathlib import Path
 
 import pytest
@@ -238,11 +239,14 @@ def test_a_share_whose_note_cannot_be_read_is_not_exported_as_withdrawn(practice
     if damaged:
         _damage(root, ref.removeprefix("refs/notes/"))
     gx.apply_visibility_notes(conn, str(root), held_before=held)
-    assert (root / ".empirica" / gx.REBUILD_MARKER).exists() is damaged
+    assert not (root / ".empirica" / gx.REBUILD_MARKER).exists()  # one that stayed held back every later share
     tier = conn.execute("SELECT visibility FROM project_findings").fetchone()[0]
     assert tier == ("local" if damaged else "shared")
-    if damaged:
-        assert IDS["same"] in gx._rows_of_unfinished_rebuild(conn, str(root))  # left out of the next export
+    _set(conn, "new", "shared")
+    gx.export_visibility_notes(conn, str(root))
+    written = gx._winning_entries(str(root))
+    assert written[IDS["new"]][0] == "shared"  # a share made since is exported
+    assert written.get(IDS["same"], ["unread"])[0] == ("unread" if damaged else "shared")  # never as withdrawn
 
 
 def test_doctor_says_when_a_rebuild_would_open_what_is_private_here(practice):
@@ -250,7 +254,7 @@ def test_doctor_says_when_a_rebuild_would_open_what_is_private_here(practice):
     _set(conn, "hidden", "local")
     _note(root, "one", {"hidden": ("public", 9)})
     check = doctor.check_visibility_notes(root)
-    assert check.status == doctor.WARN and "would be OPENED by a rebuild" in check.hint
+    assert check.status == doctor.WARN and "would OPEN 1 that are private only here" in check.hint
 
 
 def test_doctor_does_not_pass_on_a_store_it_cannot_read(practice):
@@ -261,3 +265,70 @@ def test_doctor_does_not_pass_on_a_store_it_cannot_read(practice):
     store = root / ".empirica" / "sessions" / "sessions.db"
     store.write_bytes(store.read_bytes()[:100] + b"\0" * 4000)
     assert doctor.check_visibility_notes(root).status == doctor.WARN
+
+
+def _blob_file(root, ref):
+    name = _git(root, "ls-tree", "-r", f"refs/notes/{ref}").split()[2]
+    return root / ".git" / "objects" / name[:2] / name[2:]
+
+
+def _flip(whole):
+    data = bytearray(zlib.compress(whole, 0))
+    data[len(data) // 2] ^= 1
+    return bytes(data)
+
+
+@pytest.mark.parametrize("which", [0, 1, 2])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda whole: zlib.compress(whole[: len(whole) // 2]),  # git answers short, with exit code 0 and no error
+        _flip,  # git stops there with exit code 128
+        lambda whole: zlib.compress(whole)[:20],
+        lambda whole: b"",
+    ],
+    ids=["half", "flipped", "cut", "empty"],
+)
+def test_a_note_with_corrupt_content_costs_that_note_only(practice, which, damage):
+    root, _conn = practice
+    for n in range(3):
+        _git(root, "notes", f"--ref={gx.LESSON_PREFIX}/{n}", "add", "-m", json.dumps({"n": n, "x": "y" * 4000}), "HEAD")
+    file = _blob_file(root, f"{gx.LESSON_PREFIX}/{which}")
+    whole = zlib.decompress(file.read_bytes())
+    file.chmod(0o644)
+    file.write_bytes(damage(whole))
+    assert sorted(p["n"] for p in gx._discover(str(root), gx.LESSON_PREFIX)) == [n for n in range(3) if n != which]
+    assert gx._first_notes(str(root), gx.LESSON_PREFIX)[1] == 1
+
+
+def test_a_failure_in_a_subfolder_of_a_repository_is_not_read_as_no_notes(practice, monkeypatch):
+    root, _conn = practice
+    (root / "sub").mkdir()
+
+    def broken(*a, **k):
+        raise subprocess.TimeoutExpired("git", 60)
+
+    monkeypatch.setattr(gx.subprocess, "run", broken)
+    with pytest.raises(gx.NotesUnreadable):
+        gx._discover(str(root / "sub"), gx.VISIBILITY_PREFIX)
+
+
+def test_the_fetch_doctor_names_brings_a_missing_note_back(practice, tmp_path):
+    import shlex
+
+    root, conn = practice
+    _set(conn, "same", "shared")
+    conn.commit()
+    _note(root, "one", {"same": ("shared", 1)})
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", "--mirror", str(root), str(other))
+    _git(root, "remote", "add", "origin", str(other))
+    ref = _git(root, "for-each-ref", "--format=%(refname)", f"refs/notes/{gx.VISIBILITY_PREFIX}/").removeprefix(
+        "refs/notes/"
+    )
+    _blob_file(root, ref).unlink()
+    check = doctor.check_visibility_notes(root)
+    assert check.status == doctor.WARN and "1 note(s) could not be read" in check.detail
+    command = check.hint[check.hint.index("git fetch") : check.hint.index(" brings the objects back")]
+    subprocess.run(shlex.split(command), cwd=root, check=True, capture_output=True)
+    assert doctor.check_visibility_notes(root).status == doctor.PASS

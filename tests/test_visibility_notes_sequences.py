@@ -389,7 +389,7 @@ def test_doctor_warns_about_a_rebuild_that_never_finished(tmp_path, monkeypatch)
     assert doctor.check_visibility_notes(tmp_path).status == doctor.PASS
     gx.rebuild_started(str(tmp_path))
     check = doctor.check_visibility_notes(tmp_path)
-    assert check.status == doctor.WARN and "sync-pull --rebuild" in check.hint
+    assert check.status == doctor.WARN and "rebuild" in check.hint
 
 
 def test_a_copy_pushing_its_originals_older_notes_is_not_a_failed_push(world, monkeypatch):

@@ -677,10 +677,26 @@ def check_visibility_notes(cwd: Path | None = None) -> Check:
             "Visibility notes",
             WARN,
             f"a rebuild started {when} and did not finish; the rows it added are left out of visibility exports until one does",
-            "empirica sync-pull --rebuild",
+            _rebuild_command(root),
             data=health,
         )
     return _visibility_agreement_check(root, health)
+
+
+def _rebuild_command(root: Path) -> str:
+    """The rebuild that works here: sync-pull refuses without a remote."""
+    return "empirica sync-pull --rebuild" if _run(["git", "-C", str(root), "remote"])[1].strip() else "empirica rebuild"
+
+
+def _damaged_notes_hint(root: Path) -> str:
+    """What brings a damaged note back. A plain fetch does not: git believes it already has the object."""
+    remote = (_run(["git", "-C", str(root), "remote"])[1].split() or [""])[0]
+    if not remote:
+        return "git fsck names the damaged objects; with no remote there is no copy to fetch"
+    return (
+        "git fsck names the damaged objects. Move a corrupt file out of .git/objects, then "
+        f"git fetch --refetch {remote} 'refs/notes/*:refs/notes/*' brings the objects back"
+    )
 
 
 def _visibility_agreement_check(root: Path, health: dict) -> Check:
@@ -716,12 +732,11 @@ def _visibility_agreement_check(root: Path, health: dict) -> Check:
         said = f"{len(found['differ'])} artifact(s) do not have the tag their notes say"
         if withdrawn:
             said += f", {withdrawn} of them open here though withdrawn"
-        has_remote = bool(_run(["git", "-C", str(root), "remote"])[1])
-        hint = f"{'empirica sync-pull --rebuild' if has_remote else 'empirica rebuild'} sets each to what its notes say"
+        hint = f"{_rebuild_command(root)} sets each to what its notes say"
         if opens:
-            hint = (
-                f"{len(opens)} of these are local here and would be OPENED by a rebuild. To keep them private, set them first: "
-                f"empirica update-artifacts (visibility local), then POSTFLIGHT. Otherwise {hint}"
+            hint += (
+                f". That would OPEN {len(opens)} that are private only here (the notes your other machines follow say they are "
+                "open). To keep them private here, do not run it"
             )
         return Check("Visibility notes", WARN, f"{said}: {which}", hint, data=data)
     if found["unread"]:
@@ -730,7 +745,7 @@ def _visibility_agreement_check(root: Path, health: dict) -> Check:
             "Visibility notes",
             WARN,
             said,
-            "git fsck names damaged objects; `empirica sync-pull` fetches the notes again",
+            _damaged_notes_hint(root),
             data=data,
         )
     more = [f"{found['pending']} changed here and written at the next POSTFLIGHT"] if found["pending"] else []

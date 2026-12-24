@@ -3768,11 +3768,15 @@ def _archive_own_on_cortex(cur, cortex_id: str, reason: str, target_id: str | No
     url, key = _cortex_creds()
     if not (url and key):
         return None
-    listed = _sr._catalogue_rows(url, key, root=_store_root(cur))
-    if listed is None:
+    answer = _sr._catalogue_answer(url, key, root=_store_root(cur))
+    shown = answer.get("sources") if isinstance(answer, dict) else answer
+    if not isinstance(shown, list):
         why = "this practice's catalogue there could not be read; run the same command again to finish it"
         return {"synced": False, "error": f"not archived on Cortex: {why}"}
-    if cortex_id not in {str(r.get("source_id") or r.get("id")) for r in listed}:
+    if cortex_id not in {str(r.get("source_id") or r.get("id")) for r in shown if isinstance(r, dict)}:
+        if _sr._rows_from_answer(answer) is None:  # part of the list: being in it is proof, not being in it is not
+            why = "this practice has more sources there than one answer lists, and this one is not among those"
+            return {"synced": False, "error": f"not archived on Cortex: {why}"}
         return {
             "synced": True,
             "kept": True,
@@ -3870,6 +3874,18 @@ def _push_source_archive_to_cortex(full_id: str, reason: str, target_id: str | N
         return {"synced": False, "status": 0, "error": f"{type(e).__name__}: {e}"}
 
 
+def _print_cortex_outcome(cortex_status: dict | None) -> None:
+    """What archiving did on Cortex, a failure first: a row kept there with a tier that could not be set is a failure."""
+    if not cortex_status:
+        return
+    if not cortex_status.get("synced"):
+        print(f"   ⚠ Cortex sync failed: {cortex_status.get('error', 'unknown')} (local archive still succeeded)")
+    elif cortex_status.get("kept"):
+        print(f"   ☁ {cortex_status.get('hint')}")
+    else:
+        print(f"   ☁ Cortex notified (HTTP {cortex_status.get('status')})")
+
+
 def _print_source_archived(full_id, title, reason, target_id, chunks_deleted, memory_deleted, cortex_status):
     """Human rendering of a completed source-archive."""
     print(f"✅ Archived source {full_id[:8]}... — {title}")
@@ -3879,13 +3895,7 @@ def _print_source_archived(full_id, title, reason, target_id, chunks_deleted, me
     if memory_deleted is None:
         print("   ⚠ Qdrant unreachable — the source's search embed was NOT removed; it may still")
         print("     appear in sources-map --global and semantic search until Qdrant is back")
-    if cortex_status:
-        if cortex_status.get("kept"):
-            print(f"   ☁ {cortex_status.get('hint') or cortex_status.get('error')}")
-        elif cortex_status.get("synced"):
-            print(f"   ☁ Cortex notified (HTTP {cortex_status.get('status')})")
-        else:
-            print(f"   ⚠ Cortex sync failed: {cortex_status.get('error', 'unknown')} (local archive still succeeded)")
+    _print_cortex_outcome(cortex_status)
     print("   Edges + citing findings/decisions untouched (audit chain preserved)")
 
 
@@ -3940,7 +3950,7 @@ def handle_source_archive_command(args):
 
         # Resolve full source_id from prefix (matches log-artifacts UX)
         cur.execute(
-            "SELECT id, project_id, title, archived, lifecycle_audit_log "
+            "SELECT id, project_id, title, archived, lifecycle_audit_log, archive_reason, archive_target_id "
             "FROM epistemic_sources WHERE id = ? OR id LIKE ? LIMIT 2",
             (source_id, f"{source_id}%"),
         )
@@ -3959,14 +3969,13 @@ def handle_source_archive_command(args):
             )
             return 1
 
-        full_id, project_id, title, already_archived, audit_log_json = rows[0]
+        full_id, project_id, title, already_archived, audit_log_json, was_reason, was_target = rows[0]
 
         # Idempotent: re-archive returns 200 with the existing state
         if already_archived:
             existing_log = json.loads(audit_log_json) if audit_log_json else []
-            again = _archive_on_cortex(
-                cur, full_id, reason, target_id
-            )  # finishes one Cortex did not take the first time
+            # Finishes one Cortex did not take the first time, with the reason recorded then
+            again = _archive_on_cortex(cur, full_id, was_reason or reason, was_target if was_reason else target_id)
             if output_format == "json":
                 print(
                     json.dumps(
@@ -3984,6 +3993,7 @@ def handle_source_archive_command(args):
                 )
             else:
                 print(f"⚠ Source {full_id[:8]}... already archived ({len(existing_log)} log entries)")
+                _print_cortex_outcome(again)
             return 0
 
         # Append audit-log event

@@ -324,6 +324,15 @@ def test_with_cortex_it_is_pointed_at_cortexs(hook, home, monkeypatch, capsys, e
     assert "/cortex-mailbox-poll" in text and "/cortex-mailbox-send" in text and "/practice-mail" not in text
 
 
+def test_choosing_the_mail_skill_does_not_ask_for_the_sign_in(hook, monkeypatch):
+    """Asking could renew it, at every start of a session with a listener."""
+    import empirica.core.auth.cortex_oauth as oauth
+
+    monkeypatch.setattr(oauth, "cortex_configured", lambda loader=None: True)
+    monkeypatch.setattr(hook, "_local_server_wake_source", lambda: pytest.fail("asked for the sign-in"))
+    assert "/cortex-mailbox-send" in hook._mail_skills()
+
+
 def test_the_mail_skill_names_only_commands_and_flags_that_exist():
     import re
 

@@ -271,7 +271,7 @@ def test_archiving_the_last_user_deletes_by_the_cortex_id(cur, monkeypatch):
     cur.execute("UPDATE epistemic_sources SET cortex_uuid = 'c-other' WHERE id = 's-held'")
     deleted, listed = [], [{"source_id": "c-other"}]
     monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
-    monkeypatch.setattr(sr, "_catalogue_rows", lambda url, key, root=None: listed)
+    monkeypatch.setattr(sr, "_catalogue_answer", lambda url, key, root=None: listed)
     monkeypatch.setattr(
         alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or {"synced": True}
     )
@@ -316,7 +316,7 @@ def _older_source(cur, monkeypatch, listed, answer=None):
 
     deleted = []
     monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
-    monkeypatch.setattr(sr, "_catalogue_rows", lambda url, key, root=None: listed)
+    monkeypatch.setattr(sr, "_catalogue_answer", lambda url, key, root=None: listed)
     monkeypatch.setattr(
         alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or answer or {"synced": True}
     )
@@ -340,3 +340,20 @@ def test_a_catalogue_that_cannot_be_read_archives_nothing_and_says_so(cur, monke
 
 def test_one_gone_meanwhile_is_not_a_failure(cur, monkeypatch):
     assert _older_source(cur, monkeypatch, [{"id": "s-never"}], {"synced": False, "status": 404}) == (None, ["s-never"])
+
+
+def test_in_a_list_longer_than_one_answer_being_listed_is_proof_and_not_being_listed_is_not(cur, monkeypatch):
+    page = {"sources": [{"source_id": "s-never"}], "has_more": True}
+    assert _older_source(cur, monkeypatch, page) == ({"synced": True}, ["s-never"])
+    out, deleted = _older_source(cur, monkeypatch, {"sources": [{"source_id": "x"}], "has_more": True})
+    assert deleted == [] and out["synced"] is False and "more sources there than one answer lists" in out["error"]
+
+
+def test_a_kept_row_whose_tier_could_not_be_set_is_printed_as_a_failure(capsys):
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    alc._print_cortex_outcome({"synced": False, "kept": True, "error": "HTTP 500", "hint": "it shows local"})
+    out = capsys.readouterr().out
+    assert "HTTP 500" in out and "it shows local" not in out
+    alc._print_cortex_outcome({"synced": True, "kept": True, "hint": "it shows local"})
+    assert "it shows local" in capsys.readouterr().out

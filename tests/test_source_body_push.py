@@ -426,7 +426,7 @@ def test_the_real_push_replaces_what_the_listing_says_it_replaces(tmp_path):
 
 def test_the_catalogue_held_map_carries_each_bodys_hash(monkeypatch):
     rows = [{"source_id": "a", "body_hash": "h1"}, {"source_id": "b", "retained_at": "t"}, {"source_id": "c"}]
-    monkeypatch.setattr(rc, "_catalogue_rows", lambda u, k, root=None: rows)
+    monkeypatch.setattr(rc, "_catalogue_rows", lambda u, k: rows)
     assert rc._catalogue_held("u", "k") == {"a": "h1", "b": None}
 
 

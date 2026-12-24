@@ -1099,6 +1099,14 @@ def _postflight_close_and_capture_counters(result, resolved_project_path, suffix
 
     with open(tx_file) as f:
         tx_data = _json.load(f)
+    if not suffix:
+        # With no terminal every conversation in the practice uses this one file: another's transaction is not this one's to close
+        from empirica.utils.session_resolver import get_claude_session_id
+
+        owner, here = tx_data.get("claude_session_id"), get_claude_session_id()
+        if owner and here and owner != here:
+            logger.warning("the open transaction belongs to another conversation (%s): not closed", str(owner)[:8])
+            return
     result["transaction_id"] = tx_data.get("transaction_id")
     result["avg_turns"] = tx_data.get("avg_turns", 0)
     result["work_context"] = tx_data.get("work_context")

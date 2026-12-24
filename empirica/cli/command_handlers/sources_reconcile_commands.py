@@ -573,9 +573,15 @@ def _rows_from_answer(data) -> list[dict] | None:
     return [r for r in data if isinstance(r, dict)]
 
 
-def _catalogue_rows(cortex_url, api_key, root=None) -> list[dict] | None:
+def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
     """This practice's whole catalogue on Cortex, or None when it cannot be read or does not fit one page (an incomplete
     list would re-push held bodies AND hide missing ones, so a partial answer is no answer)."""
+    return _rows_from_answer(_catalogue_answer(cortex_url, api_key))
+
+
+def _catalogue_answer(cortex_url, api_key, root=None):
+    """What Cortex answers when asked for a practice's catalogue: the practice at ``root``, else the one this runs in. None when
+    it cannot be asked."""
     try:
         from pathlib import Path as _P
 
@@ -595,7 +601,7 @@ def _catalogue_rows(cortex_url, api_key, root=None) -> list[dict] | None:
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8") or "[]")
-        return _rows_from_answer(data)
+        return data
     except Exception:
         return None
 

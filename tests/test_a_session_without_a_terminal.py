@@ -77,3 +77,14 @@ def test_a_conversation_this_process_is_not_part_of_is_not_taken(practice, monke
     monkeypatch.setattr(real, "_in_pid_namespace", lambda: False)
     with pytest.raises(pre.TransactionFileNotWritten):
         pre._preflight_write_transaction_file("s1", "t1", {})
+
+
+def test_another_conversations_transaction_is_not_closed(practice, monkeypatch):
+    """With no terminal the conversations of a practice share one file."""
+    pre._preflight_write_transaction_file("s1", "t1", {})
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "c2")
+    (practice.parent / "home" / ".empirica" / "active_work_c2.json").write_text(
+        json.dumps({"project_path": str(practice)})
+    )
+    assert post._close_postflight_transaction("s2")["transaction_id"] is None
+    assert _status(practice) == "open"

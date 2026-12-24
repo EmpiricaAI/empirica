@@ -148,11 +148,21 @@ def _plugin_monitor_coming(instance_id: str, listener_running: bool, local_serve
         return False
 
 
+_CORTEX_MAIL_SKILLS = "`/cortex-mailbox-poll` and `/cortex-mailbox-send`"
+
+
 def _mail_skills() -> str:
     """The skills that say how to answer a message. Cortex's come with Cortex's plugin, which a machine on the local server does not
     have: it was told to load two skills that were not there. Asked of the configuration, not of what wakes this session: a
     machine on the local server can have a loop or a listener too."""
-    return "`/practice-mail`" if _local_server_wake_source() else "`/cortex-mailbox-poll` and `/cortex-mailbox-send`"
+    try:
+        from empirica.core.auth.cortex_oauth import cortex_configured
+
+        if cortex_configured():  # reads the configuration only; asking for the sign-in could renew it on every start
+            return _CORTEX_MAIL_SKILLS
+    except Exception:
+        return _CORTEX_MAIL_SKILLS
+    return "`/practice-mail`" if _local_server_wake_source() else _CORTEX_MAIL_SKILLS
 
 
 def _monitor_coming_context(instance_id: str) -> str:
