@@ -960,6 +960,8 @@ def _stamp_tags(
         if tier is None:
             if artifact_id in note:
                 merged[artifact_id] = note[artifact_id]
+            elif artifact_id in baseline:  # this note lost it: a row not here now is no reason for the others to
+                merged[artifact_id] = baseline[artifact_id]
             continue
         known = baseline.get(artifact_id)
         if known:  # what this checkout last learned decides: same tier, keep its time; any other, changed here
@@ -1047,14 +1049,6 @@ def apply_visibility_notes(conn, root: str, *, held_before: set[str] | None = No
     return restored
 
 
-def _visibility_unread(root: str) -> int:
-    """How many of the visibility notes git could not open; 0 where there is no repository."""
-    try:
-        return _first_notes(root, VISIBILITY_PREFIX)[1]
-    except NotesUnreadable:
-        return 1 if _in_a_repository(root) else 0
-
-
 def mark_for_rewrite(root: str, shards: set[str]) -> None:
     """Make the next export rewrite these shards of this writer (a diverged note of its own was replaced by the remote's
     in a pull, so this checkout's state must be written again on top of it)."""
@@ -1087,13 +1081,12 @@ def _apply_visibility_notes(conn, root: str, held_before: set[str]) -> int:
         baseline = _own_entries(root)
     restored = 0
     winning = _winning_entries(root)
-    if _visibility_unread(root):
-        # What this checkout last knew stands in for the notes that cannot be read: a row this rebuild brought back untagged
-        # would otherwise be exported as withdrawn, now or once the note is repaired, and every other machine would
-        # follow. The next export writes this checkout's damaged note again from the same entries.
-        for artifact_id, entry in baseline.items():
-            if artifact_id not in held_before and (artifact_id not in winning or _beats(entry, winning[artifact_id])):
-                winning[artifact_id] = entry
+    # Never older than what this checkout already knew: every baseline entry was written to its own note or adopted from
+    # another's, so one newer than all of them means a note is lost or cannot be read. Without this a rebuild took the gap for
+    # a withdrawal, or let a peer's older share outlast one. The next export writes the entry again.
+    for artifact_id, entry in baseline.items():
+        if artifact_id not in winning or _beats(entry, winning[artifact_id]):
+            winning[artifact_id] = entry
     for artifact_id, (tier, when) in winning.items():
         for table in VISIBILITY_TABLES:
             try:

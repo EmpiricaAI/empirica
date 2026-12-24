@@ -250,7 +250,9 @@ def _own_ref(root, name):
 
 @pytest.mark.parametrize("repaired", ["before the next export", "after it", "never"])
 @pytest.mark.parametrize("tag", ["shared", "local"])
-def test_a_note_that_cannot_be_read_changes_no_tag(practice, repaired, tag):
+@pytest.mark.parametrize("row", ["lost", "held"])
+@pytest.mark.parametrize("beside_shared", ["before the rebuild", "after it"])
+def test_a_note_that_cannot_be_read_changes_no_tag(practice, repaired, tag, row, beside_shared):
     """A share and a withdrawal both keep the tag this checkout last knew, whenever the note is repaired, on this machine and in
     the notes the others follow; a peer holds an older share of the same artifact."""
     root, conn = practice
@@ -268,19 +270,27 @@ def test_a_note_that_cannot_be_read_changes_no_tag(practice, repaired, tag):
         object_file.parent.mkdir(exist_ok=True)
         object_file.exists() or object_file.write_bytes(kept)
 
-    _rebuild(conn, root, "same")
+    lost = ["same"] if row == "lost" else []
+    beside = IDS["same"][:-1] + "f"  # another artifact in the same note
+
+    def share_beside():
+        conn.execute("INSERT INTO project_findings (id, visibility) VALUES (?, 'shared')", (beside,))
+
+    if beside_shared == "before the rebuild":  # which begins with an export, and that writes the damaged note again
+        share_beside()
+    _rebuild(conn, root, *lost)
     assert _tier(conn, "same") == tag
     if repaired == "before the next export":
         repair()
-    beside = IDS["same"][:-1] + "f"  # another artifact in the same note
-    conn.execute("INSERT INTO project_findings (id, visibility) VALUES (?, 'shared')", (beside,))
+    if beside_shared == "after it":
+        share_beside()
     gx.export_visibility_notes(conn, str(root))
     gx.export_visibility_notes(conn, str(root), full=True)
     if repaired == "after it":
         repair()
     written = gx._winning_entries(str(root))
     assert (written[IDS["same"]][0], written[beside][0]) == (tag, "shared")
-    _rebuild(conn, root, "same")
+    _rebuild(conn, root, *lost)
     assert _tier(conn, "same") == tag
 
 
