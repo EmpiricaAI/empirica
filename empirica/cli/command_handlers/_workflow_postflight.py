@@ -1260,8 +1260,11 @@ def _close_postflight_transaction(session_id):
     }
 
     try:
+        from empirica.utils.session_resolver import get_claude_session_id
+
         suffix = R.instance_suffix()
-        resolved_project_path = R.project_path()
+        # By the conversation too: with no terminal nothing else names the practice, and the transaction stayed open on disk
+        resolved_project_path = R.project_path(get_claude_session_id())
         result["resolved_project_path"] = resolved_project_path
         _postflight_close_and_capture_counters(result, resolved_project_path, suffix)
     except Exception as e:

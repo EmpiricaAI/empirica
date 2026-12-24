@@ -704,10 +704,12 @@ def _preflight_write_transaction_file(session_id, transaction_id, parsed):
             transaction_id while the firewall's only input did not exist.
     """
 
-    from empirica.utils.session_resolver import update_active_context
+    from empirica.utils.session_resolver import get_claude_session_id, update_active_context
 
     context = R.context()
-    claude_session_id = context.get("claude_session_id")
+    # The context knows the conversation only through a terminal. With none (headless, a container, CI) Claude Code still names
+    # it in the environment, and SessionStart filed the practice under that name; without this the Sentinel saw no transaction.
+    claude_session_id = context.get("claude_session_id") or get_claude_session_id()
     resolved_project_path = context.get("project_path") or R.project_path(claude_session_id)
     if not resolved_project_path:
         raise TransactionFileNotWritten(

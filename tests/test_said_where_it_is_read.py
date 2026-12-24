@@ -29,7 +29,13 @@ def box(tmp_path):
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}/usr/bin:/bin",
         "PYTHONPATH": str(ROOT),
     }
-    env |= {"EMPIRICA_QDRANT_URL": "http://127.0.0.1:9", "GIT_CONFIG_NOSYSTEM": "1", "CLAUDE_CODE_SESSION_ID": "s1"}
+    # Both, as Claude Code sets them: without the process id the session id is ignored and the answer hangs on the terminal
+    env |= {
+        "EMPIRICA_QDRANT_URL": "http://127.0.0.1:9",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "CLAUDE_CODE_SESSION_ID": "s1",
+        "CLAUDE_PID": str(os.getpid()),
+    }
 
     def run(*argv: str, stdin: str = "") -> subprocess.CompletedProcess:
         return subprocess.run(argv, cwd=practice, env=env, input=stdin, capture_output=True, text=True, timeout=90)
@@ -167,3 +173,10 @@ def test_the_release_sweep_sets_the_hooks_version_and_commits_the_file(tmp_path)
     rm.update_version_strings()
     assert 'HOOK_VINTAGE = "9.8.7"' in (tmp_path / rel).read_text()
     assert rel in rm._staged_release_paths()
+
+
+def test_the_rebuild_doctor_recommends_runs_without_a_remote(box):
+    _practice, run = box
+    done = run(sys.executable, "-m", "empirica.cli.cli_core", "rebuild", "--output", "json")
+    assert done.returncode == 0, done.stderr[-400:]
+    assert json.loads(done.stdout)["ok"] is True
