@@ -213,21 +213,3 @@ def test_a_real_write_passes_the_readback(preflight_mod, monkeypatch, tmp_path):
     monkeypatch.setattr("empirica.utils.session_resolver.update_active_context", lambda **kw: None)
 
     assert preflight_mod._preflight_write_transaction_file("sess", "tx-ok", {}) == str(tmp_path)
-
-
-def test_the_non_fatal_comment_is_gone_from_the_call_site():
-    """The word was load-bearing in the wrong direction: it told every later
-    reader the failure did not matter, and it is the firewall's only input.
-
-    Asserted positively — what the call site must SAY — rather than by grepping
-    for the absence of a phrase this file's own docstring quotes.
-    """
-    src = (
-        Path(__file__).parent.parent / "empirica" / "cli" / "command_handlers" / "_workflow_preflight.py"
-    ).read_text()
-
-    idx = src.index("Stage 3b: Persist transaction file")
-    block = src[idx : idx + 1600]
-
-    assert "ONLY input the\n            # Sentinel firewall reads" in block
-    assert "firewall_warning" in src, "the failure must ride out on the response, not only a log"

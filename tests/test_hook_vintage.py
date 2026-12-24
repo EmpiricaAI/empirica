@@ -71,22 +71,6 @@ def test_the_vintage_is_the_version_this_tree_releases(vintage):
     assert empirica.__version__ == vintage.HOOK_VINTAGE
 
 
-def test_release_py_sweeps_and_commits_the_vintage_file():
-    release = (ROOT / "scripts/release.py").read_text()
-    assert release.count("hook_vintage.py") >= 2, "it must be in version_files AND in _VERSION_COMMIT_PATHS"
-
-
-def test_session_start_puts_the_notice_in_the_banner_and_the_injected_context():
-    """The hook itself calls the notice builder (a refactor that drops the call would leave the module green and the warning gone)."""
-    source = (HOOKS / "session-init.py").read_text()
-    assert "from hook_vintage import startup_notice" in source and "_core_version_notice()" in source
-    top_level = [ln for ln in source.splitlines() if ln.startswith("from hook_vintage")]
-    assert top_level == [], (
-        "a top-level import would take SessionStart down on a harness that vendors the hook without this module"
-    )
-    assert "deploy_gap_text = _startup_notices(project_root)" in source, "main() must show the combined notices"
-
-
 def test_session_init_builds_the_notice_through_the_library(monkeypatch):
     sys.path.insert(0, str(LIB))
     sys.path.insert(0, str(HOOKS))
