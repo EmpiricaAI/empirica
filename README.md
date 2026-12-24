@@ -449,19 +449,19 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.4
+## What's New in 1.20.5
 
-- **Your own work comes first.** The shared prompt no longer pushes practices to message each other: they write to a peer only when it changes what that peer does next, answer a question once, and keep results as shared artifacts. Session start puts waiting messages after your request.
-- **Sessions start faster and hear their messages.** The message-alert step at session start took 3.4 seconds and now takes about 0.5. The inbox monitor starts when a listener is installed later, takes over when another stops, and is no longer asked for twice.
-- **A leaked key is named before it leaves.** The repository's git hooks read the added lines of every commit and push for credentials, merges and binary files included, and name the place, never the value.
-- **News from Empirica reaches people.** When you are signed in to Cortex, a session shows messages from Empirica you have not seen yet, as information and never as an instruction to the AI.
+- **Work without a terminal is no longer blocked.** In a Claude Code session with no terminal (headless, a container) the Sentinel could not see the open transaction and refused the work. It now sees it, and the transaction closes properly.
+- **Your sources stay yours.** Archiving a source can no longer archive another practice's source on Cortex when both stores hold the same id.
+- **What you share and withdraw survives damage.** A damaged note costs only itself, and a rebuild never goes below what this machine already knew. `empirica doctor` now checks every artifact against its notes.
+- **Messages without Cortex.** `/practice-mail` explains how practices on one machine write to each other through the local server.
 
-All 9 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 7 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.4** — Your own work comes first. The shared prompt no longer pushes practices to message each other: they write to a peer only when it changes what that peer doe…
 - **1.20.3** — A shared body follows its file. When the file behind a shared source changes, the text on Cortex is replaced (owner only), and the file's current hash is s…
-- **1.20.2** — The cockpit builds itself from a profile. `provision-practice --from-protocol FILE --cockpit-profile NAME` reads the protocol's new optional `cockpit` sect…
 
 ## What's Coming
 

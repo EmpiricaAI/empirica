@@ -5,7 +5,14 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.5] - 2026-12-25
+
+### Highlights
+
+- **Work without a terminal is no longer blocked.** In a Claude Code session with no terminal (headless, a container) the Sentinel could not see the open transaction and refused the work. It now sees it, and the transaction closes properly.
+- **Your sources stay yours.** Archiving a source can no longer archive another practice's source on Cortex when both stores hold the same id.
+- **What you share and withdraw survives damage.** A damaged note costs only itself, and a rebuild never goes below what this machine already knew. `empirica doctor` now checks every artifact against its notes.
+- **Messages without Cortex.** `/practice-mail` explains how practices on one machine write to each other through the local server.
 
 ### Added
 
@@ -18,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- In a Claude Code session with no terminal (headless, a container, CI) PREFLIGHT wrote no transaction file, so the Sentinel refused all work, and POSTFLIGHT closed none. Both now find the practice by the conversation Claude Code names.
-- After a rebuild that could not read some visibility notes, the next export no longer writes their artifacts as withdrawn: they keep the tag this checkout last knew.
+- In a Claude Code session with no terminal (headless, a container, CI) PREFLIGHT wrote no transaction file, so the Sentinel refused the work, and POSTFLIGHT closed none. Both now find the practice by the conversation Claude Code names.
+- A visibility note that is lost or cannot be read no longer changes a tag. A rebuild could reopen something withdrawn, and the next export could write a share as withdrawn; both now go by what this checkout last knew.
 - Archiving a source no longer archives another practice's source on Cortex. Two stores can hold the same source id; a source is now archived there only when the practice's own catalogue has it, and running the command again retries an archive Cortex did not take.
 - `empirica setup-claude-code` no longer keeps an old copy of a Cortex skill inside Empirica's plugin once Cortex's own plugin has it, so a session does not read old and new rules side by side.
 

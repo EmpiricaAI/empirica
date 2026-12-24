@@ -147,4 +147,18 @@ Restart running sessions to pick up the new prompt and the inbox monitor. Visibl
 - **Contributors:** run `make install-hooks` for the secret scan. It warns; `EMPIRICA_SECRET_SCAN=block` refuses.
 - **Docker:** the images are also at `ghcr.io/empiricaai/empirica`; `nubaeon/empirica` stays.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.4.
+---
+
+## In 1.20.5
+
+Run `empirica setup-claude-code --force` after the upgrade, as always; nothing else by hand. Visible changes:
+
+- **Sessions without a terminal** (headless, a container) work under the Sentinel: PREFLIGHT and POSTFLIGHT find the practice by the
+  conversation Claude Code names.
+- **`empirica doctor`** compares every artifact's visibility with its notes. It names what differs and the command that settles it, and says
+  when that command would open something private here.
+- **`empirica source-archive`** archives a source on Cortex only when this practice's own catalogue there has it, and says so when it leaves one alone.
+- **`/practice-mail`** covers messages between practices on one machine without Cortex.
+- **Cortex's skills** come only from Cortex's plugin when that is on; setup drops old copies inside Empirica's plugin.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.5.

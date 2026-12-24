@@ -184,6 +184,7 @@ This doc covers concepts. For how-to:
 - **Setup the cortex layer:** [MESH_SETUP.md](MESH_SETUP.md)
 - **Sending a message (the send-side discipline):** load the `/cortex-mailbox-send` skill when you need to send to a peer practice
 - **Receiving a message (the receive-side reaction protocol):** load the `/cortex-mailbox-poll` skill when a `<task-notification>` arrives
+- **Without Cortex, on one machine:** load the `/practice-mail` skill for both directions
 - **Goal-based coordination (the sustained work primitive):** [SESSION_GOAL_WORKFLOW.md](SESSION_GOAL_WORKFLOW.md)
 - **The epistemic transaction discipline that underpins all of this:** [05_EPISTEMIC_VECTORS_EXPLAINED.md](05_EPISTEMIC_VECTORS_EXPLAINED.md)
 

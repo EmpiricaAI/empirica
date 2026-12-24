@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.4
-**Generated:** 2026-12-23 12:04:16 UTC
+**Framework version:** 1.20.5
+**Generated:** 2026-12-24 23:40:23 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
