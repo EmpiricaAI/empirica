@@ -227,26 +227,61 @@ def test_when_git_fails_the_notes_are_unreadable_not_absent(practice, monkeypatc
         gx._discover(str(root), gx.VISIBILITY_PREFIX)
 
 
-@pytest.mark.parametrize("damaged", [True, False])
-def test_a_share_whose_note_cannot_be_read_is_not_exported_as_withdrawn(practice, damaged):
+def _tier(conn, name):
+    row = conn.execute("SELECT visibility FROM project_findings WHERE id = ?", (IDS[name],)).fetchone()
+    return row and (row[0] or "local")
+
+
+def _rebuild(conn, root, *lost):
+    """The store loses these rows and a rebuild brings them back untagged; the checkout's baseline file is still there."""
+    for name in lost:
+        conn.execute("DELETE FROM project_findings WHERE id = ?", (IDS[name],))
+    held = gx.prepare_visibility_rebuild(conn, str(root))
+    for name in lost:
+        _set(conn, name, "local")
+    gx.apply_visibility_notes(conn, str(root), held_before=held)
+    assert not (root / ".empirica" / gx.REBUILD_MARKER).exists()  # one that stayed held back every later share
+
+
+def _own_ref(root, name):
+    writer = gx.current_writer(str(root))
+    return f"{gx.VISIBILITY_PREFIX}/{writer}/{gx._visibility_shard(IDS[name])}"
+
+
+@pytest.mark.parametrize("repaired", ["before the next export", "after it", "never"])
+@pytest.mark.parametrize("tag", ["shared", "local"])
+def test_a_note_that_cannot_be_read_changes_no_tag(practice, repaired, tag):
+    """A share and a withdrawal both keep the tag this checkout last knew, whenever the note is repaired, on this machine and in
+    the notes the others follow; a peer holds an older share of the same artifact."""
     root, conn = practice
     _set(conn, "same", "shared")
     gx.export_visibility_notes(conn, str(root))
-    ref = _git(root, "for-each-ref", "--format=%(refname)", f"refs/notes/{gx.VISIBILITY_PREFIX}/")
-    conn.execute("DELETE FROM project_findings")  # the store is lost and rebuilt; its baseline file is still there
-    held = gx.prepare_visibility_rebuild(conn, str(root))
-    _set(conn, "same", "local")  # a rebuilt row comes back untagged
-    if damaged:
-        _damage(root, ref.removeprefix("refs/notes/"))
-    gx.apply_visibility_notes(conn, str(root), held_before=held)
-    assert not (root / ".empirica" / gx.REBUILD_MARKER).exists()  # one that stayed held back every later share
-    tier = conn.execute("SELECT visibility FROM project_findings").fetchone()[0]
-    assert tier == ("local" if damaged else "shared")
-    _set(conn, "new", "shared")
+    if tag == "local":
+        _set(conn, "same", "local")
+        gx.export_visibility_notes(conn, str(root))
+    _note(root, "peer", {"same": ("shared", 1)})
+    object_file = _blob_file(root, _own_ref(root, "same"))
+    kept = object_file.read_bytes()
+    object_file.unlink()
+
+    def repair():
+        object_file.parent.mkdir(exist_ok=True)
+        object_file.exists() or object_file.write_bytes(kept)
+
+    _rebuild(conn, root, "same")
+    assert _tier(conn, "same") == tag
+    if repaired == "before the next export":
+        repair()
+    beside = IDS["same"][:-1] + "f"  # another artifact in the same note
+    conn.execute("INSERT INTO project_findings (id, visibility) VALUES (?, 'shared')", (beside,))
     gx.export_visibility_notes(conn, str(root))
+    gx.export_visibility_notes(conn, str(root), full=True)
+    if repaired == "after it":
+        repair()
     written = gx._winning_entries(str(root))
-    assert written[IDS["new"]][0] == "shared"  # a share made since is exported
-    assert written.get(IDS["same"], ["unread"])[0] == ("unread" if damaged else "shared")  # never as withdrawn
+    assert (written[IDS["same"]][0], written[beside][0]) == (tag, "shared")
+    _rebuild(conn, root, "same")
+    assert _tier(conn, "same") == tag
 
 
 def test_doctor_says_when_a_rebuild_would_open_what_is_private_here(practice):

@@ -1085,6 +1085,22 @@ def _calculate_postflight_deltas(logger_instance, vectors, preflight_session_id)
     return preflight_vectors, deltas, trajectory_issues
 
 
+def _conversation_runs(claude_session_id: str) -> bool:
+    """Whether a running claude holds this conversation: SessionStart's own test for an orphaned transaction, from its file, so
+    the two cannot differ. A resumed session can have a new conversation id, and its transaction is its own to close."""
+    import importlib.util
+
+    file = Path(__file__).parents[2] / "plugins" / "claude-code-integration" / "lib" / "instance_clash.py"
+    try:
+        spec = importlib.util.spec_from_file_location("empirica_instance_clash", file)
+        module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+        spec.loader.exec_module(module)  # type: ignore[union-attr]
+        return module.live_claude_pid(claude_session_id) is not None
+    except Exception as e:
+        logger.debug("whether conversation %s runs is not known: %s", claude_session_id[:8], e)
+        return False
+
+
 def _postflight_close_and_capture_counters(result, resolved_project_path, suffix):
     """Read transaction file, capture counters, close transaction. Modifies result in-place."""
     import json as _json
@@ -1104,7 +1120,7 @@ def _postflight_close_and_capture_counters(result, resolved_project_path, suffix
         from empirica.utils.session_resolver import get_claude_session_id
 
         owner, here = tx_data.get("claude_session_id"), get_claude_session_id()
-        if owner and here and owner != here:
+        if owner and here and owner != here and _conversation_runs(owner):
             logger.warning("the open transaction belongs to another conversation (%s): not closed", str(owner)[:8])
             return
     result["transaction_id"] = tx_data.get("transaction_id")

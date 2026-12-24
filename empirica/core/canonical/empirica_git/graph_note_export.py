@@ -273,35 +273,44 @@ def discover_falsifier_notes(root: str) -> list[dict]:
 
 def _objects(root: str, names: list[str]) -> dict[str, tuple[str, bytes]]:
     """{name: (type, content)} for git objects, in one process; a name git does not have, or whose content is damaged, is left
-    out. For damaged content git either stops there, or answers with less than it announced and no error at all; both
-    show in the next answer not being where it should. git is then asked again for the names after the damaged one."""
+    out. For damaged content git either stops there, or answers with less than it announced and no error at all. An
+    object's name is the hash of its content, so each answer is checked against it, and git is asked again for the names
+    after a damaged one."""
     out: dict[str, tuple[str, bytes]] = {}
     for _ in range(_DAMAGED_MAX):
-        if not names:
-            return out
         run = subprocess.run(
-            ["git", "cat-file", "--batch"], cwd=root, input="\n".join(names).encode(), capture_output=True, timeout=60
+            ["git", "--no-replace-objects", "cat-file", "--batch"],
+            cwd=root,
+            input="\n".join(names).encode(),
+            capture_output=True,
+            timeout=60,
         )
         data, at, damaged = run.stdout, 0, None
         for n, name in enumerate(names):
             end = data.find(b"\n", at)
             head = data[at:end].split() if end >= 0 else []
-            if not head or head[0] != name.encode():  # the one before ended short, or git stopped at this one
-                damaged = n - 1 if head and n else n
-                break
             at = end + 1
-            if len(head) == 3:  # "<name> missing" has two words and no content
-                size = int(head[2])
-                if data[at + size : at + size + 1] != b"\n":
-                    damaged = n
-                    break
-                out[name] = (head[1].decode(), data[at : at + size])
-                at += size + 1
-        if damaged is None:
+            if len(head) == 2:  # "<name> missing"
+                continue
+            size = int(head[2]) if len(head) == 3 else 0
+            content = data[at : at + size]
+            if len(head) != 3 or not _is_object(name, head[1], content):
+                damaged = n
+                break
+            out[name] = (head[1].decode(), content)
+            at += size + 1
+        if damaged is None or not names[damaged + 1 :]:
             return out
-        out.pop(names[damaged], None)
         names = names[damaged + 1 :]
     raise ValueError(f"more than {_DAMAGED_MAX - 1} damaged objects")
+
+
+def _is_object(name: str, kind: bytes, content: bytes) -> bool:
+    import hashlib
+
+    whole = b"%s %d\0%s" % (kind, len(content), content)
+    digest = hashlib.sha256(whole) if len(name) == 64 else hashlib.sha1(whole, usedforsecurity=False)
+    return digest.hexdigest() == name
 
 
 _DAMAGED_MAX = 50  # one git process for each damaged object; past this the repository itself is the problem
@@ -1079,11 +1088,12 @@ def _apply_visibility_notes(conn, root: str, held_before: set[str]) -> int:
     restored = 0
     winning = _winning_entries(root)
     if _visibility_unread(root):
-        # A row this rebuild brought back untagged, whose note cannot be read. Its baseline entry would make the next export
-        # write it as withdrawn, and every other machine would follow; without one it is a row never shared from here. It
-        # stays private here until its note can be read again.
-        for artifact_id in set(baseline) - set(winning) - held_before:
-            del baseline[artifact_id]
+        # What this checkout last knew stands in for the notes that cannot be read: a row this rebuild brought back untagged
+        # would otherwise be exported as withdrawn, now or once the note is repaired, and every other machine would
+        # follow. The next export writes this checkout's damaged note again from the same entries.
+        for artifact_id, entry in baseline.items():
+            if artifact_id not in held_before and (artifact_id not in winning or _beats(entry, winning[artifact_id])):
+                winning[artifact_id] = entry
     for artifact_id, (tier, when) in winning.items():
         for table in VISIBILITY_TABLES:
             try:

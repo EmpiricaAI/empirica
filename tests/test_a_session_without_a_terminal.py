@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -79,12 +80,22 @@ def test_a_conversation_this_process_is_not_part_of_is_not_taken(practice, monke
         pre._preflight_write_transaction_file("s1", "t1", {})
 
 
-def test_another_conversations_transaction_is_not_closed(practice, monkeypatch):
-    """With no terminal the conversations of a practice share one file."""
+@pytest.mark.parametrize("running", [True, False])
+def test_only_a_running_conversations_transaction_is_left_alone(practice, monkeypatch, running):
+    """With no terminal the conversations of a practice share one file; a resumed session can come back under a new id."""
     pre._preflight_write_transaction_file("s1", "t1", {})
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "c2")
-    (practice.parent / "home" / ".empirica" / "active_work_c2.json").write_text(
-        json.dumps({"project_path": str(practice)})
+    home = practice.parent / "home"
+    (home / ".claude" / "sessions").mkdir(parents=True)
+    (home / ".claude" / "sessions" / "1.json").write_text(
+        json.dumps({"sessionId": "c1" if running else "c0", "pid": os.getppid()})
     )
-    assert post._close_postflight_transaction("s2")["transaction_id"] is None
-    assert _status(practice) == "open"
+    comm = Path(f"/proc/{os.getppid()}/comm")
+    if running and comm.exists():  # the test's parent is no claude, and /proc says so
+        real_read = Path.read_text
+        monkeypatch.setattr(
+            Path, "read_text", lambda self, *a, **k: "claude" if self == comm else real_read(self, *a, **k)
+        )
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "c2")
+    (home / ".empirica" / "active_work_c2.json").write_text(json.dumps({"project_path": str(practice)}))
+    closed = post._close_postflight_transaction("s2")["transaction_id"]
+    assert (closed, _status(practice)) == ((None, "open") if running else ("t1", "closed"))

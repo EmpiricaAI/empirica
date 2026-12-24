@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - In a Claude Code session with no terminal (headless, a container, CI) PREFLIGHT wrote no transaction file, so the Sentinel refused all work, and POSTFLIGHT closed none. Both now find the practice by the conversation Claude Code names.
-- After a rebuild that could not read some visibility notes, the next export no longer writes their artifacts as withdrawn; they stay private here until the notes can be read.
+- After a rebuild that could not read some visibility notes, the next export no longer writes their artifacts as withdrawn: they keep the tag this checkout last knew.
 - Archiving a source no longer archives another practice's source on Cortex. Two stores can hold the same source id; a source is now archived there only when the practice's own catalogue has it, and running the command again retries an archive Cortex did not take.
 - `empirica setup-claude-code` no longer keeps an old copy of a Cortex skill inside Empirica's plugin once Cortex's own plugin has it, so a session does not read old and new rules side by side.
 
