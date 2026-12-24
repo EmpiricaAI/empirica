@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import re
+import sqlite3
 import subprocess
 import threading
 import time
@@ -301,40 +302,54 @@ def _first_entry(tree: bytes, name_bytes: int) -> str | None:
     return tree[end + 1 : end + 1 + name_bytes].hex() if end > 0 else None
 
 
+class NotesUnreadable(RuntimeError):
+    """git could not say what the notes hold. Never to be taken for "there are none": a rebuild would act on that."""
+
+
 def _first_notes(root: str, prefix: str) -> tuple[list[bytes], int]:
-    """(the first note under each ref below ``prefix``, how many refs could not be read), in four git processes however many refs
-    there are. It was two processes a ref: 1 to 4 s for one practice's visibility notes."""
-    listing = subprocess.run(
-        ["git", "for-each-ref", "--format=%(tree)", f"refs/notes/{prefix}/"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=True,
-    )
-    waiting = listing.stdout.split("\n")[:-1]
-    total, bodies = len(waiting), []
-    for _ in range(12):  # each round goes one fan-out folder deeper; git never nests notes this far
-        waiting = [w for w in waiting if w]
-        if not waiting:
-            break
-        held = _objects(root, sorted(set(waiting)))
-        deeper: list[str] = []
-        for name in waiting:
-            kind, content = held.get(name, ("", b""))
-            if kind == "blob":
-                bodies.append(content)
-            elif kind == "tree":
-                deeper.append(_first_entry(content, len(name) // 2) or "")
-        waiting = deeper
-    return bodies, total - len(bodies)
+    """(the first note under each ref below ``prefix``, how many refs could not be read), in a handful of git processes however many
+    refs there are. It was two processes a ref: 1 to 4 s for one practice's visibility notes. One damaged ref costs that ref, not
+    the others: the listing names commits without opening them. Raises NotesUnreadable when git itself fails."""
+    try:
+        listing = subprocess.run(
+            ["git", "for-each-ref", "--format=%(objectname)", f"refs/notes/{prefix}/"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        waiting = listing.stdout.split()
+        bodies: list[bytes] = []
+        unread = 0  # what git could not open; a ref whose note was removed (an empty tree) is not one
+        for _ in range(12):  # commit, tree, then one fan-out folder a round; git never nests notes this far
+            if not waiting:
+                break
+            held = _objects(root, sorted(set(waiting)))
+            deeper: list[str | None] = []
+            for name in waiting:
+                kind, content = held.get(name, ("", b""))
+                if kind == "blob":
+                    bodies.append(content)
+                elif kind == "tree":
+                    deeper.append(_first_entry(content, len(name) // 2))
+                elif kind == "commit" and content.startswith(b"tree "):
+                    deeper.append(content.split(b"\n", 1)[0][5:].decode())
+                else:
+                    unread += 1
+            waiting = [d for d in deeper if d]
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        raise NotesUnreadable(f"the notes under {prefix} could not be read: {e}") from e
+    return bodies, unread + len(waiting)
 
 
 def _discover(root: str, prefix: str) -> list[dict]:
     try:
         bodies, unread = _first_notes(root, prefix)
-    except (OSError, ValueError, subprocess.SubprocessError) as e:
-        logger.warning("the notes under %s could not be read: %s", prefix, e)
+    except NotesUnreadable as e:
+        if (Path(root) / ".git").exists():
+            raise
+        logger.debug("%s", e)  # not a repository: there are no notes to read
         return []
     if unread:
         logger.warning("%d of the notes under %s could not be read", unread, prefix)
@@ -563,7 +578,7 @@ def visibility_health(root: str) -> dict:
 
 def visibility_agreement(conn, root: str) -> dict:
     """Whether each artifact's tag in this store is the one its notes say (goal 98f65db8). Counts: ``agree``; ``pending``, changed
-    here since the last export, which the next POSTFLIGHT writes; ``elsewhere``, noted but not in this store; ``unnoted``, open
+    here since the last export, which the next POSTFLIGHT writes, ``opened`` of them to a more open tier; ``elsewhere``, noted but not in this store; ``unnoted``, open
     here with no note. ``differ`` lists the rest as (id, table, store tier, note tier): a share that came back after it was
     withdrawn is one of those. Reads only; raises when the notes cannot be read, so that is never taken for agreement."""
     bodies, unread = _first_notes(root, VISIBILITY_PREFIX)
@@ -579,16 +594,17 @@ def visibility_agreement(conn, root: str) -> dict:
                 winners[artifact_id] = entry
     store: dict[str, tuple[str, str]] = {}
     for table in VISIBILITY_TABLES:
-        with contextlib.suppress(Exception):  # a table or column this store lacks
-            store.update(
-                {
-                    str(i): (tier or "local", table)
-                    for i, tier in conn.execute(f"SELECT id, visibility FROM {table}")
-                    if i
-                }
-            )
+        try:
+            rows = conn.execute(f"SELECT id, visibility FROM {table}").fetchall()
+        except sqlite3.OperationalError as e:
+            if not str(e).startswith(
+                "no such"
+            ):  # a table or column this store lacks; anything else is a store not read
+                raise
+            continue
+        store.update({str(i): (tier or "local", table) for i, tier in rows if i})
     baseline = load_baseline(root) or _own_entries(root)
-    out: dict = {"agree": 0, "pending": 0, "elsewhere": 0, "unread": unread, "differ": []}
+    out: dict = {"agree": 0, "pending": 0, "opened": 0, "elsewhere": 0, "unread": unread, "differ": []}
     for artifact_id, (tier, _when) in winners.items():
         if artifact_id not in store:
             out["elsewhere"] += 1
@@ -598,6 +614,7 @@ def visibility_agreement(conn, root: str) -> dict:
             out["agree"] += 1
         elif artifact_id in baseline and baseline[artifact_id][0] != current:
             out["pending"] += 1
+            out["opened"] += _more_public(current, tier)
         else:
             out["differ"].append((artifact_id, table, current, tier))
     out["unnoted"] = sum(tier != "local" and i not in winners for i, (tier, _table) in store.items())
@@ -998,9 +1015,22 @@ def apply_visibility_notes(conn, root: str, *, held_before: set[str] | None = No
     with _baseline_lock(root):
         restored = _apply_visibility_notes(conn, root, held_before or set())
     _mark_synced(root)
+    if _visibility_unread(root):
+        # Rows whose note could not be read came back untagged. The marker stays, so the next export leaves this rebuild's rows
+        # out; without it, it would write them as withdrawn, and every other machine would follow.
+        logger.warning("some visibility notes could not be read: the rebuild stays open (empirica doctor)")
+        return restored
     with contextlib.suppress(OSError):
         (Path(root) / ".empirica" / REBUILD_MARKER).unlink()
     return restored
+
+
+def _visibility_unread(root: str) -> int:
+    """How many of the visibility notes git could not open; 0 where there is no repository."""
+    try:
+        return _first_notes(root, VISIBILITY_PREFIX)[1]
+    except NotesUnreadable:
+        return 1 if (Path(root) / ".git").exists() else 0
 
 
 def mark_for_rewrite(root: str, shards: set[str]) -> None:

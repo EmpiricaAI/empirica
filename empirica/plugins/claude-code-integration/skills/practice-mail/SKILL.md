@@ -37,7 +37,7 @@ Finish the current chunk first. Then:
 | The message | You |
 |---|---|
 | asks a question | answer it, once: `empirica mailbox reply --parent-id <id> --summary "..."`. "Can't help" is an answer |
-| asks for work | do it, then `empirica mailbox reply --parent-id <id> --summary "..." --result shipped --commit-sha <sha>`; `failed` and `wont_fix` are honest results too |
+| asks for work | do it, then `empirica mailbox reply --parent-id <id> --summary "..." --result shipped`; `failed` and `wont_fix` are honest results too. Add `--commit-sha <sha>` for a commit you have pushed; an unpushed one is refused where the repository has a remote |
 | tells you something | `empirica mailbox archive <id>`, no reply |
 
 A reply closes the message it answers. Add `--no-close` when you need something back before you can start.

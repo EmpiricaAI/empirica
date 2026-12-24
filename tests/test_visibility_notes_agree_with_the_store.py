@@ -100,7 +100,9 @@ def test_doctor_names_a_share_that_came_back_and_the_command_it_names_ends_it(pr
         and "1 of them open here though withdrawn" in check.detail
         and IDS["back"][:8] in check.detail
     )
-    assert "sync-pull --rebuild" in check.hint
+    assert check.hint.startswith("empirica rebuild ")  # no remote here, and sync-pull refuses without one
+    _git(root, "remote", "add", "origin", str(root))
+    assert "sync-pull --rebuild" in doctor.check_visibility_notes(root).hint
     gx.apply_visibility_notes(conn, str(root), held_before=gx._held_ids(conn))  # what that command does to the tags
     assert doctor.check_visibility_notes(root).status == doctor.PASS
 
@@ -182,9 +184,80 @@ def test_reading_does_not_cost_a_process_for_each_note(practice, monkeypatch):
     real = subprocess.run
     monkeypatch.setattr(gx.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k))
     assert sorted(p["n"] for p in gx._discover(str(root), gx.LESSON_PREFIX)) == list(range(12))
-    assert len(calls) == 3
+    assert len(calls) == 4  # the list, then the commits, the trees and the notes
 
 
 def test_a_folder_that_is_no_repository_reads_as_no_notes(tmp_path):
     assert gx._discover(str(tmp_path), gx.VISIBILITY_PREFIX) == []
     assert Path(tmp_path).exists()
+
+
+def _damage(root, ref):
+    """Remove the commit ``ref`` points at, as a disk fault would."""
+    name = _git(root, "rev-parse", f"refs/notes/{ref}")
+    (root / ".git" / "objects" / name[:2] / name[2:]).unlink()
+
+
+def test_one_damaged_note_costs_that_note_and_not_the_others(practice):
+    """The listing opened every commit, so one missing object made git fail and the reader answer "no notes"."""
+    root, _conn = practice
+    for n in range(3):
+        _git(root, "notes", f"--ref={gx.LESSON_PREFIX}/{n}", "add", "-m", json.dumps({"n": n}), "HEAD")
+    _damage(root, f"{gx.LESSON_PREFIX}/1")
+    assert sorted(p["n"] for p in gx._discover(str(root), gx.LESSON_PREFIX)) == [0, 2]
+    assert gx._first_notes(str(root), gx.LESSON_PREFIX)[1] == 1
+
+
+def test_a_note_that_was_removed_is_not_one_that_cannot_be_read(practice):
+    root, _conn = practice
+    _git(root, "notes", f"--ref={gx.LESSON_PREFIX}/1", "add", "-m", "{}", "HEAD")
+    _git(root, "notes", f"--ref={gx.LESSON_PREFIX}/1", "remove", "HEAD")
+    assert gx._first_notes(str(root), gx.LESSON_PREFIX) == ([], 0)
+
+
+def test_when_git_fails_the_notes_are_unreadable_not_absent(practice, monkeypatch):
+    root, _conn = practice
+
+    def broken(*a, **k):
+        raise subprocess.TimeoutExpired("git", 60)
+
+    monkeypatch.setattr(gx.subprocess, "run", broken)
+    with pytest.raises(gx.NotesUnreadable):
+        gx._discover(str(root), gx.VISIBILITY_PREFIX)
+
+
+@pytest.mark.parametrize("damaged", [True, False])
+def test_a_share_whose_note_cannot_be_read_is_not_exported_as_withdrawn(practice, damaged):
+    root, conn = practice
+    _set(conn, "same", "shared")
+    gx.export_visibility_notes(conn, str(root))
+    ref = _git(root, "for-each-ref", "--format=%(refname)", f"refs/notes/{gx.VISIBILITY_PREFIX}/")
+    conn.execute("DELETE FROM project_findings")  # the store is lost and rebuilt; its baseline file is still there
+    held = gx.prepare_visibility_rebuild(conn, str(root))
+    _set(conn, "same", "local")  # a rebuilt row comes back untagged
+    if damaged:
+        _damage(root, ref.removeprefix("refs/notes/"))
+    gx.apply_visibility_notes(conn, str(root), held_before=held)
+    assert (root / ".empirica" / gx.REBUILD_MARKER).exists() is damaged
+    tier = conn.execute("SELECT visibility FROM project_findings").fetchone()[0]
+    assert tier == ("local" if damaged else "shared")
+    if damaged:
+        assert IDS["same"] in gx._rows_of_unfinished_rebuild(conn, str(root))  # left out of the next export
+
+
+def test_doctor_says_when_a_rebuild_would_open_what_is_private_here(practice):
+    root, conn = practice
+    _set(conn, "hidden", "local")
+    _note(root, "one", {"hidden": ("public", 9)})
+    check = doctor.check_visibility_notes(root)
+    assert check.status == doctor.WARN and "would be OPENED by a rebuild" in check.hint
+
+
+def test_doctor_does_not_pass_on_a_store_it_cannot_read(practice):
+    root, conn = practice
+    _set(conn, "same", "shared")
+    conn.commit()
+    _note(root, "one", {"same": ("shared", 1)})
+    store = root / ".empirica" / "sessions" / "sessions.db"
+    store.write_bytes(store.read_bytes()[:100] + b"\0" * 4000)
+    assert doctor.check_visibility_notes(root).status == doctor.WARN

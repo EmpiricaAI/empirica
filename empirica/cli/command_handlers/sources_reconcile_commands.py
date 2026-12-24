@@ -573,7 +573,7 @@ def _rows_from_answer(data) -> list[dict] | None:
     return [r for r in data if isinstance(r, dict)]
 
 
-def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
+def _catalogue_rows(cortex_url, api_key, root=None) -> list[dict] | None:
     """This practice's whole catalogue on Cortex, or None when it cannot be read or does not fit one page (an incomplete
     list would re-push held bodies AND hide missing ones, so a partial answer is no answer)."""
     try:
@@ -582,7 +582,9 @@ def _catalogue_rows(cortex_url, api_key) -> list[dict] | None:
         from empirica.core.loop_scheduler.practitioner_heartbeat import resolve_canonical_ai_id
         from empirica.utils.yaml_cache import _practice_root, load_yaml_cached
 
-        root = _practice_root(_P.cwd())
+        root = (
+            _P(root) if root else _practice_root(_P.cwd())
+        )  # ``root``: the practice asked for, whatever folder this runs in
         basename = (load_yaml_cached(root / ".empirica" / "project.yaml") or {}).get("ai_id") if root else None
         canonical = resolve_canonical_ai_id(basename or (root.name if root else None))
         if not canonical:

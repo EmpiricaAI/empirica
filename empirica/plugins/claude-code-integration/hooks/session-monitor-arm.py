@@ -148,13 +148,14 @@ def _plugin_monitor_coming(instance_id: str, listener_running: bool, local_serve
         return False
 
 
-def _mail_skills(local_server: bool) -> str:
-    """The skills that say how to answer a message. Cortex's come with Cortex's plugin, which a machine using the local server
-    does not have: it was told to load two skills that were not there."""
-    return "`/practice-mail`" if local_server else "`/cortex-mailbox-poll` and `/cortex-mailbox-send`"
+def _mail_skills() -> str:
+    """The skills that say how to answer a message. Cortex's come with Cortex's plugin, which a machine on the local server does not
+    have: it was told to load two skills that were not there. Asked of the configuration, not of what wakes this session: a
+    machine on the local server can have a loop or a listener too."""
+    return "`/practice-mail`" if _local_server_wake_source() else "`/cortex-mailbox-poll` and `/cortex-mailbox-send`"
 
 
-def _monitor_coming_context(instance_id: str, local_server: bool = False) -> str:
+def _monitor_coming_context(instance_id: str) -> str:
     """No arm, and how to notice that the monitor never came: a session told "it starts by itself" where plugin monitors are
     switched off would otherwise be deaf without knowing it."""
     from empirica.core.loop_scheduler.wake_tail import _lock_path, monitor_command
@@ -165,7 +166,7 @@ def _monitor_coming_context(instance_id: str, local_server: bool = False) -> str
     return (
         f"## 📬 The inbox monitor starts by itself\n\n"
         f"The Empirica plugin follows `{instance_id}`'s messages in this session. It may need up to a minute after a busy start. "
-        f"**Do not arm a Monitor for it.** Load {_mail_skills(local_server)} before your first transaction.\n\n"
+        f"**Do not arm a Monitor for it.** Load {_mail_skills()} before your first transaction.\n\n"
         f"Check once, a minute or more from now: `{check}` succeeds when it is listening. Only if it fails are plugin monitors "
         f'off here; then arm one: `Monitor(description="{instance_id} inbox", command="{monitor_command(instance_id)}", '
         f"timeout_ms={MONITOR_MAX_TIMEOUT_MS})`, and again each time it expires."
@@ -584,7 +585,7 @@ def _build_additional_context(
 
 {wake_source}
 
-**REQUIRED: load {_mail_skills(local_server)} before your first transaction** (how to react, and how to report back once, must be in
+**REQUIRED: load {_mail_skills()} before your first transaction** (how to react, and how to report back once, must be in
 context before you act). If one is missing on this box, say so in your first reply.
 
 {reaction_section}{monitor_block}
@@ -710,7 +711,7 @@ def main() -> int:
     if _plugin_monitor_coming(instance_id, listener_running, local_server):
         coming = {
             "hookEventName": "SessionStart",
-            "additionalContext": _monitor_coming_context(instance_id, local_server),
+            "additionalContext": _monitor_coming_context(instance_id),
         }
         print(json.dumps({"hookSpecificOutput": coming}))
         return 0

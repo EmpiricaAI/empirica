@@ -3747,25 +3747,38 @@ def _hard_delete_source_memory_embed(project_id: str, source_id: str) -> int | N
         return None
 
 
-def _archive_by_local_id(full_id: str, reason: str, target_id: str | None) -> dict | None:
-    """Archive a source Cortex may hold under its local id, only when it is in this practice's own catalogue there.
+def _store_root(cur) -> Path | None:
+    """The folder of the practice whose store ``cur`` reads, or None (a store elsewhere, or in memory)."""
+    row = next((r for r in cur.execute("PRAGMA database_list").fetchall() if r[1] == "main"), None)
+    store = Path(row[2]) if row and row[2] else None
+    return (
+        store.parents[2] if store and store.parent.name == "sessions" and store.parents[1].name == ".empirica" else None
+    )
 
-    A local id does not say whose source it is: two practices' stores can hold the same one (an old copy of a store). On
-    2026-12-08 one practice tidied 21 such rows away, and eight of another practice's sources went off Cortex with them, in
-    whose store nothing said so. None when Cortex is not configured or does not have it for this practice."""
+
+def _archive_own_on_cortex(cur, cortex_id: str, reason: str, target_id: str | None) -> dict | None:
+    """Archive a source on Cortex only when it is in the catalogue of the practice this store belongs to.
+
+    An id does not say whose source it is: two practices' stores can hold the same one (an old copy of a store). On 2026-12-08
+    one practice tidied 22 such rows away, and eight of another practice's sources went off Cortex with them, in whose store
+    nothing said so. None when Cortex is not configured; what was left alone, or not known, is said."""
     from empirica.cli.command_handlers import sources_reconcile_commands as _sr
     from empirica.cli.command_handlers.graph_commands import _cortex_creds
 
     url, key = _cortex_creds()
     if not (url and key):
         return None
-    listed = _sr._catalogue_rows(url, key)
+    listed = _sr._catalogue_rows(url, key, root=_store_root(cur))
     if listed is None:
-        why = "this practice's catalogue on Cortex could not be read, so whether the source is its own there is unknown"
+        why = "this practice's catalogue there could not be read; run the same command again to finish it"
         return {"synced": False, "error": f"not archived on Cortex: {why}"}
-    if full_id not in {str(r.get("source_id") or r.get("id")) for r in listed}:
-        return None
-    result = _push_source_archive_to_cortex(full_id, reason, target_id)
+    if cortex_id not in {str(r.get("source_id") or r.get("id")) for r in listed}:
+        return {
+            "synced": True,
+            "kept": True,
+            "hint": "nothing archived on Cortex: this practice does not list the source there",
+        }
+    result = _push_source_archive_to_cortex(cortex_id, reason, target_id)
     # 404: gone since the list was read, so there is nothing to archive there (not a sync failure)
     return None if (result or {}).get("status") == 404 else result
 
@@ -3778,14 +3791,16 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
     try:
         row = cur.execute("SELECT cortex_uuid, visibility FROM epistemic_sources WHERE id = ?", (full_id,)).fetchone()
     except sqlite3.OperationalError:  # a store that predates cortex_uuid: archive by the local id, as before
-        return _archive_by_local_id(full_id, reason, target_id)
+        return _archive_own_on_cortex(cur, full_id, reason, target_id)
     cuuid = row[0] if row else None
     if not cuuid:
         from empirica.data.visibility import source_reaches_cortex
 
         # A shared source synced before cortex_uuid was recorded may still be on Cortex under its local id. A local one never
         # reached Cortex (1.18.1 sweep).
-        return _archive_by_local_id(full_id, reason, target_id) if row and source_reaches_cortex(row[1]) else None
+        return (
+            _archive_own_on_cortex(cur, full_id, reason, target_id) if row and source_reaches_cortex(row[1]) else None
+        )
     from empirica.data.visibility import normalize_source_visibility
 
     siblings = [
@@ -3808,7 +3823,7 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
         if status == 200:
             return {"synced": True, "kept": True, "sent": tier, "hint": note}
         return {"synced": False, "kept": True, "error": reply.get("error") or f"HTTP {status}", "hint": note}
-    return _push_source_archive_to_cortex(cuuid, reason, target_id)
+    return _archive_own_on_cortex(cur, cuuid, reason, target_id)
 
 
 def _push_source_archive_to_cortex(full_id: str, reason: str, target_id: str | None) -> dict | None:
@@ -3865,8 +3880,10 @@ def _print_source_archived(full_id, title, reason, target_id, chunks_deleted, me
         print("   ⚠ Qdrant unreachable — the source's search embed was NOT removed; it may still")
         print("     appear in sources-map --global and semantic search until Qdrant is back")
     if cortex_status:
-        if cortex_status.get("synced"):
-            print(f"   ☁ Cortex notified (HTTP {cortex_status['status']})")
+        if cortex_status.get("kept"):
+            print(f"   ☁ {cortex_status.get('hint') or cortex_status.get('error')}")
+        elif cortex_status.get("synced"):
+            print(f"   ☁ Cortex notified (HTTP {cortex_status.get('status')})")
         else:
             print(f"   ⚠ Cortex sync failed: {cortex_status.get('error', 'unknown')} (local archive still succeeded)")
     print("   Edges + citing findings/decisions untouched (audit chain preserved)")
@@ -3947,6 +3964,9 @@ def handle_source_archive_command(args):
         # Idempotent: re-archive returns 200 with the existing state
         if already_archived:
             existing_log = json.loads(audit_log_json) if audit_log_json else []
+            again = _archive_on_cortex(
+                cur, full_id, reason, target_id
+            )  # finishes one Cortex did not take the first time
             if output_format == "json":
                 print(
                     json.dumps(
@@ -3957,6 +3977,7 @@ def handle_source_archive_command(args):
                             "already_archived": True,
                             "audit_log": existing_log,
                             "message": "Source already archived (idempotent)",
+                            **({"cortex": again} if again is not None else {}),
                         },
                         indent=2,
                     )

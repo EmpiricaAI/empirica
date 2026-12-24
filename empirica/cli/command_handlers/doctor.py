@@ -710,30 +710,36 @@ def _visibility_agreement_check(root: Path, health: dict) -> Check:
         "differing": len(found["differ"]),
     }
     if found["differ"]:
-        open_here = sum(tier != "local" and note == "local" for _id, _table, tier, note in found["differ"])
+        withdrawn = sum(tier != "local" and note == "local" for _id, _table, tier, note in found["differ"])
+        opens = [i for i, _table, tier, note in found["differ"] if tier == "local" and note != "local"]
         which = "; ".join(f"{i[:8]} is {tier}, its notes say {note}" for i, _table, tier, note in found["differ"][:3])
-        withdrawn = f", {open_here} of them open here though withdrawn" if open_here else ""
-        return Check(
-            "Visibility notes",
-            WARN,
-            f"{len(found['differ'])} artifact(s) do not have the tag their notes say{withdrawn}: {which}",
-            "empirica sync-pull --rebuild (sets each to what its notes say; a change made here since the last POSTFLIGHT stays)",
-            data=data,
-        )
+        said = f"{len(found['differ'])} artifact(s) do not have the tag their notes say"
+        if withdrawn:
+            said += f", {withdrawn} of them open here though withdrawn"
+        has_remote = bool(_run(["git", "-C", str(root), "remote"])[1])
+        hint = f"{'empirica sync-pull --rebuild' if has_remote else 'empirica rebuild'} sets each to what its notes say"
+        if opens:
+            hint = (
+                f"{len(opens)} of these are local here and would be OPENED by a rebuild. To keep them private, set them first: "
+                f"empirica update-artifacts (visibility local), then POSTFLIGHT. Otherwise {hint}"
+            )
+        return Check("Visibility notes", WARN, f"{said}: {which}", hint, data=data)
     if found["unread"]:
+        said = f"{found['unread']} note(s) could not be read; the rest agree ({found['agree']:,})"
         return Check(
             "Visibility notes",
             WARN,
-            f"{found['unread']} note(s) could not be read; the rest agree ({found['agree']:,})",
+            said,
+            "git fsck names damaged objects; `empirica sync-pull` fetches the notes again",
             data=data,
         )
-    waiting = f", {found['pending']} changed here and written at the next POSTFLIGHT" if found["pending"] else ""
-    return Check(
-        "Visibility notes",
-        PASS,
-        f"{found['agree']:,} artifacts have the tag their notes say{waiting}; {writers}",
-        data=data,
-    )
+    more = [f"{found['pending']} changed here and written at the next POSTFLIGHT"] if found["pending"] else []
+    if found["opened"]:
+        more[-1] += f" ({found['opened']} of them shared more openly than the notes say: check that you meant it)"
+    if found["unnoted"]:
+        more.append(f"{found['unnoted']} open here without a note yet")
+    detail = "; ".join([f"{found['agree']:,} artifacts have the tag their notes say", *more, writers])
+    return Check("Visibility notes", PASS, detail, data=data)
 
 
 def check_git_present() -> Check:

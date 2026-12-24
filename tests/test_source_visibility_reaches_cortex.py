@@ -266,14 +266,33 @@ def test_archiving_with_a_live_sibling_keeps_the_cortex_row(cur, monkeypatch):
 
 def test_archiving_the_last_user_deletes_by_the_cortex_id(cur, monkeypatch):
     from empirica.cli.command_handlers import artifact_log_commands as alc
+    from empirica.cli.command_handlers import sources_reconcile_commands as sr
 
     cur.execute("UPDATE epistemic_sources SET cortex_uuid = 'c-other' WHERE id = 's-held'")
-    deleted = []
+    deleted, listed = [], [{"source_id": "c-other"}]
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(sr, "_catalogue_rows", lambda url, key, root=None: listed)
     monkeypatch.setattr(
         alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or {"synced": True}
     )
     alc._archive_on_cortex(cur, "s-held", "user_deleted", None)
     assert deleted == ["c-other"]  # Cortex's id, not the local one
+    listed[:] = [{"source_id": "s-held"}]  # an old copy of a store carries Cortex's ids of another practice too
+    assert alc._archive_on_cortex(cur, "s-held", "user_deleted", None)["kept"] is True and deleted == ["c-other"]
+
+
+def test_the_catalogue_asked_is_the_one_of_the_store_not_of_the_folder(tmp_path, monkeypatch):
+    """With a transaction open in one practice and the shell in another, the other practice's catalogue was asked."""
+    import sqlite3
+
+    from empirica.cli.command_handlers import artifact_log_commands as alc
+
+    store = tmp_path / "a" / ".empirica" / "sessions" / "sessions.db"
+    store.parent.mkdir(parents=True)
+    conn = sqlite3.connect(store)
+    assert alc._store_root(conn.cursor()) == tmp_path / "a"
+    assert alc._store_root(sqlite3.connect(":memory:").cursor()) is None
+    conn.close()
 
 
 def test_a_source_never_on_cortex_is_not_sent(cur, monkeypatch):
@@ -297,7 +316,7 @@ def _older_source(cur, monkeypatch, listed, answer=None):
 
     deleted = []
     monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
-    monkeypatch.setattr(sr, "_catalogue_rows", lambda url, key: listed)
+    monkeypatch.setattr(sr, "_catalogue_rows", lambda url, key, root=None: listed)
     monkeypatch.setattr(
         alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or answer or {"synced": True}
     )
@@ -310,7 +329,8 @@ def test_an_older_shared_source_of_this_practice_is_archived_by_its_local_id(cur
 
 def test_another_practices_source_is_left_alone_on_cortex(cur, monkeypatch):
     """Two stores can hold one id. Archiving it in one took eight of the other practice's sources off Cortex (2026-12-08)."""
-    assert _older_source(cur, monkeypatch, [{"source_id": "something-else"}]) == (None, [])
+    out, deleted = _older_source(cur, monkeypatch, [{"source_id": "something-else"}])
+    assert deleted == [] and out["synced"] is True and "does not list the source" in out["hint"]
 
 
 def test_a_catalogue_that_cannot_be_read_archives_nothing_and_says_so(cur, monkeypatch):
