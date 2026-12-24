@@ -290,12 +290,33 @@ def test_a_visibility_edit_on_an_archived_source_stays_local(cur, monkeypatch):
     assert gc._source_visibility_to_cortex(cur, "s-held", "shared") is None
 
 
-def test_an_older_shared_source_without_a_cortex_id_is_archived_by_its_local_id(cur, monkeypatch):
+def _older_source(cur, monkeypatch, listed, answer=None):
+    """Archive 's-never' (shared, no cortex_uuid) with this practice's catalogue holding ``listed``: (result, ids archived)."""
     from empirica.cli.command_handlers import artifact_log_commands as alc
+    from empirica.cli.command_handlers import sources_reconcile_commands as sr
 
     deleted = []
+    monkeypatch.setattr(gc, "_cortex_creds", lambda: ("https://c", "tok"))
+    monkeypatch.setattr(sr, "_catalogue_rows", lambda url, key: listed)
     monkeypatch.setattr(
-        alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or {"synced": True}
+        alc, "_push_source_archive_to_cortex", lambda cid, r, t: deleted.append(cid) or answer or {"synced": True}
     )
-    alc._archive_on_cortex(cur, "s-never", "user_deleted", None)  # shared, no cortex_uuid
-    assert deleted == ["s-never"]
+    return alc._archive_on_cortex(cur, "s-never", "user_deleted", None), deleted
+
+
+def test_an_older_shared_source_of_this_practice_is_archived_by_its_local_id(cur, monkeypatch):
+    assert _older_source(cur, monkeypatch, [{"source_id": "s-never"}]) == ({"synced": True}, ["s-never"])
+
+
+def test_another_practices_source_is_left_alone_on_cortex(cur, monkeypatch):
+    """Two stores can hold one id. Archiving it in one took eight of the other practice's sources off Cortex (2026-12-08)."""
+    assert _older_source(cur, monkeypatch, [{"source_id": "something-else"}]) == (None, [])
+
+
+def test_a_catalogue_that_cannot_be_read_archives_nothing_and_says_so(cur, monkeypatch):
+    out, deleted = _older_source(cur, monkeypatch, None)
+    assert deleted == [] and out["synced"] is False and "not archived on Cortex" in out["error"]
+
+
+def test_one_gone_meanwhile_is_not_a_failure(cur, monkeypatch):
+    assert _older_source(cur, monkeypatch, [{"id": "s-never"}], {"synced": False, "status": 404}) == (None, ["s-never"])

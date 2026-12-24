@@ -3747,6 +3747,29 @@ def _hard_delete_source_memory_embed(project_id: str, source_id: str) -> int | N
         return None
 
 
+def _archive_by_local_id(full_id: str, reason: str, target_id: str | None) -> dict | None:
+    """Archive a source Cortex may hold under its local id, only when it is in this practice's own catalogue there.
+
+    A local id does not say whose source it is: two practices' stores can hold the same one (an old copy of a store). On
+    2026-12-08 one practice tidied 21 such rows away, and eight of another practice's sources went off Cortex with them, in
+    whose store nothing said so. None when Cortex is not configured or does not have it for this practice."""
+    from empirica.cli.command_handlers import sources_reconcile_commands as _sr
+    from empirica.cli.command_handlers.graph_commands import _cortex_creds
+
+    url, key = _cortex_creds()
+    if not (url and key):
+        return None
+    listed = _sr._catalogue_rows(url, key)
+    if listed is None:
+        why = "this practice's catalogue on Cortex could not be read, so whether the source is its own there is unknown"
+        return {"synced": False, "error": f"not archived on Cortex: {why}"}
+    if full_id not in {str(r.get("source_id") or r.get("id")) for r in listed}:
+        return None
+    result = _push_source_archive_to_cortex(full_id, reason, target_id)
+    # 404: gone since the list was read, so there is nothing to archive there (not a sync failure)
+    return None if (result or {}).get("status") == 404 else result
+
+
 def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) -> dict | None:
     """What archiving a source does on Cortex (1.18.1, sweep leftovers): nothing when it never reached Cortex; when other
     live local sources share its Cortex row (Cortex hash-matches within a practice), the row stays and gets the most
@@ -3755,18 +3778,14 @@ def _archive_on_cortex(cur, full_id: str, reason: str, target_id: str | None) ->
     try:
         row = cur.execute("SELECT cortex_uuid, visibility FROM epistemic_sources WHERE id = ?", (full_id,)).fetchone()
     except sqlite3.OperationalError:  # a store that predates cortex_uuid: archive by the local id, as before
-        return _push_source_archive_to_cortex(full_id, reason, target_id)
+        return _archive_by_local_id(full_id, reason, target_id)
     cuuid = row[0] if row else None
     if not cuuid:
         from empirica.data.visibility import source_reaches_cortex
 
-        # A shared source synced before cortex_uuid was recorded may still be on Cortex under its local id: archive it
-        # there as before. A local one never reached Cortex (1.18.1 sweep).
-        if row and source_reaches_cortex(row[1]):
-            result = _push_source_archive_to_cortex(full_id, reason, target_id)
-            # 404: Cortex never received it, so there is nothing to archive there (not a sync failure)
-            return None if (result or {}).get("status") == 404 else result
-        return None
+        # A shared source synced before cortex_uuid was recorded may still be on Cortex under its local id. A local one never
+        # reached Cortex (1.18.1 sweep).
+        return _archive_by_local_id(full_id, reason, target_id) if row and source_reaches_cortex(row[1]) else None
     from empirica.data.visibility import normalize_source_visibility
 
     siblings = [

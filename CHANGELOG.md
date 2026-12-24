@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Archiving a source no longer archives another practice's source on Cortex. Two stores can hold the same source id; an older source is now archived there only when this practice's own catalogue has it.
 - `empirica setup-claude-code` no longer keeps an old copy of a Cortex skill inside Empirica's plugin once Cortex's own plugin has it, so a session does not read old and new rules side by side.
 
 ## [1.20.4] - 2026-12-23
