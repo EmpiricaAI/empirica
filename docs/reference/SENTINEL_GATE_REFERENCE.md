@@ -42,7 +42,7 @@ The Sentinel Gate is a `PreToolUse` hook. It sorts every tool call it sees into 
    - *CHECK decision `investigate`:* noetic work counts toward a cool-down; a `check-submit` before 3 noetic calls have passed since the `investigate` is denied; other praxic calls are allowed with an advisory.
    - Optional expiry (30 minutes) and compaction invalidation: deny.
    - *CHECK thresholds:* allow. A shortfall against the thresholds is surfaced as an `ADVISORY:` message, never a deny.
-   - *CHECK that did not assess `know` or `uncertainty`:* deny, naming the missing vector and telling the practitioner to resubmit `check-submit`. There is nothing to be advisory about, and `check-submit` computes `investigate` for the same payload; a null, text or boolean value counts as not assessed. A real `0.0` is an assessment.
+   - *CHECK that did not assess `know` or `uncertainty`:* deny, naming the missing vector and telling the agent to resubmit `check-submit`. There is nothing to be advisory about, and `check-submit` computes `investigate` for the same payload; a null, text or boolean value counts as not assessed. A real `0.0` is an assessment.
 
 ### Certifying claims
 
@@ -50,7 +50,7 @@ PREFLIGHT `claims` are stored in `transaction_claims`. Only `grounding: read`, o
 
 ### Thresholds
 
-`K` and `U` come from `_get_dynamic_thresholds`: static fallbacks `0.70` and `0.35`; the base uncertainty can be replaced by `ready_uncertainty` in `calibration.yaml` (practice over global, see [Configuration Reference](CONFIGURATION_REFERENCE.md)); a Brier-score adjustment per `ai_id` (the practitioner's own trajectory once it has enough points) can then **only tighten** them, bounded by the ceilings in `cascade_styles.yaml`. For the auto-proceed test only, `U` is scaled down when the transaction carries a `domain` or `criticality` whose checklist has checks (`max(0.10, U * (1 - coverage_min * 0.6))`). The gate always reads the **raw** vectors the AI submitted; calibration corrections are feedback, never silently applied here, and `EMPIRICA_CALIBRATION_FEEDBACK` does not change that.
+`K` and `U` come from `_get_dynamic_thresholds`: static fallbacks `0.70` and `0.35`; the base uncertainty can be replaced by `ready_uncertainty` in `calibration.yaml` (practice over global, see [Configuration Reference](CONFIGURATION_REFERENCE.md)); a Brier-score adjustment per `ai_id` (the AI model's own trajectory once it has enough points) can then **only tighten** them, bounded by the ceilings in `cascade_styles.yaml`. For the auto-proceed test only, `U` is scaled down when the transaction carries a `domain` or `criticality` whose checklist has checks (`max(0.10, U * (1 - coverage_min * 0.6))`). The gate always reads the **raw** vectors the AI submitted; calibration corrections are feedback, never silently applied here, and `EMPIRICA_CALIBRATION_FEEDBACK` does not change that.
 
 ---
 

@@ -129,9 +129,9 @@ The loader ignores these; the modules named read them from the same file.
 | `org_id`, `tenant_slug`, `mesh_id_prefix`, `canonical_seat` | `setup`, mesh tooling | Tenant and mesh identity written during setup. In a team practice (`seats: per-clone`) the last three come only from `project.local.yaml`, and `org_id` is set by the owner and committed: setup never writes it there |
 | `seats` | every `project.yaml` reader | `per-clone` marks a team practice: each member owns their own copy. See [Team practices](#team-practices-seats-owners-and-projectlocalyaml) |
 | `owners` | every `project.yaml` reader, `project-register` | In a team practice, each member's own copy: `{<tenant_slug>: <project_id>}`. Written by `project-register` as a one-line edit; commit it |
-| `statusline` | the statusline | `counts: practice` (default) counts open goals, unknowns and assumptions for the whole practice; `counts: practitioner` counts only those logged in this practitioner's sessions (this Claude conversation). Any other value counts the practice |
+| `statusline` | the statusline | `counts: practice` (default) counts open goals, unknowns and assumptions for the whole practice; `counts: practitioner` counts only those logged in this agent's sessions (this Claude conversation). Any other value counts the practice |
 | `sources` | POSTFLIGHT | `citations: held` makes POSTFLIGHT refuse while a finding, unknown, assumption, decision, dead end or mistake tagged `--epistemic-source search` or `mixed`, logged in the transaction, links no source; link one (`--cite`, `--source`, or a `sourced_from` edge via `log-artifacts`) or exempt it with a reason under `source_exemptions`. Absent or any other value: the log command only prompts (the default). `web_candidates: N` (1 to 50, default 3): how many fetched web pages POSTFLIGHT lists as likely sources |
-| `subagents` | SubagentStop, POSTFLIGHT | `capture: off \| listed \| held` (default `listed`). Subagent threads run in parallel, so the practitioner who started them manages the graph: the SubagentStop hook registers each transcript as a local source of type `subagent_transcript` instead of writing findings. `listed`: POSTFLIGHT lists the transcripts of the transaction nobody has triaged yet. `held`: POSTFLIGHT refuses until each is triaged (log what you verified, then `source-update --source-id <id> --review valid`) or listed under `source_exemptions` with a reason. `off`: nothing is registered |
+| `subagents` | SubagentStop, POSTFLIGHT | `capture: off \| listed \| held` (default `listed`). Subagent threads run in parallel, so the agent who started them manages the graph: the SubagentStop hook registers each transcript as a local source of type `subagent_transcript` instead of writing findings. `listed`: POSTFLIGHT lists the transcripts of the transaction nobody has triaged yet. `held`: POSTFLIGHT refuses until each is triaged (log what you verified, then `source-update --source-id <id> --review valid`) or listed under `source_exemptions` with a reason. `off`: nothing is registered |
 | `publish_channels`, `substrate`, `cockpit` | release checks, cockpit, listeners | Practice-specific |
 
 ### Team practices: `seats`, `owners` and `project.local.yaml`
@@ -221,7 +221,7 @@ The other threshold keys are `engagement_gate` (0.60), `uncertainty_trigger` (0.
 
 ### 3. Brier adjustment
 
-`compute_dynamic_thresholds` raises the thresholds when the practice's grounded calibration is poor, per `ai_id` and, once there are enough points, per practitioner. It never lowers them below the base and never above the ceilings from the cascade profile.
+`compute_dynamic_thresholds` raises the thresholds when the practice's grounded calibration is poor, per `ai_id` and, once there are enough points, per AI model. It never lowers them below the base and never above the ceilings from the cascade profile.
 
 ### 4. Domain checklists (`DomainRegistry`)
 

@@ -91,7 +91,7 @@ names the right one, use it.
 
 Report what you found as typed candidates, each one line: its type (finding, unknown, assumption or dead end), CONFIRMED
 (you traced or reproduced it) or PLAUSIBLE, and the evidence (file:line, a command and what it returned). Do not log them
-yourself: the practitioner who sent you verifies them and writes the graph.
+yourself: the agent who sent you verifies them and writes the graph.
 ```
 
 State verification expectations in the task itself — which tests to run and when,

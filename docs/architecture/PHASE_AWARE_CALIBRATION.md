@@ -112,7 +112,7 @@ Thresholds never go below the baseline. Good calibration is not rewarded with a 
 
 ### Whose history
 
-Each phase reports a `basis`: `practitioner` when the model inhabiting the practice has at least `min_transactions` points of its own, otherwise `practice` (every point under that `ai_id`). Callers resolve the session's own `ai_id`, not a fixed `claude-code`, and the current practitioner model: `check-submit`, the Sentinel hook and the statusline all do.
+Each phase reports a `basis`: `practitioner` when the AI model running the agent has at least `min_transactions` points of its own, otherwise `practice` (every point under that `ai_id`). Callers resolve the session's own `ai_id`, not a fixed `claude-code`, and the current AI model: `check-submit`, the Sentinel hook and the statusline all do.
 
 ### Which phase
 
@@ -139,9 +139,9 @@ Overconfident:       reliability rises, know raised and uncertainty tolerance lo
 
 ---
 
-## Feedback to the practitioner
+## Feedback to the agent
 
-All of these inform work discipline. None adjusts a vector for the practitioner.
+All of these inform work discipline. None adjusts a vector for the agent.
 
 - **POSTFLIGHT** returns an `evidence_summary`, a `calibration_reflection` (a narrative of what the evidence showed, carrying the calibration insights below and per-transaction `epistemic_provenance` counts of intuition- versus search-sourced artifacts), `phase_aware` and `phase_weights`. The scores and gaps are stored under underscore-prefixed keys, marked not for optimization.
 - **Calibration insights.** `CalibrationInsightsAnalyzer` looks at the last 10 grounded verifications and needs at least 5 before reporting anything. It reports patterns at severity 0.3 or higher:
@@ -153,7 +153,7 @@ All of these inform work discipline. None adjusts a vector for the practitioner.
   | `phase_mismatch` | A vector's mean gap is more than 2x larger in one phase than the other (at least 3 records per phase) |
   | `volatile` | The sign of the gap flips in more than half of consecutive pairs |
 
-  Insights are stored in `calibration_insights` with an `acted_on` flag, exported to `.breadcrumbs.yaml`, and folded into the POSTFLIGHT reflection. They are prompts to investigate, not corrections: a chronic overestimate may reflect a proxy that cannot see deep understanding rather than a miscalibrated practitioner.
+  Insights are stored in `calibration_insights` with an `acted_on` flag, exported to `.breadcrumbs.yaml`, and folded into the POSTFLIGHT reflection. They are prompts to investigate, not corrections: a chronic overestimate may reflect a proxy that cannot see deep understanding rather than a miscalibrated agent.
 - **PREFLIGHT** returns `previous_transaction_feedback` for the last POSTFLIGHT: artifact gaps, suggestions, a calibration trend, and a retrospective gate when a transaction made many tool calls and logged no artifacts. `EMPIRICA_CALIBRATION_FEEDBACK=false` suppresses this feedback; it never changes gating.
 - **Session start.** The calibration export in `.breadcrumbs.yaml` (a generated file; this repo gitignores it) is injected as the bias block at session start and after compaction.
 
@@ -196,8 +196,8 @@ An entry that cannot be read is dropped with a warning rather than read as "excl
 
 1. **CHECK is the boundary.** The split uses a gate that already exists.
 2. **Absence is evidence.** "Searched and found nothing" is noetic signal.
-3. **Services inform, the practitioner calibrates.** Deterministic services produce observed vectors; the practitioner's beliefs are never overwritten, and the divergence between them is the signal.
+3. **Services inform, the agent calibrates.** Deterministic services produce observed vectors; the agent's beliefs are never overwritten, and the divergence between them is the signal.
 4. **Gates only tighten.** Miscalibration raises the bar; good calibration keeps the baseline.
 5. **Phase-specific.** Noetic and praxic competence are separate trajectories.
 6. **Honest absence over a false number.** A source that cannot see the work is excluded rather than defaulted.
-7. **Human override.** Dynamic thresholds adjust the practitioner's autonomy, not human authority.
+7. **Human override.** Dynamic thresholds adjust the agent's autonomy, not human authority.

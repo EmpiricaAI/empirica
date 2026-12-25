@@ -120,7 +120,7 @@ empirica project-search --project-id empirica --task "sentinel bypass" --global
 **Scope and limits — be honest about reach:**
 
 - **Local Qdrant only.** Both paths read the Qdrant instance on *this machine*.
-  Projects on other practitioners' machines — the actual mesh — are not visible.
+  Projects on other people's machines — the actual mesh — are not visible.
   `--global` is cross-*project-on-this-box*, **not** cross-*practice-across-the-mesh*.
 - **Semantic only.** Pure cosine top-k; it does not traverse `artifact_edges`
   (`related_to`). "Related" here means *similar*, not *graph-connected*.

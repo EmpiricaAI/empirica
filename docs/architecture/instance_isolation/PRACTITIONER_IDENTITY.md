@@ -1,5 +1,9 @@
 # Practitioner Identity — Session-as-Practitioner Consolidation
 
+> **Naming.** People read *persistent agent* for the expert that works in a practice and carries on from one session to the next. This
+> document keeps the technical word **practitioner**, as the code does: one conversation, keyed by `claude_session_id`. A persistent
+> agent can have many, one after another or side by side.
+
 **Status:** spec (draft for ratification) · **Owner:** empirica · **Date:** 2026-06-23
 **Companion to:** `ARCHITECTURE.md` (instance isolation), `../SENTINEL_ARCHITECTURE.md`,
 `AI_ID_AS_ANCHOR.md`

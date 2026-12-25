@@ -150,7 +150,7 @@ The global directory of first-class entities (project, contact, organization, en
 | `updated_at` | REAL | NULL | Unix timestamp |
 | `metadata` | TEXT | NULL | JSON |
 
-Organization, contact and engagement rows here are no longer authoritative: the CRM store (`crm-mcp`) is the source of truth for them. Projects, practitioners and sharing agreements still live here.
+Organization, contact and engagement rows here are no longer authoritative: the CRM store (`crm-mcp`) is the source of truth for them. Projects, agents and sharing agreements still live here.
 
 ---
 

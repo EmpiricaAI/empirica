@@ -6,7 +6,7 @@
 
 A handoff report is a short, written summary one session leaves for the next:
 what was done, what was found, what is still unknown, what to do first. It is
-authored by the practitioner at the end of a session (or after investigating),
+authored by the agent at the end of a session (or after investigating),
 combined with the vector deltas the session measured, and stored twice: as git
 notes and as a row in `sessions.db`.
 
@@ -67,7 +67,7 @@ to proceed and creates nothing.
 
 - `recommended_next_steps` is rule-based: elevated uncertainty, open unknowns,
   the calibration label, and a few threshold checks on know, do and completion.
-- `calibration_status` is the practitioner's own POSTFLIGHT
+- `calibration_status` is the agent's own POSTFLIGHT
   `calibration_accuracy` when recorded, else a heuristic comparing the know
   delta with the uncertainty delta; investigation handoffs report
   `investigation-only`. It is not the grounded calibration computed from

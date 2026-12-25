@@ -53,7 +53,7 @@ add new destructive primitives.
 
 **Decided default (surface + safe-mechanical auto):** auto-action is limited to
 the provably-safe mechanical cases; everything semantic becomes a triage queue
-the practitioner approves. This mirrors the artifact-graph gate's report-only
+the agent approves. This mirrors the artifact-graph gate's report-only
 default — earned autonomy, dialed by policy (§4).
 
 ## 4. Per-practice — one loop body, per-practice via config

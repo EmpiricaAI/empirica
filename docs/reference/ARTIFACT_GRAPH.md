@@ -183,7 +183,7 @@ evidence that the population was examined is recorded as `expired`.
 ## 4. Blindspots: what the graph does not say
 
 A blindspot is an unknown unknown. You cannot log one: if you can name it, it is an `unknown`. It has to be **derived** from the
-graph, from what is absent or inconsistent in the links between the other artifacts, and surfaced back to the practitioner.
+graph, from what is absent or inconsistent in the links between the other artifacts, and surfaced back to the agent.
 
 ```mermaid
 flowchart LR
@@ -217,7 +217,7 @@ stateDiagram-v2
     dismissed --> regretted: it later became a mistake or dead end
 ```
 
-`regretted` is the label that says a detector was right when the practitioner was not. A blindspot also inherits the fate of
+`regretted` is the label that says a detector was right when the agent was not. A blindspot also inherits the fate of
 its premises: `derived_from` records the artifacts it was inferred from, so when they are invalidated it can be re-derived. The
 column exists; no detector writes it yet.
 
@@ -226,7 +226,7 @@ column exists; no detector writes it yet.
 | Field | Means |
 |---|---|
 | `project_id` | The practice the artifact belongs to. Artifacts accrue to the practice |
-| `created_by_ai` | The practitioner (`ai_id`) who logged it. Calibration accrues to the practitioner |
+| `created_by_ai` | The practice's `ai_id` the agent logged it under. Calibration is read for each AI model within it |
 | `session_id`, `transaction_id` | When it was logged. Sessions are compaction boundaries, not lifecycle scopes |
 | `goal_id` | The work it belongs to. Attached for you: the transaction's goal, else the session's latest open goal, else the practice's latest goal in progress |
 

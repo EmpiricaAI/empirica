@@ -87,7 +87,7 @@ complaint.**
 
 ## Working inside Empirica makes this worse, not better
 
-Worth naming, because it feels like the opposite. Empirica makes a practitioner
+Worth naming, because it feels like the opposite. Empirica makes an agent
 *more* epistemically self-aware — every transaction asks what you know, how
 grounded it is, what you got wrong. That is the system functioning.
 

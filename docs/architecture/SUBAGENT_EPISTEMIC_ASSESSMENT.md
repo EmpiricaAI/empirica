@@ -10,7 +10,7 @@ modules. It does **not** measure a subagent's own calibration; see
 
 ## What a subagent is, to Empirica
 
-A subagent is not a practitioner. Its epistemic state does not persist into the
+A subagent is not a persistent agent. Its epistemic state does not persist into the
 practice, it runs no PREFLIGHT of its own that anyone reads, and its tool calls
 bypass the parent's Sentinel gates. The parent's CHECK authorized the spawn, and
 that is the only gate. What Empirica adds around it:
@@ -198,5 +198,5 @@ Searching `empirica/` finds no code for any of it:
   per-archetype Brier score and bias discount;
 - trust tiers by Brier score ("earned autonomy for subagents").
 
-Per-practitioner calibration (`empirica calibration-report`) is described in
+Calibration per AI model (`empirica calibration-report`) is described in
 [SELF_MONITORING.md](SELF_MONITORING.md); nothing applies it to subagents.

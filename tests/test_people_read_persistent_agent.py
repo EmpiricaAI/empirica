@@ -44,6 +44,31 @@ def test_no_user_guide_says_practitioner():
     assert [g.name for g in guides if re.search("practitioner", TECHNICAL.sub("", g.read_text()), re.I)] == []
 
 
+#: Where the technical word is the subject, with a note that says so, and two skills that repeat the shared prompt's terms.
+KEEPS_THE_WORD = {"PRACTITIONER_IDENTITY.md", "PRACTITIONER_DELIBERATION_MODEL.md"}
+WITH_THE_PROMPT = {"practice-model", "empirica-constitution"}
+
+
+def test_no_reference_page_or_skill_says_practitioner():
+    skills = ROOT / "empirica" / "plugins" / "claude-code-integration" / "skills"
+    pages = [
+        p
+        for folder in (ROOT / "docs" / "architecture", ROOT / "docs" / "reference", skills)
+        for p in folder.rglob("*.md")
+    ]
+    assert len(pages) > 80
+    allowed = re.compile(r"practitioner-uuid\S*")
+    said = [
+        p.relative_to(ROOT).as_posix()
+        for p in pages
+        if p.name not in KEEPS_THE_WORD and p.parent.name not in WITH_THE_PROMPT
+        if re.search("practitioner", allowed.sub("", TECHNICAL.sub("", p.read_text())), re.I)
+    ]
+    assert said == []
+    for name in KEEPS_THE_WORD:
+        assert "> **Naming.**" in next(p for p in pages if p.name == name).read_text()
+
+
 def test_the_definition_is_the_agreed_one_word_for_word():
     for name in ("README.md", "docs/human/end-users/MESH_CONCEPTS.md"):
         assert DEFINITION in (ROOT / name).read_text(), name

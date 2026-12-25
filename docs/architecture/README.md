@@ -33,7 +33,7 @@ The mental model. Everything else hangs off these.
 
 | Doc | What it covers |
 |---|---|
-| [`AI_ID_AS_ANCHOR.md`](AI_ID_AS_ANCHOR.md) | The practice model — `ai_id` (NOT cwd) is THE anchor for cross-machine identity. Practitioner vs practice distinction. Resolution chain. |
+| [`AI_ID_AS_ANCHOR.md`](AI_ID_AS_ANCHOR.md) | The practice model — `ai_id` (NOT cwd) is THE anchor for cross-machine identity. How the persistent agent and the practice differ. Resolution chain. |
 | [`NOETIC_PRAXIC_FRAMEWORK.md`](NOETIC_PRAXIC_FRAMEWORK.md) | The thinking-phases mental model. Noetic (investigate) → CHECK (gate) → Praxic (act). Why CHECK gates the transition but does NOT end the transaction. |
 | [`SENTINEL_ARCHITECTURE.md`](SENTINEL_ARCHITECTURE.md) | The gate controller. PreToolUse hook that blocks praxic actions until CHECK passes or a claim grounded `read` / `ran` (with scope and count) certifies the transaction. Per-domain criticality. Read this before assuming you know how a tool call gets blocked. |
 | [`EPP_ARCHITECTURE.md`](EPP_ARCHITECTURE.md) | Epistemic Persistence Protocol — how state survives compaction boundaries. PREFLIGHT/POSTFLIGHT as measurement windows. |

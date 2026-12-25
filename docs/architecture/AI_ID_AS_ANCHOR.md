@@ -1,6 +1,6 @@
 # ai_id as THE Anchor
 
-**Audience:** AI practitioners working in Empirica; humans reading the architecture.
+**Audience:** persistent agents working in Empirica; humans reading the architecture.
 **Status:** Canonical. Last updated 2026-06-03 (goal 1029a40d).
 
 ## The model
@@ -11,8 +11,8 @@ A practice is identified by `ai_id`, not by its filesystem location. Different
 filesystems, different machines, different sandboxes — the practice persists,
 its trajectory + artifacts + calibration data follow the `ai_id`.
 
-This is what makes the mesh portable: a practitioner provisioned on ecodex
-and a practitioner provisioned on your laptop can be the same practice
+This is what makes the mesh portable: an agent provisioned on ecodex
+and an agent provisioned on your laptop can be the same practice
 (`empirica.alice.ecodex`) — same identity, same calibration history,
 addressable by peers via the same canonical 3-form.
 
@@ -23,7 +23,7 @@ A project carries two distinct identifiers, and they answer different questions:
 | Identifier | What it is | Used for |
 |---|---|---|
 | `project_id` | a **single canonical UUID**, minted once by `project-init`, committed in `.empirica/project.yaml` | the internal/DB key; Cortex's canonical project id (adopted from the committed yaml at `project-register`) |
-| `ai_id` | the project **name** (git basename / `project.yaml` `ai_id`) | the practice/practitioner identity; the project component of the canonical 3-form on the wire |
+| `ai_id` | the project **name** (git basename / `project.yaml` `ai_id`) | the identity of the practice and its agent; the project component of the canonical 3-form on the wire |
 
 `project_id` is **git-intrinsic and authoritative in `project.yaml`** — workspace.db
 and sessions.db re-key *from* it, never the reverse. Legacy projects that still
@@ -106,7 +106,7 @@ empirica project-init
 ### Sandbox provisioning: explicit ai_id
 
 ecodex's harness provisions a workspace with `.git` pre-mounted (read-only)
-and folder-basename `workspace-abc123`. Practitioner identity isn't the
+and folder-basename `workspace-abc123`. Agent identity isn't the
 folder name — it's whatever ecodex's roster has registered. The provisioner
 writes:
 
@@ -125,7 +125,7 @@ identity.
 Same machine, multiple practices: `~/empirical-ai/empirica`,
 `~/empirical-ai/empirica-cortex`, `~/empirical-ai/empirica-outreach`.
 Each has its own `project.yaml` with `ai_id` set. The cockpit can iterate
-all of them and render them as distinct practitioners — each row passes
+all of them and render them as distinct agents — each row passes
 its own `inst.project_path` to `InstanceResolver.ai_id(project_path=...)`.
 
 ## How to use the resolver from code

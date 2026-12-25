@@ -25,7 +25,7 @@ PREFLIGHT ──► noetic work ──► CHECK or certifying claim ──► pr
                log findings)                                                               verification)
 ```
 
-Investigation and action happen inside the same transaction. CHECK is where the practitioner states what the praxic work rests on; it does not end the transaction. POSTFLIGHT closes it, and the post-test then grades the self-assessment against evidence.
+Investigation and action happen inside the same transaction. CHECK is where the agent states what the praxic work rests on; it does not end the transaction. POSTFLIGHT closes it, and the post-test then grades the self-assessment against evidence.
 
 ## What each step does
 
@@ -42,14 +42,14 @@ The 13 vectors and what each measures are in [05_EPISTEMIC_VECTORS_EXPLAINED.md]
 
 ## How CHECK decides
 
-`check-submit` computes a gate decision from **uncertainty alone**. `uncertainty` is the practitioner's summary of confidence across the other twelve vectors, so the gate does not also test `know`.
+`check-submit` computes a gate decision from **uncertainty alone**. `uncertainty` is the agent's summary of confidence across the other twelve vectors, so the gate does not also test `know`.
 
 - `proceed` if `uncertainty <= ready_uncertainty_threshold`.
 - `proceed` anyway if investigation has plateaued: in the last two CHECK-to-CHECK steps `know` moved by less than 0.05 and `uncertainty` fell by no more than 0.05, and uncertainty is at most 0.45.
 - `proceed` anyway on the fifth round or later if uncertainty is at most 0.40.
 - Otherwise `investigate`.
 
-If the payload carries no `decision`, the computed one is used. A decision the practitioner supplies stands unless `EMPIRICA_AUTOPILOT_MODE` is on (then the computed one replaces it) or one of the overrides below fires. The response reports both (`metacog.computed_decision`, `metacog.gate_passed`).
+If the payload carries no `decision`, the computed one is used. A decision the agent supplies stands unless `EMPIRICA_AUTOPILOT_MODE` is on (then the computed one replaces it) or one of the overrides below fires. The response reports both (`metacog.computed_decision`, `metacog.gate_passed`).
 
 The threshold starts from a baseline (0.35 by default; a cascade profile or `calibration.yaml` can set it) and calibration history can only tighten it. The mechanics are in [Phase-Aware Calibration](./PHASE_AWARE_CALIBRATION.md#dynamic-thresholds). The response reports the threshold used, where its base came from, and the reason in `metacog.gate_reason`.
 
@@ -84,7 +84,7 @@ CHECK certifies; it does not unlock. If you have already read the files you will
 
 - **Attribution.** With a clean boundary, calibration can ask different questions of each phase: did the investigation reduce uncertainty as much as claimed, and did the action produce what was predicted? A transaction that only investigated is graded on noetic evidence and is not penalised for having no commits.
 - **Cost of late discovery.** Acting while still exploring tends to produce a revision once the better option turns up. CHECK is the point where "what is this resting on" gets said.
-- **Bounded exploration.** The `investigate` decision sends the practitioner back to noetic work, and the plateau and fifth-round rules stop that from running indefinitely.
+- **Bounded exploration.** The `investigate` decision sends the agent back to noetic work, and the plateau and fifth-round rules stop that from running indefinitely.
 
 ## What the loop does across sessions
 
@@ -92,14 +92,14 @@ Artifacts persist in SQLite and replicate as git notes (see [SYNC_ARCHITECTURE.m
 
 ## The statusline's noetic/praxic marker
 
-The statusline shows 🔍 for noetic and 🔨 for praxic. It is derived from the last phase and gate decision, not inferred from vectors: PREFLIGHT, and a CHECK that returned `investigate`, show noetic; a CHECK that returned `proceed` and POSTFLIGHT show praxic; no phase shows noetic. It is a display of where the transaction is, not a second opinion on where the practitioner is.
+The statusline shows 🔍 for noetic and 🔨 for praxic. It is derived from the last phase and gate decision, not inferred from vectors: PREFLIGHT, and a CHECK that returned `investigate`, show noetic; a CHECK that returned `proceed` and POSTFLIGHT show praxic; no phase shows noetic. It is a display of where the transaction is, not a second opinion on where the agent is.
 
 ## Two short examples
 
-**Already grounded.** The practitioner reads the three files a fix touches, then opens PREFLIGHT with `claims` such as `{claim: "retry loop lives in worker.py", grounding: read}` and `{claim: "no other caller of retry()", grounding: ran, scope: "src/", count: 0}`. The `read` claim certifies the transaction, so edits proceed with no CHECK. POSTFLIGHT adjudicates both claims.
+**Already grounded.** The agent reads the three files a fix touches, then opens PREFLIGHT with `claims` such as `{claim: "retry loop lives in worker.py", grounding: read}` and `{claim: "no other caller of retry()", grounding: ran, scope: "src/", count: 0}`. The `read` claim certifies the transaction, so edits proceed with no CHECK. POSTFLIGHT adjudicates both claims.
 
-**Not yet grounded.** PREFLIGHT reports `uncertainty` 0.55 with no claims. The first `Edit` is denied. The practitioner investigates, logs two findings and an unknown, and submits CHECK with `uncertainty` 0.30. The gate computes `proceed` against the 0.35 threshold, and praxic work begins.
+**Not yet grounded.** PREFLIGHT reports `uncertainty` 0.55 with no claims. The first `Edit` is denied. The agent investigates, logs two findings and an unknown, and submits CHECK with `uncertainty` 0.30. The gate computes `proceed` against the 0.35 threshold, and praxic work begins.
 
 ## Epistemic honesty is the mechanism
 
-The loop is self-correcting only if the self-assessment is honest. A practitioner who reports low uncertainty to get through CHECK produces a transaction whose post-test evidence disagrees; the gap shows up in calibration, the Brier reliability term rises, and the thresholds tighten. Inflated confidence is not blocked at the moment it is reported. It is made visible afterwards and raises the cost of the next one.
+The loop is self-correcting only if the self-assessment is honest. An agent who reports low uncertainty to get through CHECK produces a transaction whose post-test evidence disagrees; the gap shows up in calibration, the Brier reliability term rises, and the thresholds tighten. Inflated confidence is not blocked at the moment it is reported. It is made visible afterwards and raises the cost of the next one.

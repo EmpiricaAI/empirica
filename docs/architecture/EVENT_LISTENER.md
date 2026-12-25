@@ -136,7 +136,7 @@ ECO actor decision (phone / extension)
 
 ### What the listener's heartbeat also does (1.20)
 
-Each persistent listener posts a practitioner heartbeat to Cortex every 60 seconds. Since 1.20 the same cycle carries two
+Each persistent listener posts an agent heartbeat to Cortex every 60 seconds. Since 1.20 the same cycle carries two
 jobs that used to run elsewhere, so PREFLIGHT, POSTFLIGHT and `project-bootstrap` never wait on Cortex:
 
 - **The grounding card.** After a new POSTFLIGHT in the practice, the card (counts and vectors, never artifact text) is

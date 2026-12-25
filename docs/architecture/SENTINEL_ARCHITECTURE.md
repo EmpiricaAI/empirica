@@ -64,7 +64,7 @@ For a praxic call, in this order:
 
 ### Thresholds
 
-Static fallbacks are `know >= 0.70` and `uncertainty <= 0.35`. The hook reads the noetic-phase thresholds from `compute_dynamic_thresholds()` for the practice's own `ai_id` and the current practitioner model, and uses them when enough history exists. A base uncertainty from `calibration.yaml` replaces the 0.35 baseline. Calibration history can only tighten these, never loosen them; see [Phase-Aware Calibration](./PHASE_AWARE_CALIBRATION.md#dynamic-thresholds).
+Static fallbacks are `know >= 0.70` and `uncertainty <= 0.35`. The hook reads the noetic-phase thresholds from `compute_dynamic_thresholds()` for the practice's own `ai_id` and the current AI model, and uses them when enough history exists. A base uncertainty from `calibration.yaml` replaces the 0.35 baseline. Calibration history can only tighten these, never loosen them; see [Phase-Aware Calibration](./PHASE_AWARE_CALIBRATION.md#dynamic-thresholds).
 
 The domain and criticality declared at PREFLIGHT scale the uncertainty bar through `DomainRegistry`, but in the hook that scaling is applied only at the auto-proceed step. The post-CHECK comparison uses the unscaled dynamic threshold.
 

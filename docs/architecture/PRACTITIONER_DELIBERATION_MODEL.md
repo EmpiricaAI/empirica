@@ -1,5 +1,9 @@
 # Practitioner Deliberation Model
 
+> **Naming.** People read *persistent agent* for the expert that works in a practice and carries on from one session to the next. This
+> document keeps the technical word **practitioner**, as the code does: one conversation (`practitioner_id`), or the AI model that ran it
+> (`practitioner_model`). Neither is the persistent agent, which outlasts both.
+
 **Status:** partly built. The identity, presence and calibration-keying slices exist; the arbitration and credibility-weighting slices are design only. Section 5 lists each slice against the code.
 
 **Lanes:** empirica core (entity and Brier surfacing), autonomy (arbitration, shrinkage, gating semantics), cortex (mesh addressing). Anything in the "not built" column needs ratification by the owning lane before it is built.

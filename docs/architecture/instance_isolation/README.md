@@ -10,7 +10,7 @@ panes. This folder documents how Empirica keeps them isolated.
 | Understanding the architecture | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | Using Claude Code (Anthropic's CLI) | [CLAUDE_CODE.md](./CLAUDE_CODE.md) |
 | Using the CLI directly or building a custom CLI tool, without hooks | [CLI_WITHOUT_HOOKS.md](./CLI_WITHOUT_HOOKS.md) |
-| Asking who the practitioner IS across sessions | [PRACTITIONER_IDENTITY.md](./PRACTITIONER_IDENTITY.md) |
+| Asking who the agent IS across sessions | [PRACTITIONER_IDENTITY.md](./PRACTITIONER_IDENTITY.md) |
 | Debugging isolation issues | [KNOWN_ISSUES.md](./KNOWN_ISSUES.md) |
 
 ## Quick Summary

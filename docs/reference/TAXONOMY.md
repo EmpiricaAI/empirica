@@ -296,7 +296,7 @@ Four labels describe a piece of work. Each answers a different question and live
 
 Two smaller labels sit beside them: **work context** at PREFLIGHT (`greenfield`, `iteration`, `investigation`, `refactor`), which adjusts calibration for how mature the code is, and a project's **classification** (`open`, `internal`, `restricted`).
 
-A **practice** is a project that a practitioner inhabits: it has an `ai_id`, its own skills and its own accumulated artifacts. Every practice is a project, so it carries a project type and may name a domain.
+A **practice** is a project that a persistent agent works in: it has an `ai_id`, its own skills and its own accumulated artifacts. Every practice is a project, so it carries a project type and may name a domain.
 
 **Project types.** One value per project; secondary shapes go in `tags`. A project nobody classified is stored as unclassified, not as a default.
 

@@ -36,7 +36,7 @@ Migration 060 (`migration_060_artifact_falsifiability`) added the invalidation c
 
 `resolve-artifacts` also takes a `filter` block (`type`, `project_id`, `older_than`, `matching` as a SQL LIKE pattern) plus `resolution`. It is a dry run unless `"apply": true`. For `finding` and `unknown` it resolves; for `dead_end` and `mistake` it invalidates. Filter mode mirrors finding and unknown resolutions into git notes; dead-end and mistake invalidations in filter mode are SQLite-only, so a from-notes rebuild would show them as valid again (`_persist_filter_resolution_to_notes` says so). I did not find a notes write for the per-id path either; treat invalidation of these two types as unreplicated.
 
-The gardening skill still tells practitioners not to resolve or delete dead-ends and mistakes outside literal duplicates and test noise. Invalidation is for the case where something showed the constraint false.
+The gardening skill still tells agents not to resolve or delete dead-ends and mistakes outside literal duplicates and test noise. Invalidation is for the case where something showed the constraint false.
 
 ### Falsifiers
 
@@ -72,7 +72,7 @@ Outcome per transition: finding with `superseded_by` is `superseded`; finding wi
 | relevance | citation count and number of observed outcomes; `uncited` is reported as a state |
 | accuracy | `confirmed` events against `invalidated` events with `implicated: true`; `None` when nothing is judged |
 | stability | share of events that are `superseded` or `invalidated` |
-| review age | `last_reviewed_at`: a practitioner's review, recorded with `source-update --review valid\|stale\|superseded\|irrelevant`. `sources-check` stamps `last_checked_at` and `check_verdict` instead (the file is there, the URL answers), which is not a review; until 2026-12-08 it wrote the review columns, so every present source read as reviewed (migration 082 moved those stamps) |
+| review age | `last_reviewed_at`: an agent's review, recorded with `source-update --review valid\|stale\|superseded\|irrelevant`. `sources-check` stamps `last_checked_at` and `check_verdict` instead (the file is there, the URL answers), which is not a review; until 2026-12-08 it wrote the review columns, so every present source read as reviewed (migration 082 moved those stamps) |
 
 `sources-check` prints a corpus rollup (scored, uncited, never reviewed, review overdue, implicated failures) using these, and lists the most-cited sources nobody has reviewed, each with its `source-update --review` command.
 

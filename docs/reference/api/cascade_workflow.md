@@ -207,7 +207,7 @@ claim's hold rate (`read`, `ran`, `retrieved`, `assumed`) from this practice's o
 prior (read 97.4%, ran 95.5%, retrieved 82.4%, assumed 70.0%, from 1,768 claims in the project this was built in) by 20 pseudo-observations, so a few
 verdicts nudge it and it never reaches exactly 0 or 1; `rates_from` says `prior`, `blended` or `practice` per grounding. It is `null` when no claim
 was declared, never a neutral number. It takes no uncertainty input, so it cannot be `1 - uncertainty` again. The block labels itself: the verdicts
-are the practitioner's own (`self_graded`), claims never adjudicated (`untested`) are excluded, and the claims are assumed independent (`assumes`).
+are the agent's own (`self_graded`), claims never adjudicated (`untested`) are excluded, and the claims are assumed independent (`assumes`).
 The old `confidence` key is no longer written by `check-submit`. The legacy `check` command refuses a `--confidence` outside 0 to 1.
 
 **Decision Values:**

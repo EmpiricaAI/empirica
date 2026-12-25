@@ -8,12 +8,12 @@
 
 ## Overview
 
-Epistemic tracking stores the self-assessment vectors a practitioner reports at PREFLIGHT, CHECK and POSTFLIGHT, and offers two ways to read them back:
+Epistemic tracking stores the self-assessment vectors an agent reports at PREFLIGHT, CHECK and POSTFLIGHT, and offers two ways to read them back:
 
 - **CLI**: `epistemics-show` and `epistemics-list` print a session's recorded assessments.
 - **Snapshots**: `EpistemicStateSnapshot` packages the 13 vectors, a delta and a short semantic + narrative summary so another session or AI can be primed with them.
 
-The vectors are beliefs the practitioner holds about its own state. Grounding them in observations (tests, git, artifacts) is the job of the post-test step, not of this module.
+The vectors are beliefs the agent holds about its own state. Grounding them in observations (tests, git, artifacts) is the job of the post-test step, not of this module.
 
 ---
 

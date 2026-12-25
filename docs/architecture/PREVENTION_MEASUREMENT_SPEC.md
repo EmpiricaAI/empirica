@@ -114,13 +114,13 @@ Core emits; research identifies. The spec names the threats so emission is *suff
 |---|---|---|
 | **No control arm** | exposed-only data can't isolate the base rate | ecodex EXP-SHADOW: subjects where the prior is *deliberately withheld*. Core emits exposures AND non-exposures (a `shadow` flag) so both arms exist. |
 | **Selection** | priors surface *because* a subject looks risky → exposed subjects fail more at baseline | emit the risk signal present at exposure time (vector state / subject features) for research to adjust/stratify. |
-| **Confounded acknowledgement** | diligent practitioners both acknowledge AND fail less anyway | emit `acknowledged` + practitioner/session id so research can condition on it. |
+| **Confounded acknowledgement** | diligent agents both acknowledge AND fail less anyway | emit `acknowledged` + agent/session id so research can condition on it. |
 | **Goodhart** | practices optimize the metric not the value | core surfaces calibration-divergence per practice (already core's competency); flag preventions from high-divergence sources. |
 | **Collusion** | mutual fake-prevention farming | §4 beneficiary-independence flag → discount endogenous events. |
 
 **Open questions for research:**
 - Q1. Window W per outcome family — fixed vs hazard-model (time-to-recurrence)?
-- Q2. Unit of randomization for EXP-SHADOW — subject, session, or practice? (Contamination if a practitioner sees the pattern once and generalizes.)
+- Q2. Unit of randomization for EXP-SHADOW — subject, session, or practice? (Contamination if an agent sees the pattern once and generalizes.)
 - Q3. Minimum n / power for a credible per-pattern ATE before it can "mint" value.
 - Q4. Does fabrication-incidence need a different oracle (a verification/grounding check) than mistake-recurrence?
 
