@@ -501,14 +501,39 @@ def _ensure_gitignore(proj_dir: Path, dry_run: bool) -> bool:
     return True
 
 
+def _remote_answers(remote: str, proj_dir: Path) -> str | None:
+    """None when git can read ``remote`` (an empty repository counts), else what git said. Never prompts."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+    try:
+        asked = subprocess.run(
+            ["git", "ls-remote", remote], cwd=proj_dir, env=env, capture_output=True, text=True, timeout=30
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return str(exc)
+    return None if asked.returncode == 0 else " ".join(asked.stderr.split()) or f"git exit code {asked.returncode}"
+
+
 def _wire_forgejo(proj_dir: Path, name: str, owner: str, host: str, dry_run: bool) -> tuple[bool, str | None]:
-    """Add a forgejo backup remote + wire empirica sync to it. Idempotent:
-    skips ``remote add`` if the remote already exists. Mirrors
-    mesh-support's provision_one() step 7 (manual SSH-keyed remote, not
-    the cortex-managed token-minting flow behind ``forgejo-publish``)."""
+    """Add a forgejo backup remote + wire empirica sync to it. Idempotent: skips ``remote add`` if the remote exists.
+
+    The repository must be there first: a remote wired to nothing was reported as a backup (2026-12-25). It is not created
+    from here, because ``forgejo-publish`` creates on the server Cortex names, which need not be the ``host`` a person
+    gave; the error says how to create it."""
+    from empirica.core.redaction import redact_secrets
+
     remote_url = f"{host}/{owner}/{name}.git"
     check = subprocess.run(["git", "remote", "get-url", "forgejo"], cwd=proj_dir, capture_output=True, text=True)
-    if check.returncode != 0:
+    wired = check.returncode == 0
+    said = None if dry_run else _remote_answers("forgejo" if wired else remote_url, proj_dir)
+    if said:
+        where = check.stdout.strip() if wired else remote_url
+        return False, (
+            f"no backup: {redact_secrets(where)} does not answer ({redact_secrets(said)[:200]}). If the repository "
+            f"does not exist, create it there and run this again; for one on the server your Cortex uses, run "
+            f"`empirica forgejo-publish {shlex.quote(str(proj_dir))}`, which creates it and pushes"
+        )
+    if not wired:
         ok, err = _run(["git", "remote", "add", "forgejo", remote_url], proj_dir, dry_run)
         if not ok:
             return False, err
@@ -518,8 +543,8 @@ def _wire_forgejo(proj_dir: Path, name: str, owner: str, host: str, dry_run: boo
     ok, err = _run(["empirica", "sync-config", "enabled", "true"], proj_dir, dry_run)
     if not ok:
         return False, err
-    _run(["empirica", "sync-push", "--remote", "forgejo"], proj_dir, dry_run)
-    return True, None
+    ok, err = _run(["empirica", "sync-push", "--remote", "forgejo"], proj_dir, dry_run)
+    return ok, None if ok else f"the remote is wired, but the first push of notes failed: {err}"
 
 
 def _add_to_cockpit_profile(

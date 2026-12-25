@@ -96,7 +96,7 @@ Falls back to erroring with a clear message if neither is available.
     p.add_argument(
         "--forgejo-owner",
         metavar="OWNER",
-        help="If set, wire a forgejo backup remote under this owner (git remote add + sync-config + sync-push)",
+        help="If set, wire a forgejo backup remote under this owner (git remote add + sync-config + sync-push). The repository must exist: `forgejo-publish` creates one",
     )
     p.add_argument(
         "--forgejo-host",
