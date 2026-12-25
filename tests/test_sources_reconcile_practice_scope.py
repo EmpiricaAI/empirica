@@ -113,18 +113,3 @@ def test_finding_ref_cascade_covers_findings_under_a_drifted_project_id(tmp_path
         "otherwise the swap creates the dangling ref it was meant to prevent"
     )
     assert updated == 2
-
-
-def test_writes_do_not_filter_on_project_id():
-    """Guard the pairing itself: a later edit that re-adds the filter to either
-    write re-creates the silent zero-row match."""
-    import inspect
-
-    from empirica.cli.command_handlers import sources_reconcile_commands as m
-
-    for fn in (m._set_cortex_uuid_alias, m._swap_source_id, m._swap_finding_source_refs):
-        body = "\n".join(ln for ln in inspect.getsource(fn).splitlines() if not ln.strip().startswith("#"))
-        assert "project_id = ?" not in body, (
-            f"{fn.__name__} must key on id alone — it is fed by a practice-scoped read, so a "
-            f"project_id filter silently matches zero rows for any drifted source"
-        )

@@ -1,0 +1,133 @@
+"""What sources commands say and keep, run for real where it was only looked for in the code (goal c4d36b1f, item 2)."""
+
+# ruff: noqa: F811 (a test takes the fixture it imports by name)
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import pytest
+
+from tests.practice_box import VECTORS, _preflight, box  # noqa: F401  # pyright: ignore[reportUnusedImport]
+
+CLI = (sys.executable, "-m", "empirica.cli.cli_core")
+
+
+@pytest.fixture
+def cortex():
+    """(address, state): a Cortex that answers a registration with state["status"] and state["body"]."""
+    state: dict[str, Any] = {"status": 501, "body": {"error": "sources.shared is not available here"}, "asked": []}
+
+    class Handler(BaseHTTPRequestHandler):
+        def _answer(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            state["asked"].append((self.command, self.path))
+            raw = json.dumps(state["body"]).encode()
+            self.send_response(state["status"])
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        do_GET = do_POST = do_PATCH = do_PUT = _answer
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", state
+    server.shutdown()
+    server.server_close()
+
+
+def _sign_in(run, url):
+    done = run(
+        sys.executable,
+        "-c",
+        "from empirica.config.credentials_loader import get_credentials_loader as g;"
+        f"g().save_cortex_config(url={url!r}); g().save_cortex_oauth(access_token='made-up', expires_at={time.time() + 9e4})",
+    )
+    assert done.returncode == 0, done.stderr[-400:]
+
+
+def test_a_source_cortex_did_not_take_is_said_in_both_formats(box, cortex):
+    practice, run = box
+    url, state = cortex
+    session = ("--session-id", _preflight(run)["session_id"])
+    _sign_in(run, url)
+    (practice / "a.md").write_text("text")
+    add = (*CLI, "source-add", "--title", "A", "--path", "a.md", "--noetic", "--visibility", "shared", *session)
+    said = json.loads(run(*add, "--output", "json").stdout)
+    assert state["asked"], "Cortex was not asked"
+    assert said["ok"] is True and said["cortex_register"]["registered"] is False and said["cortex_register"]["error"]
+    human = run(*add, "--output", "human").stdout
+    assert "Source added" in human and "Saved here, but not shared with Cortex" in human
+
+
+def test_a_local_source_is_not_offered_and_nothing_is_said(box, cortex):
+    practice, run = box
+    url, state = cortex
+    session = ("--session-id", _preflight(run)["session_id"])
+    _sign_in(run, url)
+    (practice / "a.md").write_text("text")
+    done = run(*CLI, "source-add", "--title", "A", "--path", "a.md", "--noetic", "--output", "human", *session)
+    assert "Source added" in done.stdout and "not shared" not in done.stdout
+    assert not [path for _method, path in state["asked"] if "sources" in path]
+
+
+def test_a_postflight_keeps_the_exemptions_it_accepted_with_their_reasons(box):
+    practice, run = box
+    session = _preflight(run)["session_id"]
+    given = [{"ref": "248d96af", "reason": "measured by a query"}, {"ref": "no-reason-given"}]
+    payload = {"session_id": session, "vectors": VECTORS, "reasoning": "x", "source_exemptions": given}
+    done = json.loads(run(*CLI, "postflight-submit", "-", stdin=json.dumps(payload)).stdout)
+    assert done["ok"] is True, done
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    (kept,) = store.execute("SELECT reflex_data FROM reflexes WHERE phase = 'POSTFLIGHT'").fetchone()
+    store.close()
+    assert "measured by a query" in kept and "no-reason-given" not in kept
+
+
+def test_sources_check_looks_at_rows_under_an_earlier_id_of_the_practice(box):
+    """A check for missing files that skips them reports a clean list it never read."""
+    practice, run = box
+    session = ("--session-id", _preflight(run)["session_id"])
+    for name in ("here.md", "gone.md"):
+        (practice / name).write_text(name)
+        assert run(*CLI, "source-add", "--title", name, "--path", name, "--noetic", *session).returncode == 0
+    (practice / "gone.md").unlink()
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("UPDATE epistemic_sources SET project_id = 'an-earlier-id' WHERE title = 'gone.md'")
+    store.commit()
+    store.close()
+    done = run(*CLI, "sources-check", "--output", "json")
+    assert "gone.md" in done.stdout, done.stderr[-600:] or done.returncode
+
+
+def test_a_source_under_an_earlier_id_is_renamed_with_everything_that_names_it(tmp_path, monkeypatch):
+    """The write is given rows read across the practice's ids; keyed on one id it renamed the references and not the row."""
+    from types import SimpleNamespace
+
+    from empirica.cli.command_handlers import sources_reconcile_commands as m
+
+    monkeypatch.setattr(m, "_swap_workspace_entity_links", lambda *a: 0)
+    conn = sqlite3.connect(tmp_path / "s.db")
+    conn.executescript("""
+        CREATE TABLE epistemic_sources (id TEXT PRIMARY KEY, project_id TEXT, archive_target_id TEXT, cortex_uuid TEXT);
+        CREATE TABLE artifact_edges (from_id TEXT, to_id TEXT, relation TEXT);
+        CREATE TABLE project_findings (id TEXT PRIMARY KEY, project_id TEXT, source_refs TEXT);
+        INSERT INTO epistemic_sources VALUES ('old', 'an-earlier-id', NULL, NULL), ('older', 'now', 'old', NULL);
+        INSERT INTO artifact_edges VALUES ('finding', 'old', 'sourced_from');
+        INSERT INTO project_findings VALUES ('finding', 'an-earlier-id', '["old", "other"]');
+    """)
+    done = m._swap_source_id(SimpleNamespace(conn=conn), "now", "old", "new")
+    assert done["swapped"] is True, done
+    assert {r[0] for r in conn.execute("SELECT id FROM epistemic_sources")} == {"new", "older"}
+    assert conn.execute("SELECT archive_target_id FROM epistemic_sources WHERE id = 'older'").fetchone() == ("new",)
+    assert conn.execute("SELECT to_id FROM artifact_edges").fetchone() == ("new",)
+    assert json.loads(conn.execute("SELECT source_refs FROM project_findings").fetchone()[0]) == ["new", "other"]

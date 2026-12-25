@@ -319,9 +319,9 @@ def _resolve_project_id(args) -> str | None:
     from empirica.utils.session_resolver import InstanceResolver as R
 
     try:
-        project_path = R.project_path()
-        if project_path:
-            return R.project_id_from_db(project_path)
+        root = _practice_root()
+        if root:
+            return R.project_id_from_db(str(root))
     except Exception:
         pass
     return None
@@ -736,11 +736,13 @@ def _format_human(result: dict) -> str:
 
 
 def _practice_root() -> Path | None:
+    """The practice of this session, else the one whose folder this runs in (a plain shell, a scheduled job)."""
     try:
         from empirica.utils.session_resolver import InstanceResolver as _R
+        from empirica.utils.yaml_cache import _practice_root as practice_here
 
         _pp = _R.project_path()
-        return Path(_pp) if _pp else None
+        return Path(_pp) if _pp else practice_here(Path.cwd())
     except Exception:
         return None
 

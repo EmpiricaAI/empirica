@@ -3,8 +3,6 @@ artifacts passed held citations through an exemption on 2026-12-10, and none of 
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from empirica.cli.command_handlers import _workflow_postflight as wp
 
 
@@ -16,11 +14,6 @@ def test_only_exemptions_with_a_ref_and_a_reason_are_kept():
         {"ref": "/w/a.md", "reason": "scratch file"},
     ]
     assert wp._accepted_exemptions(None) == []
-
-
-def test_the_postflight_checkpoint_carries_them():
-    src = Path(wp.__file__).read_text()
-    assert '"source_exemptions": _accepted_exemptions(getattr(args, "source_exemptions", None))' in src
 
 
 def test_only_exemptions_the_gate_accepts_are_recorded_and_reasons_are_capped():

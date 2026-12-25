@@ -1,57 +1,22 @@
 """Messages that were only checked by looking for their words in the source, run for real (goal c4d36b1f): the version notice at session
 start, the firewall warning on a PREFLIGHT whose transaction file could not be written, the retrieval's scope label, the release sweep."""
 
+# ruff: noqa: F811 (a test takes the fixture it imports by name)
 from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from tests.practice_box import _preflight, box  # noqa: F401  # pyright: ignore[reportUnusedImport]
+
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "empirica" / "plugins" / "claude-code-integration"
-
-
-@pytest.fixture
-def box(tmp_path):
-    """An empty home with one practice in it, and what a command run there sees: nothing of this machine but the interpreter."""
-    home = tmp_path / "home"
-    practice = home / "lab"
-    practice.mkdir(parents=True)
-    env = {
-        "HOME": str(home),
-        "PATH": f"{Path(sys.executable).parent}{os.pathsep}/usr/bin:/bin",
-        "PYTHONPATH": str(ROOT),
-    }
-    # Both, as Claude Code sets them: without the process id the session id is ignored and the answer hangs on the terminal
-    env |= {
-        "EMPIRICA_QDRANT_URL": "http://127.0.0.1:9",
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "CLAUDE_CODE_SESSION_ID": "s1",
-        "CLAUDE_PID": str(os.getpid()),
-    }
-
-    def run(*argv: str, stdin: str = "") -> subprocess.CompletedProcess:
-        return subprocess.run(argv, cwd=practice, env=env, input=stdin, capture_output=True, text=True, timeout=90)
-
-    for command in (
-        ("init", "-q"),
-        ("config", "user.email", "t@example.invalid"),
-        ("config", "user.name", "t"),
-        ("commit", "-q", "--allow-empty", "-m", "c"),
-    ):
-        run("git", *command)
-    made = run(
-        sys.executable, "-m", "empirica.cli.cli_core", "project-init", "--non-interactive", "--project-name", "lab"
-    )
-    assert made.returncode == 0, made.stderr[-400:]
-    return practice, run
 
 
 # ── session start says when the hooks are newer than the installed core ─────────────────────────────────────────────
@@ -91,42 +56,6 @@ def test_hooks_vendored_without_that_module_still_start_a_session(box, tmp_path)
 
 
 # ── a PREFLIGHT the Sentinel cannot see says so ─────────────────────────────────────────────────────────────────────
-
-VECTORS = dict.fromkeys(
-    (
-        "know",
-        "do",
-        "context",
-        "clarity",
-        "coherence",
-        "signal",
-        "density",
-        "state",
-        "change",
-        "completion",
-        "impact",
-        "engagement",
-        "uncertainty",
-    ),
-    0.7,
-)
-
-
-def _preflight(run) -> dict:
-    session = json.loads(
-        run(
-            sys.executable, "-m", "empirica.cli.cli_core", "session-create", "--ai-id", "lab", "--output", "json"
-        ).stdout
-    )["session_id"]
-    done = run(
-        sys.executable,
-        "-m",
-        "empirica.cli.cli_core",
-        "preflight-submit",
-        "-",
-        stdin=json.dumps({"session_id": session, "vectors": VECTORS, "reasoning": "x"}),
-    )
-    return json.loads(done.stdout)
 
 
 def test_a_transaction_file_that_cannot_be_written_is_on_the_response(box):

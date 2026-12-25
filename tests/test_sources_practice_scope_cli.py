@@ -97,15 +97,3 @@ def test_archived_still_hidden_by_default_under_practice_scope(tmp_path):
     forensic = _query_epistemic_sources(db, CANONICAL, None, "all", include_archived=True)
     assert "s5" not in {s["id"] for s in default}
     assert "s5" in {s["id"] for s in forensic}
-
-
-def test_sources_check_reads_practice_scoped():
-    """A rot check that skips drifted rows reports a clean corpus it never read."""
-    import inspect
-
-    from empirica.cli.command_handlers import sources_check_commands
-
-    src = inspect.getsource(sources_check_commands._default_list_sources)
-    assert "practice_scope=True" in src, (
-        "sources-check must read practice-scoped — otherwise it certifies sources it never looked at"
-    )
