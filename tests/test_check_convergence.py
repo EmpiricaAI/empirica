@@ -23,7 +23,6 @@ satisfied — a signal whose stated remedy is not the one it wants.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -109,16 +108,16 @@ def test_missing_uncertainty_does_not_raise(monkeypatch):
 
 
 def _deny_message() -> str:
-    """The rush-guard deny string, read from source.
+    """What the rush guard says: a CHECK 11 s after its PREFLIGHT with nothing logged, then a command that changes something."""
+    from tests import test_sentinel_remote_ops_pacing as pacing
 
-    Read rather than executed: the guard is a hook that needs a live session, a
-    populated DB and a real transaction to reach this branch. Pinning the text is
-    what matters — the DEFECT WAS THE TEXT, not the logic.
-    """
-    src = GATE.read_text(encoding="utf-8")
-    match = re.search(r'return \(\s*"deny",\s*(f?"CHECK submitted.*?)\n\s*\)', src, re.DOTALL)
-    assert match, "rush-guard deny message not found — did the branch move?"
-    return match.group(1)
+    cursor, preflight = pacing._rush_cursor(check_offset_s=11)
+    setattr(pacing.sg, "_current_work_type", "code")  # noqa: B010
+    result = pacing.sg._validate_check_record(
+        cursor, "sess", "tx1", preflight, tool_input={"command": pacing._PRAXIC}, tool_name="Bash"
+    )
+    assert pacing._is_deny(result), result
+    return result[1]
 
 
 def test_the_deny_names_the_artifact_condition_not_only_the_clock():
@@ -157,14 +156,17 @@ def test_the_deny_offers_skipping_as_a_legitimate_path():
     assert "not a shortcut" in msg
 
 
-def test_the_predicate_is_still_a_conjunction():
-    """Guard against 'fixing' the message by loosening the condition. A peer
-    described this predicate as wall-clock; it is not, and the artifact half is
+@pytest.mark.parametrize(
+    ("seconds", "findings", "unknowns", "denied"),
+    [(11, 0, 0, True), (11, 1, 0, False), (11, 0, 1, False), (45, 0, 0, False), (45, 1, 1, False)],
+)
+def test_it_takes_both_haste_and_nothing_logged(monkeypatch, seconds, findings, unknowns, denied):
+    """Guard against 'fixing' the message by loosening the condition. A peer described this as a clock; the artifact half is
     what makes the deny satisfiable rather than a waiting game."""
-    src = GATE.read_text(encoding="utf-8")
+    from tests import test_sentinel_remote_ops_pacing as pacing
 
-    assert "if findings == 0 and unknowns == 0:" in src
-    assert "noetic_duration < min_duration" in src
+    cursor, preflight = pacing._rush_cursor(check_offset_s=seconds, n_findings=findings, n_unknowns=unknowns)
+    assert pacing._is_deny(pacing._validate(monkeypatch, cursor, preflight, pacing._PRAXIC, "code")) is denied
 
 
 # ── T3: grounded at open ──────────────────────────────────────────────
@@ -308,15 +310,19 @@ def test_it_fails_CLOSED_when_the_table_is_missing():
     assert gate._has_grounded_claims(_Bare(), "s-1", "tx-1") is False
 
 
-def test_the_no_check_deny_names_the_grounded_at_open_path():
+def test_the_no_check_deny_names_the_grounded_at_open_path(monkeypatch):
     """Mechanism 2, addressed where it is actually read. The old deny said only
     'Run CHECK after investigation', which is why skipping read as omission — at
     the one moment the practitioner is definitely reading, we told them ceremony
     was the only way through."""
-    src = GATE.read_text(encoding="utf-8")
-    match = re.search(r'"deny",\s*\n\s*("No CHECK, and no grounded claims.*?)\n\s*\)', src, re.DOTALL)
-    assert match, "no-CHECK deny message not found"
-    msg = match.group(1)
+    from tests import test_sentinel_remote_ops_pacing as pacing
+
+    cursor, preflight = pacing._rush_cursor(check_offset_s=11)
+    cursor.execute("DELETE FROM reflexes")
+    cursor.execute("CREATE TABLE transaction_claims (session_id, transaction_id, grounding, scope, measured_count)")
+    result = pacing._validate(monkeypatch, cursor, preflight, pacing._PRAXIC, "code")
+    assert pacing._is_deny(result), result
+    msg = result[1]
 
     assert "claims" in msg, "it must name the alternative path"
     assert "by read, or by ran" in msg and "scope and a count" in msg, "and what actually certifies"

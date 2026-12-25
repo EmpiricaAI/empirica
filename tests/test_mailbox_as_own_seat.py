@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import pytest
 
@@ -26,7 +27,7 @@ SEATS = [
 def cortex(tmp_path, monkeypatch):
     """(requests seen: [method, path, seat, body], the state the server answers from)"""
     seen: list[tuple] = []
-    state = {"seats": SEATS, "refuse": False, "practice": "lab"}
+    state: dict[str, Any] = {"seats": SEATS, "refuse": False, "practice": "lab"}
 
     class Server(BaseHTTPRequestHandler):
         def _answer(self, status, body):
@@ -63,7 +64,9 @@ def cortex(tmp_path, monkeypatch):
                 tenants = [{"tenant_slug": "david", "projects": [row]}]
                 return self._answer(200, {"self": {"tenant_slug": "david"}, "org": {"slug": org, "tenants": tenants}})
             if path.endswith("/inbox"):
-                return self._answer(200, {"proposals": [{"id": f"prop_{org}", "title": "t"}], "matched": 1})
+                return self._answer(
+                    200, {"proposals": [{"id": f"prop_{org}", "title": "t"}], **state.get("page", {"matched": 1})}
+                )
             if path.endswith("/propose"):
                 return self._answer(200, {"ok": True, "proposal_id": "prop_new"})
             if self.command == "GET":
@@ -232,3 +235,46 @@ def test_cortexs_mark_decides_what_is_ones_own(cortex, capsys, further):
     state["seats"], state["further"] = [granted], []
     capsys.readouterr()
     assert _run("poll", "--as-org", "nle") == 1 and "not your own" in capsys.readouterr().err
+
+
+# ── a page of the inbox says that it is one ─────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("output", ["json", "human"])
+def test_a_page_says_that_more_is_waiting(cortex, capsys, output):
+    """One of 14 read as "one message": whether everything was answered could not be told."""
+    _seen, state = cortex
+    state["page"] = {"matched": 14, "has_more": True}
+    assert _run("poll", "--limit", "1", "--output", output) == 0
+    out = capsys.readouterr().out
+    if output == "json":
+        said = json.loads(out)
+        assert (said["count"], said["matched"], said["has_more"], said["queried_as"]) == (
+            1,
+            14,
+            True,
+            "empirica.david.lab",
+        )
+        assert "--limit" in said["truncated_hint"]
+    else:
+        assert "14 match" in out and "PAGE" in out
+
+
+def test_a_whole_inbox_and_an_older_cortex_claim_nothing_more(cortex, capsys):
+    _seen, state = cortex
+    state["page"] = {"matched": 1, "has_more": False}
+    assert _run("poll") == 0
+    assert "truncated_hint" not in json.loads(capsys.readouterr().out)
+    state["page"] = {}  # says nothing about how many there are
+    assert _run("poll") == 0
+    assert not {"matched", "has_more", "truncated_hint"} & set(json.loads(capsys.readouterr().out))
+
+
+def test_an_inbox_that_could_not_be_asked_for_is_not_an_empty_one(cortex, capsys):
+    """Cortex answers a name it cannot place with no messages, which looks like no mail."""
+    seen, state = cortex
+    state["practice"] = "another"
+    assert _run("poll") == 1
+    said = json.loads(capsys.readouterr().out)
+    assert said["ok"] is False and "NOT checked" in said["error"] and "proposals" not in said
+    assert not [path for _m, path, _s, _b in seen if path.endswith("/inbox")]

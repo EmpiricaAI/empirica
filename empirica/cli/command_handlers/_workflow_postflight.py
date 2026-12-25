@@ -1055,9 +1055,10 @@ def _calculate_postflight_deltas(logger_instance, vectors, preflight_session_id)
 
                     # TRAJECTORY ISSUE DETECTION: Identify learning patterns in PREFLIGHT->POSTFLIGHT deltas
                     # Note: These are trajectory issues, NOT calibration (which requires grounded evidence)
-                    if key == "know" and delta > 0.2:
-                        do_delta = deltas.get("do", 0)
-                        if do_delta < -0.1:
+                    # Asked at whichever of the two comes last in the payload: `know` nearly always comes first, and `do` was
+                    # not counted yet then.
+                    if key in ("know", "do") and {"know", "do"} <= deltas.keys():
+                        if deltas["know"] > 0.2 and deltas["do"] < -0.1:
                             trajectory_issues.append(
                                 {
                                     "pattern": "know_up_do_down",
