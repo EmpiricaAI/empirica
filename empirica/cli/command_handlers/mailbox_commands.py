@@ -275,31 +275,35 @@ def _own_seat(cortex_url: str, api_key: str, org: str, _http_get: Callable) -> t
     """(the caller's seat in ``org``, "") or (None, why not). ``org`` is an organisation id, the first part of its addresses, or
     the seat's whole ``<org>.<name>``. Cortex takes a seat, never an organisation, and lists the seats a sign-in may use.
 
-    That list also holds seats an admin granted, which can be another person's, and does not say which is which. So an
-    organisation alone means a seat under the caller's own name there; any other has to be named whole."""
+    That list also holds seats an admin granted, which can be another person's. Cortex marks the caller's own (``own``, by the
+    verified sign-in address); a Cortex older than the mark does not, and then the name decides. An organisation alone means
+    the caller's own seat there; any other has to be named whole."""
     status, me = _http_get(f"{cortex_url.rstrip('/')}/v1/users/me", api_key, 10.0)
     if not (200 <= status < 300) or not isinstance(me, dict):
         return None, f"Cortex did not say which seats you have (HTTP {status or 'no answer'})"
-    seats = [s for s in me.get("assumable_seats") or [] if isinstance(s, dict) and s.get("user_id")]
+    listed = [*(me.get("assumable_seats") or []), *(me.get("assumable_seats_further") or [])]
+    seats = [s for s in listed if isinstance(s, dict) and s.get("user_id")]
+    mine = str(me.get("tenant_slug") or "").lower()
     wanted = org.strip().lower()
 
     def address(seat: dict) -> str:
         return str(seat.get("mesh_id_prefix") or "").lower()
 
+    def is_own(seat: dict) -> bool:
+        return seat["own"] is True if "own" in seat else bool(mine) and address(seat).split(".")[-1] == mine
+
     whole = [s for s in seats if wanted and wanted == address(s)]
     there = [s for s in seats if wanted and wanted in (str(s.get("org_id") or "").lower(), address(s).split(".")[0])]
-    found = whole or there
+    found = whole or [s for s in there if is_own(s)] or there
     have = ", ".join(sorted(str(s.get("mesh_id_prefix") or s.get("org_id")) for s in seats)) or "none"
     if len(found) != 1:
         which = "more than one seat" if found else "no seat of yours"
-        note = " (Cortex lists one for each organisation, a seat an admin granted you before your own)" if seats else ""
-        return None, f"{which} matches {org!r}; the seats you may use in other organisations: {have}{note}"
-    mine = str(me.get("tenant_slug") or "").lower()
-    if not whole and (not mine or address(found[0]).split(".")[-1] != mine):
+        return None, f"{which} matches {org!r}; the seats you may use in other organisations: {have}"
+    if not whole and not is_own(found[0]):
         full = found[0].get("mesh_id_prefix") or found[0]["user_id"]
         return (
             None,
-            f"the seat you may use there is {full}, not one under your name; if you mean it, name it whole: --as-org {full}",
+            f"the seat you may use there is {full}, which is not your own; if you mean it, name it whole: --as-org {full}",
         )
     return found[0], ""
 

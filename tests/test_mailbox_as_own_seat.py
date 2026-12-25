@@ -46,7 +46,13 @@ def cortex(tmp_path, monkeypatch):
                 return self._answer(401, {"error": "seat_not_granted"})
             if path == "/v1/users/me":
                 return self._answer(
-                    200, {"user_id": "u-home", "tenant_slug": "david", "assumable_seats": state["seats"]}
+                    200,
+                    {
+                        "user_id": "u-home",
+                        "tenant_slug": "david",
+                        "assumable_seats": state["seats"],
+                        "assumable_seats_further": state.get("further"),
+                    },
                 )
             if path == "/v1/users/me/roster":
                 row = {
@@ -155,9 +161,12 @@ def test_an_organisation_without_a_seat_sends_nothing_and_names_those_there_are(
 
 def test_two_seats_that_match_are_not_guessed_between(cortex, capsys):
     seen, state = cortex
-    state["seats"] = [*SEATS, {"org_id": "org-nle-2", "user_id": "u-easy", "mesh_id_prefix": "nle.dave"}]
-    assert _run("poll", "--as-org", "nle") == 1 and len(seen) == 1
-    assert "more than one seat" in capsys.readouterr().err
+    state["seats"] = [*SEATS, {"org_id": "org-nle-2", "user_id": "u-easy", "mesh_id_prefix": "nle.david"}]
+    for org in ("nle", "nle.david"):  # two organisations whose addresses begin alike
+        assert _run("poll", "--as-org", org) == 1
+        assert "more than one seat" in capsys.readouterr().err
+    assert {path for _m, path, _s, _b in seen} == {"/v1/users/me"}
+    assert _run("poll", "--as-org", "org-nle-2") == 0 and seen[-1][2] == "u-easy"  # the id tells them apart
 
 
 @pytest.mark.parametrize("verb", COMMANDS)
@@ -207,3 +216,19 @@ def test_a_re_run_has_the_same_key_when_the_roster_no_longer_answers(cortex):
     sent = [body for _m, path, _s, body in seen if path.endswith("/propose")]
     assert sent[0]["source_claude"] != sent[1]["source_claude"]
     assert sent[0]["payload"]["idempotency_key"] == sent[1]["payload"]["idempotency_key"]
+
+
+@pytest.mark.parametrize("further", ["assumable_seats", "assumable_seats_further"])
+def test_cortexs_mark_decides_what_is_ones_own(cortex, capsys, further):
+    """Cortex 9d13c54f marks each seat, the person's own first. The mark and not the name: names can differ between organisations, and
+    another person can have the same one."""
+    seen, state = cortex
+    own = {"org_id": "org-nle", "user_id": "u-nle", "mesh_id_prefix": "nle.dave", "own": True}
+    granted = {"org_id": "org-nle", "user_id": "u-easy", "mesh_id_prefix": "nle.david", "own": False}
+    state["seats"] = [own, granted] if further == "assumable_seats" else [own]
+    state["further"] = [granted] if further == "assumable_seats_further" else []
+    assert _run("poll", "--as-org", "nle") == 0 and seen[-1][2] == "u-nle"
+    assert _run("poll", "--as-org", "nle.david") == 0 and seen[-1][2] == "u-easy"
+    state["seats"], state["further"] = [granted], []
+    capsys.readouterr()
+    assert _run("poll", "--as-org", "nle") == 1 and "not your own" in capsys.readouterr().err

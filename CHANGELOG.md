@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `empirica mailbox poll`, `show`, `reply` and `archive` take `--as-org ORG`: act as your own seat in another organisation for that one command. The seat is looked up on Cortex, keeps the rights it has there, is named on stderr, and is never taken from a file or the environment. A seat under another name, which an admin granted you, has to be named whole; without a seat there nothing is asked or sent.
+- `empirica mailbox poll`, `show`, `reply` and `archive` take `--as-org ORG`: act as your own seat in another organisation for that one command. The seat is looked up on Cortex, keeps the rights it has there, is named on stderr, and is never taken from a file or the environment. Another person's seat an admin granted you has to be named whole; without a seat there nothing is asked or sent.
 
 ### Changed
 
