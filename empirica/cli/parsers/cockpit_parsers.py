@@ -82,12 +82,14 @@ def _add_practitioner_group(subparsers):
     """
     root = subparsers.add_parser(
         "practitioner",
-        help="Practitioner presence: write/clear/list (keyed on claude_session_id)",
+        help="Presence of persistent agents: write/clear/list (keyed on claude_session_id)",
     )
     subs = root.add_subparsers(dest="practitioner_action", metavar="action")
 
-    write = subs.add_parser("write", help="Register/heartbeat this practitioner's presence")
-    write.add_argument("--session", required=True, help="claude_session_id (the durable practitioner key)")
+    write = subs.add_parser("write", help="Register/heartbeat this agent's presence")
+    write.add_argument(
+        "--session", required=True, help="claude_session_id (the durable key of the agent's conversation)"
+    )
     write.add_argument("--status", default="active", help="active | idle | paused | blocked (default: active)")
     write.add_argument("--pending-question", dest="pending_question", help="Blocked-reason (emit-and-park signal)")
     write.add_argument(
@@ -115,12 +117,12 @@ def _add_practitioner_group(subparsers):
     write.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     write.add_argument("--verbose", action="store_true", help="Verbose output")
 
-    clear = subs.add_parser("clear", help="Clear this practitioner's presence (session-end)")
+    clear = subs.add_parser("clear", help="Clear this agent's presence (session-end)")
     clear.add_argument("--session", required=True, help="claude_session_id")
     clear.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     clear.add_argument("--verbose", action="store_true", help="Verbose output")
 
-    plist = subs.add_parser("list", help="List live practitioners (optionally scoped to a practice)")
+    plist = subs.add_parser("list", help="List live persistent agents (optionally scoped to a practice)")
     plist.add_argument("--practice", help="Scope to a practice ai_id")
     plist.add_argument(
         "--include-stale", dest="include_stale", action="store_true", help="Include stale (no recent heartbeat)"
@@ -129,7 +131,7 @@ def _add_practitioner_group(subparsers):
     plist.add_argument("--verbose", action="store_true", help="Verbose output")
 
     hb = subs.add_parser("heartbeat", help="Push local presence to cortex's /v1/practitioners/heartbeat")
-    hb.add_argument("--session", help="claude_session_id to emit (default: all local non-stale practitioners)")
+    hb.add_argument("--session", help="claude_session_id to emit (default: all local agents that are not stale)")
     hb.add_argument(
         "--include-stale", dest="include_stale", action="store_true", help="Include stale records when emitting all"
     )

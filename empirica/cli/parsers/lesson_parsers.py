@@ -29,7 +29,7 @@ def add_lesson_parsers(subparsers):
             "purpose, because a lesson that turns out wrong is SUPERSEDED (`--supersedes <id>`) "
             "rather than erased, which keeps the record of having been wrong. That is a good "
             "property for real lessons and it also means a throwaway probe is permanent: two "
-            "practitioners created test rows on the same day without considering it, because "
+            "agents created test rows on the same day without considering it, because "
             "nothing said so before the write.\n\n"
             "Re-using an existing (name, version) is REFUSED (ok: false, code: 'exists') — "
             "the refusal names both designed paths: bump `version` (+ --supersedes so the old "

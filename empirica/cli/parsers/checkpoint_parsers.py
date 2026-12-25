@@ -1770,7 +1770,7 @@ def add_checkpoint_parsers(subparsers):
         choices=["valid", "stale", "superseded", "irrelevant"],
         help=(
             "Record your review of the source after reading it: valid (it holds), stale (aged), superseded (another "
-            "source replaced it) or irrelevant. A review is a practitioner's verdict; sources-check only checks that "
+            "source replaced it) or irrelevant. A review is the reader's verdict; sources-check only checks that "
             "the file is there or the URL answers. sources-check lists the most-cited sources nobody has reviewed."
         ),
     )

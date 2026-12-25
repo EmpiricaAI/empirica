@@ -179,7 +179,7 @@ clients = ClientRepository(db.conn)
 
 There is no `empirica.investigation` module and no plugin registry in the codebase. Add
 investigation tools the way the shipped ones are added: as CLI verbs the
-practitioner calls during the noetic phase, and log what they return with `finding-log` /
+agent calls during the noetic phase, and log what they return with `finding-log` /
 `log-artifacts` so the vectors move on evidence. See Pattern 5 for CLI extensions.
 
 ### Pattern 4: Semantic Memory Extensions

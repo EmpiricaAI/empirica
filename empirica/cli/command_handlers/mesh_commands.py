@@ -621,7 +621,7 @@ def handle_mesh_status_command(args) -> int:
     if not cortex_configured:
         print()
         print("Cortex bridge not configured -- running local-only.")
-        print("Single-tenant multi-practitioner coordination works without cortex.")
+        print("Persistent agents of one tenant can coordinate without cortex.")
         print("For cross-tenant + push-wake + browser triage, see https://getempirica.com")
     return 0
 

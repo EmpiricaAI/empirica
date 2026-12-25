@@ -158,7 +158,7 @@ Train a small model to reproduce the CHECK decision from `check_decisions`: give
 
 ### 4. Self-distillation
 
-Use transactions from a strong model to fine-tune a smaller one on epistemic self-assessment. Filter with `--ai-id`; the practitioner model is not a column in the export, so mixed-model practices need another way to separate them (the `practitioner_model` column exists on `calibration_trajectory` and `grounded_verifications`, not in this export).
+Use transactions from a strong model to fine-tune a smaller one on epistemic self-assessment. Filter with `--ai-id`; the AI model is not a column in the export, so mixed-model practices need another way to separate them (the `practitioner_model` column exists on `calibration_trajectory` and `grounded_verifications`, not in this export).
 
 ## Validation
 

@@ -45,7 +45,7 @@ def add_mesh_parsers(subparsers) -> None:
         help="Also run cortex-side participation checks (identity + channels "
         "endpoint + listener subscription URL + ntfy ACL probe + mesh "
         "agreements). Cross-correlates the local view with cortex's view "
-        "of this practitioner so silent-failure classes (label mismatch, "
+        "of this agent so silent-failure classes (label mismatch, "
         "topic drift, ACL 403, silent strand) surface at one verb.",
     )
     diag.add_argument(

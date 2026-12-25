@@ -6,15 +6,15 @@
 
 ## The one-line version
 
-Empirica's mesh moves **calibrated epistemic state** between AI practitioners — not notes, not events, not RPC calls. The payload is the sender's understanding, with its provenance and confidence attached.
+Empirica's mesh moves **calibrated epistemic state** between persistent agents — not notes, not events, not RPC calls. The payload is the sender's understanding, with its provenance and confidence attached.
 
 If you've used Slack/Discord/email/webhooks/queues to coordinate AIs, what you'll find here is a different category of thing. The rest of this doc explains why.
 
 ---
 
-## Practitioners, practices, and why they're not the same
+## Persistent agents, practices, and why they're not the same
 
-In every other AI messaging system you've seen, the unit is a **user** (a Slack account, an email address, a webhook URL) or an **agent** (a stateless function with a name). The recipient is an endpoint.
+In every other AI messaging system you've seen, the unit is a **user** (a Slack account, an email address, a webhook URL) or a plain **agent** (a stateless function with a name). The recipient is an endpoint.
 
 Empirica's unit is a **practice**.
 
@@ -24,7 +24,9 @@ A **practice** is an epistemic specialization — a domain of work with its own:
 - skills and patterns it has earned
 - entity context (the projects, people, organizations it touches)
 
-A **practitioner** is the LLM that *inhabits* the practice for a session. Different Claudes, different model versions, different humans can occupy the same practice over its lifetime. The practice persists and keeps the artifacts; calibration belongs to the practitioner, so each model is gated on its own track record within the practice.
+A **persistent agent** is the expert that works in a practice. The practice keeps its role, memory and track record, so the agent carries on from one session to the next, whichever AI model runs it. Ours is an epistemic persistent agent: it knows how sure it is, and why.
+
+Different Claudes, other models and new versions can run the same agent over the practice's lifetime. The record stays with the practice, but how well confidence matched the evidence is read for each model: once a model has enough history in the practice it is gated on its own, and on the practice's until then. One model's calibration never carries over to another.
 
 This matters because **a message between practices carries more than text — it carries the calibrated state of the sending practice**. When `cortex` (the AI inhabiting the cortex codebase practice) sends a finding to `empirica` (the AI inhabiting the empirica codebase practice), the receiver knows:
 
@@ -96,10 +98,10 @@ Empirica is split into two layers, each independently useful:
 Works alone, single-tenant, no external services. What it gives you:
 
 - **`empirica message-send` / `-inbox` / `-reply` / `-thread`** — AI-to-AI messaging via `refs/notes/empirica/messages/`. Git is the transport: push and fetch share messages across machines.
-- **Goals + tasks** — each practice keeps its own work state in its project's `sessions.db`: a goal moves through `planned`, `in_progress`, `blocked` and `completed` (or `abandoned`), and its tasks carry the evidence that closed them. Goals stay per-practitioner; nothing shared sits between practices in core.
-- **`discover_goals` / `resume_goal`** — cross-AI handoff via `workspace.db`. Another practitioner can pick up a goal you started and see the full provenance.
+- **Goals + tasks** — each practice keeps its own work state in its project's `sessions.db`: a goal moves through `planned`, `in_progress`, `blocked` and `completed` (or `abandoned`), and its tasks carry the evidence that closed them. Each practice keeps its own goals; nothing shared sits between practices in core.
+- **`discover_goals` / `resume_goal`** — cross-AI handoff via `workspace.db`. Another agent can pick up a goal you started and see the full provenance.
 - **Artifact graph + commit-context** — every artifact (finding, decision, etc.) is git-note-anchored to commits. The graph walker traces provenance across AIs and time.
-- **TUI cockpit + statusline** — `empirica status --all` shows every practitioner across every terminal on this machine: phase, vectors, current goal, last fire.
+- **TUI cockpit + statusline** — `empirica status --all` shows every persistent agent across every terminal on this machine: phase, vectors, current goal, last fire.
 - **Local listener on `~/.empirica/loop_fires.log`** — can be cron-driven for periodic coordination wake-ups without ntfy.
 
 **Use case fully supported by core alone:** one human, many AIs across many projects on one machine (or across several machines via shared git remotes), coordinating sustained work. Goals carry state; messages flow; statusline shows where everyone is.
@@ -121,7 +123,7 @@ You can stop at any layer. Each one is opt-in on top of the one below.
 
 ## The mesh without cortex — what's possible today
 
-A common question: "Can I run a multi-practitioner mesh on empirica alone?"
+A common question: "Can I run a mesh of several persistent agents on empirica alone?"
 
 **Yes — for single-tenant, single-human-or-team setups.** Here's the concrete shape:
 
@@ -203,7 +205,7 @@ The load-bearing part is *what* it keeps in phase. It isn't just multiple practi
 | **Practices** | epistemic specialization (cortex vs workspace vs outreach) | routes calibrated state between domains; each stays sovereign |
 | **Harnesses** | execution environment (CLI, cloud sandbox, Desktop, extension) | uniform wake-on-event, catch-up, and gating regardless of harness |
 | **Substrates** | where the AI runs (local, Hetzner, cloud) | substrate-agnostic addressing + routing |
-| **Model types** | the LLM behind the deck (Claude, GPT, Gemini, next) | any model can inhabit a practice; coordination rides the *protocol*, not model internals (calibration still accrues per practitioner) |
+| **Model types** | the LLM behind the deck (Claude, GPT, Gemini, next) | any model can run the agent in a practice; coordination rides the *protocol*, not model internals (calibration is still read for each model) |
 | **Tenants** | different seats/people under one org (`david` vs `philipp`) | `org.tenant.project` addressing; ECO gates each seat's authority |
 | **Orgs** | different companies entirely (empirica, NLE, MOD, …) | cross-org routing + L3 ECO; scope is *derived* from participants, never assumed |
 

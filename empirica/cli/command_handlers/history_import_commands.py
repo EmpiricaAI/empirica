@@ -63,7 +63,7 @@ def _print_human(result, source, target, apply) -> None:
     if result["kept_in_target"]:
         print(f"   kept (already in this practice, not overwritten): {sum(result['kept_in_target'].values())} rows")
     if result["left_behind"]:
-        print("   left behind (other projects, other practitioners, types not chosen, derived models):")
+        print("   left behind (other projects, other agents, types not chosen, derived models):")
         for name, n in sorted(result["left_behind"].items(), key=lambda kv: -kv[1]):
             print(f"      {name}: {n}")
     if result["not_copied"]:

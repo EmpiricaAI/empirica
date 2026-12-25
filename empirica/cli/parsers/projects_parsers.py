@@ -426,7 +426,7 @@ def _add_history_import_parser(subparsers) -> None:
         help="Copy your local history (artifacts, goals, calibration) from an old practice into this one",
         description=(
             "Copies, never moves. Artifacts go by the old project, whoever wrote them; sessions and calibration only "
-            "for the old practitioner's own sessions, so other practitioners who wrote into the same store keep "
+            "for the old practice's own sessions, so other agents that wrote into the same store keep "
             "theirs. project_id and ai_id are rewritten to this practice's. Ids are kept; a row already here is kept, "
             "not overwritten; a re-run adds nothing. The old store is opened read-only. Previews unless --apply, which "
             "backs up this practice's store first. Derived models (code, concept graph) and git notes are not copied. "

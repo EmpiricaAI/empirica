@@ -326,7 +326,7 @@ def test_command_human_output_renders_table(capsys):
     assert "ai_id" in out  # header
     assert "empirica" in out
     assert "philipp" in out  # peer tenant
-    assert "3 practitioner(s)" in out
+    assert "3 persistent agent(s)" in out
 
 
 def test_command_errors_when_no_cortex_config(capsys):

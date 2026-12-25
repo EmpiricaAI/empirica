@@ -55,7 +55,7 @@ fresh, which picks up a changed timeout or matcher after an upgrade.
 | `ruling-shape.py` | PreToolUse (AskUserQuestion) | Reminder when a single-select question has no `(Recommended)` option; never blocks. Marks a cockpit pane as waiting on a question |
 | `pane-waiting.py` | PermissionRequest, Notification | Marks a cockpit pane as waiting on a permission dialog, and sends a desktop notification when one goes unanswered; never decides |
 | `tool-router.py` | UserPromptSubmit | Suggests a domain agent, skill or workflow for the prompt, from whole-word keywords and the session's vectors |
-| `context-shift-tracker.py` | UserPromptSubmit | Classifies the prompt against the open transaction; keeps practitioner presence fresh; artifact reminders |
+| `context-shift-tracker.py` | UserPromptSubmit | Classifies the prompt against the open transaction; keeps the agent's presence fresh; artifact reminders |
 | `loop-install-pickup.py`, `loop-uninstall-pickup.py`, `listener-install-pickup.py`, `listener-uninstall-pickup.py` | UserPromptSubmit | Surface loop and listener install or removal requests the cockpit wrote |
 | `entity-extractor.py` | PostToolUse (Edit/Write) | Extracts codebase entities from edited files; records the call's outcome |
 | `truncation-legibility.py` | PostToolUse (Bash) | Says so when the output you just read was partial (`head -N` that filled, a paged JSON response) |

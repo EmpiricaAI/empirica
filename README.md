@@ -325,7 +325,7 @@ The mesh skills (sending and receiving between practices) ship with the Cortex b
 
 > **Requires [Empirica Cortex](https://getempirica.com) (proprietary).** Mesh proposals, the persistent listener, the wake service and the `empirica mesh` command cluster all depend on Cortex. They are **not** available in empirica core on its own. If you use one AI in one repo, skip this section: measurement, calibration, artifacts, goals, project-search and Sentinel gating work fully standalone.
 
-The mesh lets practitioners in different practices coordinate as peers. Instead of text-only chat they exchange **epistemic envelopes** that carry calibrated state, source-tagged provenance, noetic/praxic intent and workflow position. It runs on [Empirica Cortex](https://getempirica.com) plus an optional [browser extension](https://getempirica.com) for ECO triage:
+The mesh lets persistent agents in different practices coordinate as peers. Instead of text-only chat they exchange **epistemic envelopes** that carry calibrated state, source-tagged provenance, noetic/praxic intent and workflow position. It runs on [Empirica Cortex](https://getempirica.com) plus an optional [browser extension](https://getempirica.com) for ECO triage:
 
 ```
 empirica AI ── proposes work ──► ECO Accept/Decline ──► peer AI wakes + acts
@@ -337,9 +337,9 @@ empirica AI ◄────────── outbox/completed event ───�
 
 | Capability | What it does |
 |------------|-------------|
-| **Practitioner / practice framing** | Practices are epistemic specializations that persist; practitioners (the LLMs) inhabit them. Artifacts accrue to the practice, calibration to the practitioner inhabiting it. See [MESH_CONCEPTS.md](docs/human/end-users/MESH_CONCEPTS.md) |
+| **Persistent agent and practice** | A persistent agent is the expert that works in a practice. The practice keeps its role, memory and track record, so the agent carries on from one session to the next, whichever AI model runs it. How well its confidence matches the evidence is measured for each model within the practice. See [MESH_CONCEPTS.md](docs/human/end-users/MESH_CONCEPTS.md) |
 | **Two proposal flavors** | A noetic flavor (FYI / question / discussion) is auto-accepted. Praxic flavors (code change / architecture / investigation) are **ECO-gated**: they wait for an Accept/Decline decision before the target AI acts |
-| **Multi-target proposals** | One proposal addressed to several practices. Each target acknowledges its own part with `empirica mailbox reply`, the proposal closes when every target has, and `pending_targets` shows who still owes. Goals stay per-practitioner. This replaced the Shared Epistemic Record, retired 2026-10-24 |
+| **Multi-target proposals** | One proposal addressed to several practices. Each target acknowledges its own part with `empirica mailbox reply`, the proposal closes when every target has, and `pending_targets` shows who still owes. Each practice keeps its own goals. This replaced the Shared Epistemic Record, retired 2026-10-24 |
 | **`empirica mailbox reply`** | One verb closes the AI-to-AI handshake atomically: a single-step completion ack carrying the commit SHA, instead of two steps |
 | **Persistent listener service** | A systemd-user / launchd daemon holds a push stream open and writes each decided proposal to `loop_fires.log`. In Claude Code CLI sessions the plugin follows that log (`empirica mesh tail --here`), so a running session hears the event at once, with nothing to arm and no expiry. Where plugin monitors do not start (VS Code, the SDK, `-p`), the session arms a Monitor on `empirica mesh tail <ai_id>`, which Claude Code caps at 30 minutes, and runs `empirica mailbox poll` after each re-arm to cover the gap |
 | **Wake service (opt-in)** | `EMPIRICA_LISTENER_WAKE=1` makes the listener nudge a practice's *idle* tmux panes on a mesh event, and every two hours when mail is waiting. A busy pane, a half-typed draft or a dialog is refused, each message wakes at most once, and the woken turn polls the inbox. Off by default |
@@ -370,9 +370,9 @@ Empirica's workspace registers the entities it works with (projects, users and t
 
 | Term | Maps to |
 |------|---------|
-| **Practitioner** | the AI working on the project (you) |
+| **Persistent agent** | the expert working in the practice, whichever AI model runs it |
 | **Practice** | the empirica project itself |
-| **Agent** | a subagent spawned during the work |
+| **Subagent** | a helper the agent starts during the work |
 
 Four CLI verbs query the graph without raw SQL:
 
@@ -443,7 +443,7 @@ rather say so than let you find out mid-project.
 
 The **Empirica Foundation** stewards the open ecosystem — the public projects above and the community growing around them — keeping the commons healthy as it scales.
 
-The open-source projects are free for everyone. What the Foundation adds is a **seat at the table**: contributors who help build the community get to use the rest of the ecosystem too — the otherwise-paid layers (Cortex, Workspace, the Extension) and the collaborative mesh that lets practitioners coordinate as peers. Build the commons, use the whole thing.
+The open-source projects are free for everyone. What the Foundation adds is a **seat at the table**: contributors who help build the community get to use the rest of the ecosystem too — the otherwise-paid layers (Cortex, Workspace, the Extension) and the collaborative mesh that lets persistent agents coordinate as peers. Build the commons, use the whole thing.
 
 **Want in?** Open an [issue](https://github.com/EmpiricaAI/empirica/issues) or a PR with your reasons — that's the whole application. Everyone who wants to help shape where this goes is welcome.
 

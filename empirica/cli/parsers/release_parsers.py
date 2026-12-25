@@ -88,12 +88,12 @@ def add_release_parsers(subparsers):
     # Practice context — Ambassador addressbook (Lane 2 of cortex prop_7r5tihxyqr)
     practice_context_parser = subparsers.add_parser(
         "practice-context",
-        help="Ambassador addressbook — project roster as per-practitioner rows with substrate",
+        help="Ambassador addressbook — the persistent agents you can reach, one row each, with substrate",
         description=(
             "Pulls the roster from cortex and projects each "
-            "(tenant, project) seat as a practitioner row with substrate "
+            "(tenant, project) seat as one persistent agent's row with substrate "
             "annotation (cortex|git|local). The substrate field determines "
-            "transport for messaging the practitioner. Used by autonomy's "
+            "transport for messaging the agent. Used by autonomy's "
             "Ambassador to know who exists in the mesh + how to reach them. "
             "Lane 2 of David's Ambassador design-of-record."
         ),

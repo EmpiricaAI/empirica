@@ -441,7 +441,7 @@ def _print_stripped(stripped: str | None) -> None:
     if stripped:
         print(
             f"  ⊖ removed EMPIRICA_INSTANCE_ID={stripped} from the session environment: it made every pane "
-            "started here without its own id run as that practitioner. Running claudes keep the id they "
+            "started here without its own id run as that agent. Running claudes keep the id they "
             "started with; restart any that were started by hand."
         )
 

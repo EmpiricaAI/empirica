@@ -2404,14 +2404,14 @@ def _register_practitioner_with_cortex(output_format: str) -> None:
         reg = register()
     except Exception as e:
         if output_format != "json":
-            print(f"   ⚠️  practitioner registration skipped: {type(e).__name__}")
+            print(f"   ⚠️  agent registration skipped: {type(e).__name__}")
         return
     if output_format == "json":
         return
     if reg["registered"]:
-        print(f"   ✓ practitioner registered with Cortex (harness {reg['body']['harness']})")
+        print(f"   ✓ agent registered with Cortex (harness {reg['body']['harness']})")
     elif reg["reason"] != "not signed in to Cortex":
-        print(f"   ⚠️  practitioner registration: {reg['reason']}")
+        print(f"   ⚠️  agent registration: {reg['reason']}")
 
 
 def _install_listener_service(args, output_format: str, skip: bool = False) -> dict | None:

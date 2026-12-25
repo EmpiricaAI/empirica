@@ -291,7 +291,7 @@ def _cross_org_rows(roster: dict[str, Any], self_ai_id: str | None, seen: set) -
 def _render_human(rows: list[dict[str, Any]]) -> None:
     """Render rows as an aligned table."""
     if not rows:
-        print("(empty roster — no practitioners reachable)")
+        print("(empty roster — no persistent agents reachable)")
         return
 
     headers = ["ai_id", "tenant", "substrate", "role", "domain"]
@@ -304,4 +304,4 @@ def _render_human(rows: list[dict[str, Any]]) -> None:
     print(sep_line)
     for r in rows:
         print("  ".join(str(r.get(h, "")).ljust(widths[h]) for h in headers))
-    print(f"\n{len(rows)} practitioner(s)")
+    print(f"\n{len(rows)} persistent agent(s)")

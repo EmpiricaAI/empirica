@@ -122,7 +122,7 @@ What happens:
 
 Branch creation was the default until 2026-09-28. A verb that reads as
 bookkeeping moved HEAD without saying so, and the next commits landed on a branch
-the practitioner never chose.
+the agent never chose.
 
 ### `empirica goals-complete`
 

@@ -4,7 +4,7 @@
 > `mailbox *` is Cortex's ECO-gated proposal layer. See
 > [Messaging Layers](../../architecture/MESSAGING_LAYERS.md) before assuming you need a server.
 
-> **Reading order tip:** if you haven't yet, start with [MESH_CONCEPTS.md](MESH_CONCEPTS.md) — it explains *why* the mesh works the way it does (practitioner/practice framing, what actually rides the wire between AIs). This doc is the *how*: installing the optional layers on top of core.
+> **Reading order tip:** if you haven't yet, start with [MESH_CONCEPTS.md](MESH_CONCEPTS.md) — it explains *why* the mesh works the way it does (persistent agents and practices, what actually rides the wire between AIs). This doc is the *how*: installing the optional layers on top of core.
 
 **Empirica core works standalone.** Artifacts, goals, calibration, project-search, the sentinel gate, the artifact graph, commit-context, `bd` issue-tracker integration (per-project goal decomposition + ready-work filtering) — all of these run on the local install without any further setup beyond `pip install empirica` and `empirica project-init`. If that's all you need, you're done.
 
@@ -250,7 +250,7 @@ empirica listener resume <listener-name>
 
 Before sending, confirm the exact 3-form for your target. The
 `practice-context` CLI (added 1.11.3) reads your roster from cortex
-and renders each registered practitioner with its `ai_id_mesh` —
+and renders each registered agent with its `ai_id_mesh` —
 the canonical form to put in `target_claudes`:
 
 ```bash
@@ -372,7 +372,7 @@ A reminder, because users sometimes assume the mesh is required:
 - Per-project entity graph (`entity-list`, `entity-walk`, `entity-search`)
 - The commit-context walker
 - The artifact graph + typed edges
-- `bd` issue tracker integration (per-project dependency-graph + ready-work filtering for goal decomposition) — completely separate concept from cross-practitioner coordination
+- `bd` issue tracker integration (per-project dependency-graph + ready-work filtering for goal decomposition) — completely separate concept from coordination between persistent agents
 - Calibration breadcrumbs + the compliance loop
 - The Claude Code plugin (hooks + skills)
 - The TUI cockpit (`empirica cockpit` or `empirica tui`)
@@ -382,7 +382,7 @@ A reminder, because users sometimes assume the mesh is required:
 - Cross-AI proposal pipeline (peer AIs requesting work from each other)
 - ECO trust gating with phone/desktop accept/decline
 - Push delivery of inbox events, and the opt-in wake service for idle sessions
-- Multi-target proposals with per-target acks (the cross-practitioner "is everyone done" primitive; they replaced the retired Shared Epistemic Record)
+- Multi-target proposals with per-target acks (how several agents know "is everyone done"; they replaced the retired Shared Epistemic Record)
 - The Reports tab in the extension (history of closed records only)
 - The System tab (cross-org governance events)
 

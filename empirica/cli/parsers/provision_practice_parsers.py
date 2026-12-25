@@ -19,7 +19,7 @@ def add_provision_practice_parsers(subparsers):
     """Register the ``provision-practice`` verb on the top-level subparsers."""
     p = subparsers.add_parser(
         "provision-practice",
-        help="Create + register a new local practice/practitioner in one command",
+        help="Create + register a new local practice in one command",
         description="""
 Idempotent single-practice onboarding — the local, no-spec.yaml sibling
 of mesh-support's bulk provision-practices.py tool. Safe to re-run: each

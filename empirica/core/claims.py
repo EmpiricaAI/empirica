@@ -746,7 +746,7 @@ def _assumption_text(sources: set[str]) -> str:
     else:
         basis = "hold rates are a prior measured on one project (this practice has too few verdicts of its own), not this practice's data"
     return (
-        f"the claims are independent; {basis}; the verdicts are the practitioner's own, claims never adjudicated (untested) are "
+        f"the claims are independent; {basis}; the verdicts are the agent's own, claims never adjudicated (untested) are "
         "excluded, and the figure is not an externally calibrated probability"
     )
 

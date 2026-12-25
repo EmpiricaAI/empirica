@@ -185,7 +185,7 @@ def check_orphaned_presence() -> Check:
         return Check("Presence coverage", WARN, "", f"could not read presence store: {type(e).__name__}: {e}")
 
     if not live:
-        return Check("Presence coverage", PASS, "no live practitioners")
+        return Check("Presence coverage", PASS, "no live agents")
 
     rc, out, _ = _run(["systemctl", "--user", "list-units", "--type=service", "--no-pager"], timeout=6.0)
     # The WSLg fallback runs listeners as system units (1.20), and the system scope lists without root: read both.
@@ -205,7 +205,7 @@ def check_orphaned_presence() -> Check:
         return Check(
             "Presence coverage",
             SKIP,
-            f"{len(live)} live practitioner(s) — listener units not enumerable here (systemctl --user rc={rc}), coverage NOT checked",
+            f"{len(live)} live agent(s) — listener units not enumerable here (systemctl --user rc={rc}), coverage NOT checked",
             data={"live": len(live)},
         )
     listeners = {
@@ -219,7 +219,7 @@ def check_orphaned_presence() -> Check:
         if practice not in listeners:
             orphans[practice] = orphans.get(practice, 0) + 1
     if not orphans:
-        return Check("Presence coverage", PASS, f"{len(live)} live practitioner(s), all covered")
+        return Check("Presence coverage", PASS, f"{len(live)} live agent(s), all covered")
     detail = ", ".join(f"{k}={v}" for k, v in sorted(orphans.items()))
     return Check(
         "Presence coverage",
@@ -1110,7 +1110,7 @@ def check_tmux_session_identity() -> Check:
 
     from empirica.core.cockpit.launcher.tmux import _tmux, session_identity
 
-    name = "No tmux session hands out a practitioner identity"
+    name = "No tmux session hands out an agent's identity"
     if shutil.which("tmux") is None:
         return Check(name, SKIP, "tmux not installed")
     listing = _tmux("list-sessions", "-F", "#{session_name}")
@@ -1126,7 +1126,7 @@ def check_tmux_session_identity() -> Check:
         WARN,
         f"{walked}; {len(bad)} carry EMPIRICA_INSTANCE_ID in the session environment: "
         + ", ".join(f"{k}={v}" for k, v in bad.items())
-        + ". Any pane started there without its own id runs as that practitioner.",
+        + ". Any pane started there without its own id runs as that agent.",
         "Stop the inheritance (touches no process): `tmux set-environment -t <session> -r EMPIRICA_INSTANCE_ID`, "
         "or run `empirica cockpit refresh --profile <name>`, which does it. A claude already started by hand in "
         "such a session keeps the wrong id until it is restarted.",
