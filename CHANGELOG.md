@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `empirica mailbox poll`, `show`, `reply` and `archive` take `--as-org ORG`: act as your own seat in another organisation for that one command. The seat is looked up on Cortex, named on stderr, and never taken from a file or the environment; without a seat there nothing is asked or sent.
+
 ### Fixed
 
 - `empirica provision-practice --forgejo-owner` no longer reports a backup when the repository does not exist. It asks the server first, wires nothing if there is no answer, says how to create the repository, and reports a first push that failed.

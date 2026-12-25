@@ -52,6 +52,32 @@ def acting_for(instance: str | None):
         _ACTING_FOR.reset(token)
 
 
+_ACTING_AS: contextvars.ContextVar[str | None] = contextvars.ContextVar("empirica_mesh_acting_as", default=None)
+
+
+def acting_as_seat() -> str | None:
+    """The user id of the person's own seat in another organisation that requests are made as; None outside acting_as."""
+    return _ACTING_AS.get()
+
+
+@contextlib.contextmanager
+def acting_as(user_id: str):
+    """Requests inside that use ``auth_headers`` act as the person's seat ``user_id``. Only ever for one command, from its own
+    option: never from a file or the environment, so nothing is sent as another seat by accident."""
+    token = _ACTING_AS.set(user_id)
+    try:
+        yield
+    finally:
+        _ACTING_AS.reset(token)
+
+
+def auth_headers(bearer: str) -> dict[str, str]:
+    """The headers that say who asks: the sign-in, and the seat it acts as when a command chose one. Cortex checks the seat
+    against the person on every request, and logs it."""
+    seat = acting_as_seat()
+    return {"Authorization": f"Bearer {bearer}", **({"X-Cortex-Act-As": seat} if seat else {})}
+
+
 def _org_in(root: Path) -> str | None:
     try:
         import yaml

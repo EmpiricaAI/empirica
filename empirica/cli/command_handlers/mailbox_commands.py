@@ -16,6 +16,7 @@ Implements prop_rau4ymp62fhenavyolejadahtq.
 
 from __future__ import annotations
 
+import functools
 import json
 import sys
 import time
@@ -25,6 +26,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from empirica.core.cortex_capability import annotate_unavailable, unavailable_from_error
+from empirica.core.mesh_endpoint import acting_as, acting_as_seat, auth_headers
 
 
 def _default_resolve_cortex_creds() -> tuple[str | None, str | None]:
@@ -100,7 +102,7 @@ def _default_http_post(url: str, body: dict, api_key: str, timeout: float = 10.0
         data=json.dumps(body).encode("utf-8"),
         method="POST",
         headers={
-            "Authorization": f"Bearer {api_key}",
+            **auth_headers(api_key),
             "Content-Type": "application/json",
         },
     )
@@ -170,7 +172,7 @@ def _default_fetch_parent(cortex_url: str, api_key: str, parent_id: str, timeout
     req = urllib.request.Request(
         url,
         method="GET",
-        headers={"Authorization": f"Bearer {api_key}"},
+        headers=auth_headers(api_key),
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -215,7 +217,7 @@ def _default_http_get(url: str, api_key: str, timeout: float = 10.0) -> tuple[in
     "network unreachable" into one indistinguishable outcome — the shape this whole
     verb exists to stop. Returning the status lets the caller say which happened.
     """
-    req = urllib.request.Request(url, method="GET", headers={"Authorization": f"Bearer {api_key}"})
+    req = urllib.request.Request(url, method="GET", headers=auth_headers(api_key))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
@@ -269,6 +271,56 @@ def _resolve_canonical_ai_id(cortex_url: str, api_key: str, local_ai_id: str | N
     return None
 
 
+def _own_seat(cortex_url: str, api_key: str, org: str, _http_get: Callable) -> tuple[dict | None, str]:
+    """(the caller's own seat in ``org``, "") or (None, why not). ``org`` is an organisation id or the first part of its
+    addresses. Cortex takes a seat, never an organisation, and lists the seats a sign-in may use."""
+    status, me = _http_get(f"{cortex_url.rstrip('/')}/v1/users/me", api_key, 10.0)
+    if not (200 <= status < 300) or not isinstance(me, dict):
+        return None, f"Cortex did not say which seats you have (HTTP {status or 'no answer'})"
+    seats = [s for s in me.get("assumable_seats") or [] if isinstance(s, dict) and s.get("user_id")]
+    wanted = org.strip().lower()
+    names = {
+        id(s): {str(s.get("org_id") or "").lower(), str(s.get("mesh_id_prefix") or "").split(".")[0].lower()}
+        for s in seats
+    }
+    found = [s for s in seats if wanted and wanted in names[id(s)]]
+    if len(found) == 1:
+        return found[0], ""
+    have = ", ".join(sorted(str(s.get("mesh_id_prefix") or s.get("org_id")) for s in seats)) or "none"
+    return (
+        None,
+        f"{'more than one seat' if found else 'no seat of yours'} matches {org!r}; your seats in other organisations: {have}",
+    )
+
+
+def _as_own_seat(verb: str):
+    """``--as-org``: run a mailbox command as the person's own seat in another organisation, for that one command, and say which."""
+
+    def wrap(handler):
+        @functools.wraps(handler)
+        def run(args, **given):
+            org = getattr(args, "as_org", None)
+            if org is None:
+                return handler(args, **given)
+            cortex_url, api_key = (given.get("_resolve_cortex_creds") or _default_resolve_cortex_creds)()
+            if not cortex_url or not api_key:
+                sys.stderr.write(f"mailbox {verb}: no Cortex sign-in on this machine — run `empirica auth login`.\n")
+                return 1
+            seat, why = _own_seat(cortex_url, api_key, org, given.get("_http_get") or _default_http_get)
+            if seat is None:
+                sys.stderr.write(f"mailbox {verb}: {why}. Nothing was asked or sent.\n")
+                return 1
+            sys.stderr.write(
+                f"  acting as your seat {seat.get('mesh_id_prefix') or seat['user_id']} ({seat.get('org_id')})\n"
+            )
+            with acting_as(str(seat["user_id"])):
+                return handler(args, **{**given, "_resolve_cortex_creds": lambda: (cortex_url, api_key)})
+
+        return run
+
+    return wrap
+
+
 def _default_commit_on_remote(sha: str) -> bool | None:
     """True when ``sha`` is on a remote-tracking branch of the repository here, False when it is a commit here that is not,
     None when that cannot be told (no git, not a repository, a commit of another repository)."""
@@ -300,6 +352,7 @@ def _unpushed_refusal(result: str | None, sha: str | None, on_remote: Callable[[
     return None
 
 
+@_as_own_seat("reply")
 def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validation gates + 2 HTTP calls; linear flow is clearer than extracting helpers
     args,
     *,
@@ -356,6 +409,12 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
             # Falling back to the bare slug is not a silent equivalent: the own-proposal guard below compares whole ids and cannot
             # match a bare slug against a canonical one. The fallback is remembered so the guard can refuse the ambiguous case.
             canonical_unresolved = True
+            if acting_as_seat():  # this folder's practice name says nothing about a practice in another organisation
+                sys.stderr.write(
+                    "mailbox reply: your seat there has no practice named like this one. Name the one that answers: "
+                    "--source-claude <org>.<tenant>.<practice>. Nothing was sent.\n"
+                )
+                return 1
             source_claude = _resolve_ai_id()
     if not source_claude:
         sys.stderr.write(
@@ -946,6 +1005,7 @@ def _poll_unresolved_response(args, ai_id: str, direction: str, poll_meta: dict)
     return 1
 
 
+@_as_own_seat("poll")
 def handle_mailbox_poll_command(
     args,
     *,
@@ -1061,6 +1121,7 @@ def handle_mailbox_poll_command(
     return 0
 
 
+@_as_own_seat("show")
 def handle_mailbox_show_command(
     args,
     *,
@@ -1138,6 +1199,7 @@ def _archive_succeeded(status: int, resp) -> bool:
     return resp.get("error") is None and resp.get("ok") is not False
 
 
+@_as_own_seat("archive")
 def handle_mailbox_archive_command(
     args,
     *,

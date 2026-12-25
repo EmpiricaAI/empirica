@@ -64,6 +64,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from empirica.core.loop_scheduler.http_shared import open_url
+from empirica.core.mesh_endpoint import acting_as_seat, auth_headers
 
 logger = logging.getLogger(__name__)
 
@@ -227,7 +228,7 @@ def joined_practice_canonical(cortex_url: str, api_key: str, basename: str, *, t
     req = urllib.request.Request(
         f"{cortex_url.rstrip('/')}/v1/users/me/projects",
         method="GET",
-        headers={"Accept": "application/json", "Authorization": f"Bearer {api_key}"},
+        headers={"Accept": "application/json", **auth_headers(api_key)},
     )
     try:
         with open_url(req, timeout=timeout) as resp:
@@ -278,7 +279,7 @@ def _resolve_canonical_ai_id(
     if "." in basename:
         return basename
 
-    cache_key = (cortex_url, api_key, basename)
+    cache_key = (cortex_url, f"{api_key} {acting_as_seat() or ''}", basename)  # another seat has another roster
     cached = _CANONICAL_AI_ID_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -290,7 +291,7 @@ def _resolve_canonical_ai_id(
         req = urllib.request.Request(
             f"{cortex_url.rstrip('/')}/v1/users/me/roster",
             method="GET",
-            headers={"Accept": "application/json", "Authorization": f"Bearer {api_key}"},
+            headers={"Accept": "application/json", **auth_headers(api_key)},
         )
         with open_url(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8")
@@ -386,7 +387,7 @@ def _fetch_orch(
     req = urllib.request.Request(
         url,
         method="GET",
-        headers={"Authorization": f"Bearer {api_key}"},
+        headers=auth_headers(api_key),
     )
     with open_url(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8")

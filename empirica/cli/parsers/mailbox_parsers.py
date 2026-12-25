@@ -265,4 +265,19 @@ def add_mailbox_parsers(subparsers):
         help="Output format (default: json)",
     )
 
+    named = " Name the practice there with {}, unless it is called like the one here."
+    for verb, who in (
+        (reply, named.format("--source-claude")),
+        (poll, named.format("--ai-id")),
+        (show, ""),
+        (archive, named.format("--ai-id")),
+    ):
+        verb.add_argument(
+            "--as-org",
+            dest="as_org",
+            metavar="ORG",
+            help="Act as your own seat in another organisation (its id, or the first part of its addresses) for this one "
+            "command; the seat is named on stderr." + who,
+        )
+
     return mailbox_root

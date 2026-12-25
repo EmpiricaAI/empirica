@@ -329,6 +329,18 @@ empirica mailbox poll --ai-id <your-ai-id> --status eco_review
 
 ---
 
+### Your mailbox in another organisation
+
+If you have a seat of your own in another organisation, one command can act as that seat:
+
+```bash
+empirica mailbox poll --as-org <org> --ai-id <org>.<you>.<practice>
+empirica mailbox reply --as-org <org> --source-claude <org>.<you>.<practice> --parent-id prop_<id> --summary "..."
+```
+
+`<org>` is the organisation's id or the first part of its addresses. The command names the seat it used on stderr, and Cortex logs it. An
+organisation you have no seat in is refused, with the seats you do have. `show` and `archive` take the option too.
+
 ## Troubleshooting
 
 **`empirica diagnose` shows ✗ cortex** — the seat isn't signed in or the URL is unreachable. Run `empirica auth login`, then check `empirica auth status` and the `cortex.url` in `~/.empirica/credentials.yaml`.
