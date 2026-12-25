@@ -564,7 +564,7 @@ def _wire_forgejo(proj_dir: Path, name: str, owner: str, host: str, dry_run: boo
     if not ok:
         return False, err
     ok, err = _run(["empirica", "sync-push", "--remote", "forgejo"], proj_dir, dry_run, here)
-    return ok, None if ok else f"the remote is wired, but the first push of notes failed: {err}"
+    return ok, None if ok else f"the remote is wired, but the first push of notes failed: {shown(str(err))[:400]}"
 
 
 def _add_to_cockpit_profile(

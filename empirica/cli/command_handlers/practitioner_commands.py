@@ -125,7 +125,7 @@ def handle_practitioner_list_command(args) -> int:
             print(json.dumps({"ok": True, "count": len(rows), "practitioners": rows}, indent=2, default=str))
             return 0
         if not rows:
-            print("(no live practitioners)")
+            print("(no live agents)")
             return 0
         for r in rows:
             stale = " STALE" if r.get("stale") else ""

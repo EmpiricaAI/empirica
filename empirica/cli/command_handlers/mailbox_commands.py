@@ -543,7 +543,9 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
             ",".join(sorted(target_claudes)),
             {
                 "reply_to": parent_id,
-                "send_from": source_claude,  # two seats of one person can answer the same message in the same words
+                # Two seats of one person can answer the same message in the same words. The seat and not the address, which is
+                # shorter when Cortex's roster did not answer: a re-run would then post a second time.
+                **({"seat": acting_as_seat()} if acting_as_seat() else {}),
                 "body_digest": _hl.sha256((summary or "").encode()).hexdigest()[:16],
             },
         )

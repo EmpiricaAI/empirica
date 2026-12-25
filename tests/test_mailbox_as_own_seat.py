@@ -196,3 +196,14 @@ def test_the_same_words_from_two_seats_are_two_replies(cortex):
         assert _run("reply", "--as-org", org, "--target-claudes", "x.y.z") == 0
     keys = [body["payload"]["idempotency_key"] for _m, path, _s, body in seen if path.endswith("/propose")]
     assert keys[0] != keys[1] and keys[0] == keys[2]
+
+
+def test_a_re_run_has_the_same_key_when_the_roster_no_longer_answers(cortex):
+    """The message after an unanswered post says that running it again is safe."""
+    seen, state = cortex
+    for practice in ("lab", "gone"):  # the second time the address cannot be made whole
+        state["practice"] = practice
+        assert _run("reply", "--target-claudes", "x.y.z") == 0
+    sent = [body for _m, path, _s, body in seen if path.endswith("/propose")]
+    assert sent[0]["source_claude"] != sent[1]["source_claude"]
+    assert sent[0]["payload"]["idempotency_key"] == sent[1]["payload"]["idempotency_key"]

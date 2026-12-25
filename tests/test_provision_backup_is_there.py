@@ -78,9 +78,10 @@ def test_a_remote_wired_earlier_to_nothing_is_said(practice):
 def test_a_first_push_that_fails_is_said(practice):
     lab, server, _ran, push = practice
     _git(server, "init", "-q", "--bare", "ada/lab.git")
-    push["ok"] = (False, "remote rejected")
+    token = "tok" + "Zq81kfPw02Xy"
+    push["ok"] = (False, f'{{"remote_url": "https://{token}@git.example/x.git", "error": "remote rejected"}}')
     ok, err = ppc._wire_forgejo(lab, "lab", "ada", str(server), False)
-    assert ok is False and "remote rejected" in (err or "")
+    assert ok is False and err and "remote rejected" in err and token not in err
 
 
 def test_a_dry_run_asks_no_server(practice, monkeypatch):

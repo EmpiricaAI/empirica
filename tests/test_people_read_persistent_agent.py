@@ -4,6 +4,7 @@ columns, routes and files, which other programs use."""
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 from pathlib import Path
 
@@ -34,6 +35,31 @@ def test_no_help_text_says_practitioner():
     texts = list(_texts(create_argument_parser()))
     assert len(texts) > 1000, "the walk no longer reaches the commands"
     assert [where for where, text in texts if re.search("practitioner", TECHNICAL.sub("", text), re.I)] == []
+
+
+def test_no_printed_text_says_practitioner():
+    """Every text in the code but docstrings and what other programs read: the command's name, log prefixes, a column's value."""
+    name = re.compile(
+        r"practitioner (?:<|write|clear|list|heartbeat|model|emitter)|practitioner-(?:presence|heartbeat)|'practitioner'"
+    )
+    said, read = [], 0
+    for path in (ROOT / "empirica").rglob("*.py"):
+        if "migrations" in path.parts:  # what each did to the database, a record
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        nodes = list(ast.walk(tree))
+        owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        firsts = [n.body[0] for n in nodes if isinstance(n, owners) and n.body]
+        docstrings = {id(f.value) for f in firsts if isinstance(f, ast.Expr)}
+        for node in nodes:
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)) or id(node) in docstrings:
+                continue
+            read += 1
+            text = name.sub("", TECHNICAL.sub("", node.value))
+            if " " in text.strip() and re.search(r"\bpractitioners?\b", text, re.I):
+                said.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+    assert read > 20_000, "the scan no longer reads the code"
+    assert said == []
 
 
 def test_no_user_guide_says_practitioner():
