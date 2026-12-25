@@ -99,3 +99,89 @@ def test_only_a_running_conversations_transaction_is_left_alone(practice, monkey
     (home / ".empirica" / "active_work_c2.json").write_text(json.dumps({"project_path": str(practice)}))
     closed = post._close_postflight_transaction("s2")["transaction_id"]
     assert (closed, _status(practice)) == ((None, "open") if running else ("t1", "closed"))
+
+
+# ── the lookup every other command uses ─────────────────────────────────────────────────────────────────────────────
+
+
+def _override(root, value):
+    (root / ".empirica" / "calibration.yaml").write_text(f"thresholds:\n  ready_uncertainty: {value}\n")
+
+
+def test_every_command_finds_the_practice_of_its_conversation(practice):
+    """About 45 callers ask without naming a conversation, and got nothing or the folder they ran in."""
+    assert sr.get_active_project_path() == str(practice)
+    context = sr.get_active_context()
+    assert (context["project_path"], context["claude_session_id"], context["empirica_session_id"]) == (
+        str(practice),
+        "c1",
+        "s1",
+    )
+    assert sr.InstanceResolver.ai_id() == "lab"
+
+
+def test_the_session_is_the_one_filed_for_the_conversation(practice):
+    """With no transaction open; with one, its own session decides."""
+    import sqlite3
+
+    (practice / ".empirica" / "sessions").mkdir()
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("CREATE TABLE sessions (session_id TEXT)")
+    store.execute("INSERT INTO sessions VALUES ('s1')")
+    store.commit()
+    store.close()
+    assert sr.get_active_empirica_session_id() == "s1"
+
+
+def test_a_persons_own_threshold_counts_in_check_and_at_the_gate(practice):
+    from empirica.core.calibration_config import override_thresholds
+
+    _override(practice, 0.61)
+    assert override_thresholds(sr.InstanceResolver.project_path()) == {"ready_uncertainty": 0.61}
+
+
+def test_the_gate_asks_by_the_conversation_the_hook_was_called_for(practice, monkeypatch):
+    """A hook is given the conversation on stdin; its environment need not name one."""
+    import sys
+    from pathlib import Path
+
+    hooks = Path(sr.__file__).parents[1] / "plugins" / "claude-code-integration" / "hooks"
+    monkeypatch.syspath_prepend(str(hooks.parent / "lib"))
+    spec = importlib.util.spec_from_file_location("sentinel_gate_no_terminal", hooks / "sentinel-gate.py")
+    assert spec and spec.loader
+    gate = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "sentinel_gate_no_terminal", gate)
+    spec.loader.exec_module(gate)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
+    asked = []
+    from empirica.core.post_test import dynamic_thresholds as dt
+
+    monkeypatch.setattr(dt, "compute_dynamic_thresholds", lambda **kw: asked.append(kw["ai_id"]) or {})
+    _override(practice, 0.61)
+    monkeypatch.setattr(gate, "_hook_claude_session_id", "c1")
+    assert gate._get_dynamic_thresholds(None) == (gate.KNOW_THRESHOLD, 0.61) and asked == ["lab"]
+    monkeypatch.setattr(gate, "_hook_claude_session_id", None)
+    assert gate._get_dynamic_thresholds(None) == (gate.KNOW_THRESHOLD, gate.UNCERTAINTY_THRESHOLD)
+
+
+def test_standing_in_another_practice_means_that_one(practice, monkeypatch):
+    """The same rule as with a terminal: the folder wins, unless this conversation has work open in its own practice."""
+    other = practice.parent / "other"
+    (other / ".empirica").mkdir(parents=True)
+    (other / ".empirica" / "project.yaml").write_text("ai_id: other\n")
+    monkeypatch.chdir(other)
+    assert sr.get_active_project_path() == str(other)
+    (practice / ".empirica" / "active_transaction.json").write_text(
+        json.dumps({"status": "open", "project_path": str(practice)})
+    )
+    assert sr.get_active_project_path() == str(practice)
+
+
+def test_a_terminals_own_record_still_decides_when_there_is_one(practice, monkeypatch):
+    terminal = practice.parent / "terminal"
+    (terminal / ".empirica").mkdir(parents=True)
+    monkeypatch.setenv("EMPIRICA_INSTANCE_ID", "seat")
+    record = practice.parent / "home" / ".empirica" / "instance_projects" / "seat.json"
+    record.parent.mkdir()
+    record.write_text(json.dumps({"project_path": str(terminal)}))
+    assert sr.get_active_project_path() == str(terminal)

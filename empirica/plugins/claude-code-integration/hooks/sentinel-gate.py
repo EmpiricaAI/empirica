@@ -663,7 +663,7 @@ def _get_dynamic_thresholds(db) -> tuple:
         from empirica.core.calibration_config import override_thresholds
         from empirica.utils.session_resolver import InstanceResolver as R
 
-        _cal_unc = override_thresholds(R.project_path()).get("ready_uncertainty")
+        _cal_unc = override_thresholds(R.project_path(_hook_claude_session_id)).get("ready_uncertainty")
     except Exception:
         _cal_unc = None
     _cal_base = (
@@ -687,7 +687,10 @@ def _get_dynamic_thresholds(db) -> tuple:
         except Exception:
             _model = None
         dt_result = compute_dynamic_thresholds(
-            ai_id=R.ai_id() or "claude-code", db=db, base_thresholds=_cal_base, practitioner_model=_model
+            ai_id=R.ai_id(_hook_claude_session_id) or "claude-code",
+            db=db,
+            base_thresholds=_cal_base,
+            practitioner_model=_model,
         )
         if dt_result.get("source") == "dynamic":
             noetic = dt_result.get("noetic", {})

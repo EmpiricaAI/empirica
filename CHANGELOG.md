@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - When a server redirects a request to another server, the Cortex sign-in, the seat acted as, cookies and API keys are no longer sent along. Python's `urllib` does send them. No case of it happening is known.
 
+### Fixed
+
+- In a Claude Code session with no terminal, every command now finds the practice of its conversation, as PREFLIGHT and POSTFLIGHT do since 1.20.5. The others acted on the folder they ran in, or on nothing: CHECK and the Sentinel ignored a person's own thresholds there and read the calibration of `claude-code` instead of the practice's.
+
 ## [1.20.6] - 2026-12-25
 
 ### Highlights

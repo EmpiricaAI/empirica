@@ -1318,6 +1318,15 @@ def _cwd_project_override(instance_path: str) -> "str | None":
     return None
 
 
+def _practice_of_conversation(claude_session_id: str | None) -> "str | None":
+    """The project path SessionStart filed for a conversation (active_work_<id>.json), or None."""
+    if not claude_session_id:
+        return None
+    data = _read_json_file_safe(Path.home() / ".empirica" / f"active_work_{claude_session_id}.json")
+    path = data.get("project_path") if isinstance(data, dict) else None
+    return path if isinstance(path, str) and path else None
+
+
 def get_active_project_path(claude_session_id: str | None = None) -> "str | None":
     """Get the active project path for the current instance.
 
@@ -1327,7 +1336,8 @@ def get_active_project_path(claude_session_id: str | None = None) -> "str | None
     Priority chain:
     -1. CWD when EMPIRICA_CWD_RELIABLE=true (caller verified CWD is the project root)
     0. instance_projects/{instance_id}.json - AUTHORITATIVE (updated by hooks AND project-switch CLI)
-    1. active_work_{claude_session_id}.json - fallback (only hooks can update, not CLI)
+    1. active_work_{claude_session_id}.json - fallback (only hooks can update, not CLI); without the argument, the one of
+       the conversation this process runs in
     2. active_work.json - generic fallback (written by project-switch and session-init)
 
     Rationale: instance_projects is updated by BOTH hooks (session-init, post-compact)
@@ -1403,6 +1413,14 @@ def get_active_project_path(claude_session_id: str | None = None) -> "str | None
     if active_work_path:
         logger.debug(f"get_active_project_path: from active_work_{claude_session_id}: {active_work_path}")
         return active_work_path
+
+    # Not asked for a conversation, and no terminal names a practice: the conversation this process runs in, as
+    # read_active_transaction_full does. Without it every command in such a session acted on the folder it ran in, or on nothing.
+    if claude_session_id is None:
+        own_path = _practice_of_conversation(get_claude_session_id())
+        if own_path:
+            logger.debug(f"get_active_project_path: from this conversation's active_work: {own_path}")
+            return _cwd_project_override(own_path) or own_path
 
     # Priority 2: Generic active_work.json — HEADLESS MODE ONLY. In interactive
     # mode, instance_projects + active_work_{uuid} handle everything; the generic
@@ -2065,6 +2083,10 @@ def _collect_session_sources(claude_session_id: str | None) -> list[tuple]:
     if tty_session:
         sources.append((tty_session, "tty_session"))
     if is_headless():
+        own = get_claude_session_id() if claude_session_id is None else None  # the conversation this process runs in
+        data = _read_json_file_safe(Path.home() / ".empirica" / f"active_work_{own}.json") if own else None
+        if isinstance(data, dict):
+            sources.append((data, "active_work of this conversation (headless)"))
         generic_work = Path.home() / ".empirica" / "active_work.json"
         if generic_work.exists():
             data = _read_json_file_safe(generic_work)
@@ -2590,7 +2612,11 @@ def get_active_context(claude_session_id: str | None = None) -> dict:
                 _supplement_context(context, data, include_claude_session=True)
                 logger.debug("get_active_context: supplemented from instance_projects (P1)")
 
-    # Priority 2: Active work file by Claude session_id
+    # Priority 2: Active work file by Claude session_id; without the argument, of the conversation this process runs in
+    if claude_session_id is None and not context["claude_session_id"] and not context["project_path"]:
+        claude_session_id = get_claude_session_id()
+        if _practice_of_conversation(claude_session_id):
+            context["claude_session_id"] = claude_session_id
     if claude_session_id and (not context["empirica_session_id"] or not context["project_path"]):
         active_work_file = Path.home() / ".empirica" / f"active_work_{claude_session_id}.json"
         if active_work_file.exists():
