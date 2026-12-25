@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- When a server redirects a request to another server, the Cortex sign-in, the seat acted as, cookies and API keys are no longer sent along. Python's `urllib` does send them. No case of it happening is known.
+- When a server redirects a request to another server, only headers such as the accepted formats go along: no sign-in, seat, cookie, key, source title or project id. Python's `urllib` sends them all. No case of it happening is known.
 
 ### Fixed
 

@@ -1,10 +1,13 @@
 """A sign-in stays with the server it was meant for (goal ad84ab0b).
 
 ``urllib`` follows a redirect with every header of the first request, so a server that answered with a redirect to another host had the
-Cortex sign-in sent there. curl, browsers and ``requests`` drop it; so does this process once it has read any credential.
+Cortex sign-in sent there. Browsers and ``requests`` drop it; so does this process once it has read any credential.
 
 It changes the one method all of urllib's openers share, not each of core's 60 calls: a new call is covered without knowing about it,
 and so is one that brings its own SSL context, which an installed opener would miss.
+
+Not covered: a handler of one's own that overrides ``redirect_request`` without calling the parent's. Core defines none, and
+tests/test_the_sign_in_stays_home.py fails if one appears. ``requests`` and ``httpx`` drop only ``Authorization`` by themselves.
 """
 
 from __future__ import annotations
@@ -13,9 +16,19 @@ import threading
 import urllib.parse
 import urllib.request
 
-#: Headers that say who asks. Compared without regard to case: urllib stores ``X-cortex-act-as``.
-CREDENTIAL_HEADERS = frozenset(
-    {"authorization", "proxy-authorization", "cookie", "x-cortex-act-as", "x-api-key", "api-key", "x-ntfy-token"}
+#: All that goes along to another server. A list of what may, not of what may not: a header nobody thought of is kept back, and so
+#: are the ones that only describe a source or a project (security's review, 2026-12-25).
+HARMLESS_HEADERS = frozenset(
+    {
+        "accept",
+        "accept-charset",
+        "accept-encoding",
+        "accept-language",
+        "content-length",
+        "content-type",
+        "range",
+        "user-agent",
+    }
 )
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _LOCK = threading.Lock()
@@ -49,7 +62,7 @@ def keep_credentials_home() -> None:
             new = original(self, req, fp, code, msg, headers, newurl)
             if new is not None and not same_server(req.full_url, newurl):
                 for held in (new.headers, new.unredirected_hdrs):
-                    for name in [n for n in held if n.lower() in CREDENTIAL_HEADERS]:
+                    for name in [n for n in held if n.lower() not in HARMLESS_HEADERS]:
                         del held[name]
             return new
 

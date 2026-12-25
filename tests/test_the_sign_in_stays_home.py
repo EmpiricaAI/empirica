@@ -4,6 +4,7 @@ Real servers on this machine: ``home`` is where the sign-in belongs, ``other`` i
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 import threading
@@ -19,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SECRET = {
     "Authorization": "Bearer made-up",
     "X-Cortex-Act-As": "u-1",
+    "X-Auth-Token": "t",
+    "X-Source-Title": "private",
     "Cookie": "a=b",
     "X-Api-Key": "k",
     "Accept": "text/plain",
@@ -74,10 +77,8 @@ def test_no_credential_arrives_at_another_server(servers, code):
     _ask(f"{home}/away/{code}")
     assert got[f"/away/{code}"]["authorization"] == "Bearer made-up"
     landed = got["/landed-away"]
-    assert (
-        not {"authorization", "x-cortex-act-as", "cookie", "x-api-key"} & set(landed)
-        and landed["accept"] == "text/plain"
-    )
+    sent_by_us = {k.lower() for k in SECRET}
+    assert sent_by_us & set(landed) == {"accept"} and landed["accept"] == "text/plain"
 
 
 def test_a_redirect_on_the_same_server_still_signs_in(servers):
@@ -147,3 +148,41 @@ def test_calling_it_again_changes_nothing():
 )
 def test_what_counts_as_the_same_server(first, second, same):
     assert same_server(first, second) is same
+
+
+def test_a_local_token_is_covered_without_the_loader(servers, tmp_path):
+    """The local server's token comes from the environment, and nothing in that process reads the credentials file."""
+    home, _other, got = servers
+    code = f"""import sys, urllib.request
+from empirica.core.mesh_endpoint import _local_token, auth_headers
+if sys.argv[1] == "token": headers = {{"Authorization": "Bearer " + _local_token()}}
+else: headers = auth_headers("made-up")
+urllib.request.urlopen(urllib.request.Request("{home}/away/302", headers=headers), timeout=5).read()
+assert "empirica.config.credentials_loader" not in sys.modules"""
+    env = {
+        "HOME": str(tmp_path),
+        "PATH": "/usr/bin:/bin",
+        "PYTHONPATH": str(ROOT),
+        "no_proxy": "*",
+        "EMPIRICA_LOCAL_TOKEN": "made-up",
+    }
+    for way in ("token", "headers"):
+        got.clear()
+        done = subprocess.run(
+            [sys.executable, "-c", code, way], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=60
+        )
+        assert done.returncode == 0, done.stderr[-400:]
+        assert got["/away/302"]["authorization"] == "Bearer made-up" and "authorization" not in got["/landed-away"]
+
+
+def test_core_defines_no_redirect_handler_of_its_own():
+    """One that overrides redirect_request without calling the parent's would go around all of this."""
+    own = []
+    for path in (ROOT / "empirica").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "RedirectHandler" not in text:
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.ClassDef) and any("RedirectHandler" in ast.unparse(base) for base in node.bases):
+                own.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+    assert own == []

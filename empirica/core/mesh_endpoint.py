@@ -71,9 +71,17 @@ def acting_as(user_id: str):
         _ACTING_AS.reset(token)
 
 
+def _keep_home() -> None:
+    """This module can hand out a token without the credentials loader, which does the same."""
+    from empirica.config.credential_redirects import keep_credentials_home
+
+    keep_credentials_home()
+
+
 def auth_headers(bearer: str) -> dict[str, str]:
     """The headers that say who asks: the sign-in, and the seat it acts as when a command chose one. Cortex checks the seat
     against the person on every request, and logs it."""
+    _keep_home()
     seat = acting_as_seat()
     return {"Authorization": f"Bearer {bearer}", **({"X-Cortex-Act-As": seat} if seat else {})}
 
@@ -225,6 +233,7 @@ def configured_local_token(*, strict: bool = False) -> str | None:
 
 def _local_token() -> str:
     """The token the local server checks, when one is configured; otherwise any bearer passes and "local" is sent."""
+    _keep_home()
     return configured_local_token() or "local"
 
 
