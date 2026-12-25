@@ -753,9 +753,9 @@ def _practice_root() -> Path | None:
         store = Path(get_session_db_path()).resolve()
         # By the .empirica folder and not by the practice's: a worktree links to that of the main checkout
         own = next((p for p in named if (p / ".empirica").resolve() == store.parents[1]), None)
-        if own or not named:
-            return own
-        chosen = [os.environ.get(v) for v in ("EMPIRICA_SESSION_DB", "EMPIRICA_DATA_DIR")]
+        if own or not named or (store.parents[2] / ".empirica" / "project.yaml").exists():
+            return own  # the last: the store of another practice, whatever variable names it
+        chosen = [os.environ.get(v) for v in ("EMPIRICA_SESSION_DB", "EMPIRICA_DATA_DIR", "EMPIRICA_WORKSPACE_ROOT")]
         elsewhere = [Path(v).expanduser().resolve() for v in chosen if v]
         # A store a person put elsewhere names no folder; the session or the place says whose it is
         return named[0] if any(e == store or e in store.parents for e in elsewhere) else None
@@ -763,15 +763,22 @@ def _practice_root() -> Path | None:
         return None
 
 
-def _may_apply(root: Path | None) -> bool:
+def _may_apply(root: Path | None, project_id: str | None = None) -> bool:
     """Whether ``--apply`` would change the practice at ``root`` with its own files. source-update finds a relative path through
-    the session, or in the folder it runs in when no session is on file; both have to be that practice."""
+    the session, or, with none on file, from the repository or folder it runs in; all of them have to be that practice. So has
+    a ``project_id`` a person gave: it labels the report and does not choose the store."""
     if root is None:
         return False
     from empirica.utils.session_resolver import InstanceResolver as _R
 
-    acts_in = Path(_R.project_path() or Path.cwd())
-    return acts_in.resolve() == root.resolve()
+    if project_id and project_id != _R.project_id_from_db(str(root)):
+        return False
+    session = _R.project_path()
+    acts_in = [Path(session)] if session else [Path.cwd()]
+    if not session:
+        top = _git_lines(Path.cwd(), "rev-parse", "--show-toplevel")
+        acts_in += [Path(top[0])] if top else []
+    return all(place.resolve() == root.resolve() for place in acts_in)
 
 
 def _check_local_sources(sources: list[dict], project_root: Path | None, verdicts: dict):
@@ -936,7 +943,11 @@ def handle_sources_check_command(
         )
         return 1
 
-    if getattr(args, "apply", False) and _project_root is None and not _may_apply(_practice_root()):
+    if (
+        getattr(args, "apply", False)
+        and _project_root is None
+        and not _may_apply(_practice_root(), getattr(args, "project_id", None))
+    ):
         sys.stderr.write(
             "sources-check: --apply changes sources, and from here it could take the files of another practice. Run it in a session "
             "of the practice, or in its root folder. Without --apply it reports what it finds.\n"

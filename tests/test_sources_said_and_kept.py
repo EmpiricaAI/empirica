@@ -252,3 +252,39 @@ def test_a_store_a_person_put_elsewhere_belongs_to_the_practice_at_hand(two_prac
     assert _practice_root() is None  # nobody said it should be there
     monkeypatch.setenv(variable, str(a.parent / value))
     assert _practice_root() == a
+
+
+@pytest.mark.parametrize("variable", ["EMPIRICA_SESSION_DB", "EMPIRICA_DATA_DIR", "EMPIRICA_WORKSPACE_ROOT"])
+def test_a_variable_that_names_another_practices_store_does_not_make_it_ones_own(two_practices, monkeypatch, variable):
+    from empirica.cli.command_handlers.sources_check_commands import _practice_root
+
+    a, _b, say = two_practices
+    say("a", "b", "b")
+    named = {
+        "EMPIRICA_SESSION_DB": ".empirica/sessions/sessions.db",
+        "EMPIRICA_DATA_DIR": ".empirica",
+        "EMPIRICA_WORKSPACE_ROOT": ".",
+    }
+    monkeypatch.setenv(variable, str(a / named[variable]))
+    assert _practice_root() is None
+
+
+def test_apply_is_not_given_another_project_or_an_outer_repository(two_practices, monkeypatch):
+    import subprocess
+
+    from empirica.cli.command_handlers.sources_check_commands import _may_apply
+    from empirica.utils import session_resolver as sr
+
+    a, b, say = two_practices
+    say("b", "b", "b")
+    monkeypatch.setattr(
+        sr.InstanceResolver, "project_id_from_db", staticmethod(lambda path: {str(a): "id-a", str(b): "id-b"}[path])
+    )
+    assert _may_apply(b) and _may_apply(b, "id-b") and not _may_apply(b, "id-a")
+    say("b", None, "b")
+    monkeypatch.chdir(b)
+    assert _may_apply(b)
+    subprocess.run(["git", "init", "-q", str(b.parent)], check=True)  # b lies inside another repository
+    assert not _may_apply(b)
+    subprocess.run(["git", "init", "-q", str(b)], check=True)
+    assert _may_apply(b)
