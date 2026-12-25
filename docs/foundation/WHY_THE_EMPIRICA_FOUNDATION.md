@@ -40,7 +40,7 @@ substrate enforces grounded provenance **at the point of authorship**:
 - **calibration vectors captured at the moment of belief** — the prior/posterior
   pair is recorded when the prediction is made and when it resolves, so the
   divergence is real, not back-filled;
-- **immutable, canonical practitioner identity** — every trace is attributable to
+- **immutable, canonical identity for each persistent agent** — every trace is attributable to
   a stable author.
 
 The consequence is the load-bearing line:
@@ -87,7 +87,7 @@ of the work (Goodhart). So measurement never gates — it **assists.**
 
 What the system *measures* is **contribution health** — quantity *and* quality,
 at a scale no human reviewer could track by hand (sustained calibration
-trajectory; grounded-verified artifact production; cross-practitioner
+trajectory; grounded-verified artifact production; cross-agent
 reciprocity; governance participation). These signals **surface the free-rider
 tail and inform the human deciders — they do not decide.** AI measures; humans
 judge. That division is the whole point: it keeps the calibration substrate
@@ -126,7 +126,7 @@ well-precedented in open source (Python's and Linux's BDFL models) — a structu
 that demonstrably works *and* has had governance critiques worth being honest
 about, which is exactly why it is named rather than hidden.
 
-## 6. The convergence — the foundation governs itself the way the substrate governs the practitioner
+## 6. The convergence — the foundation governs itself the way the substrate governs the persistent agent
 
 The deepest coherence is that this is not four separate ideas. It is **one
 discipline applied at four layers:**
@@ -144,7 +144,7 @@ decided (praxic), public articulation states what is claimed (noetic) — all of
 audit-trailed.
 
 > **The foundation governs itself the same way the substrate governs each
-> practitioner: measurement informs, humans decide, everything is traceable.**
+> persistent agent: measurement informs, humans decide, everything is traceable.**
 
 That self-similarity is the tell that the model is honest rather than convenient.
 The rationale isn't asserting a governance ideal it hopes to live up to — it is

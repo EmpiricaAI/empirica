@@ -25,7 +25,7 @@ part of it has to be read at session start to be useful.
 | Sending to or receiving from a peer | `/cortex-mailbox-send`, `/cortex-mailbox-poll` (Cortex bundle) |
 
 **Already in the system prompt, do not look for it here:** what counts as done and "CHECK certifies, it does not unlock" (THINKING
-PHASES), the transaction rules (TRANSACTION DISCIPLINE), what needs CHECK (NOETIC FIREWALL), the practice, practitioner and agent
+PHASES), the transaction rules (TRANSACTION DISCIPLINE), what needs CHECK (NOETIC FIREWALL), the practice, persistent agent and subagent
 definitions (IDENTITY), and the mesh obligations (PROACTIVE BEHAVIORS).
 
 ## The core principle

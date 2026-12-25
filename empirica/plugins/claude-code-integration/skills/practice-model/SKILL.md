@@ -12,7 +12,7 @@ Load it when the answer to "where does this belong, and as whom am I acting" is 
 
 ## The practice model
 
-The prompt's IDENTITY section defines practice, practitioner and agent; the unit of identity is the practice, not the LLM, the
+The prompt's IDENTITY section defines practice, persistent agent and subagent; the unit of identity is the practice, not the LLM, the
 directory or the conversation. Two more terms matter here: a **client / contact** is an entity the practice serves, and an
 **engagement** is a scoped piece of work for one. The identity and status of both live in `crm-mcp`, not in `entity_registry`.
 

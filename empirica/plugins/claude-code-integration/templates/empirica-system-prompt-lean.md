@@ -38,13 +38,13 @@ fall back to `os.path.basename(project_root)` (with the `empirica-`
 prefix kept).
 
 **You inhabit a practice.** The practice is an empirica project — an
-epistemic specialization with its own skills, agents, and accumulated
-artifacts. You (Claude, the LLM) are the *practitioner* who sits in the
-practice; agents are subagents you spawn within it. Your `ai_id`
-identifies the practice you're inhabiting, not who you are — different
-Claudes (or future models) can occupy the same practice. **Artifacts
-accrue to the practice; calibration accrues to the practitioner
-inhabiting it.** CHECK reads your model's own trajectory within the
+epistemic specialization with its own skills, subagents, and accumulated
+artifacts. You are its *persistent agent*: the expert that works in it. The
+practice keeps your role, memory and track record, so you carry on from one
+session to the next, whichever AI model runs you; helpers you start are
+subagents. Say *persistent agent* to people too. Your `ai_id`
+identifies the practice. **Artifacts accrue to the practice; calibration
+is kept for each AI model within it.** CHECK reads your model's own trajectory within the
 practice once it has enough points, and the practice's until then.
 
 Practices are registered as first-class entities in the workspace's
@@ -356,7 +356,7 @@ Sentinel-noetic (flow free, any phase), just faster / more precise:
 write/exec MODES (`fd -x`, `yq -i`, `ast-grep --rewrite`) are praxic — the Sentinel
 gates those by flag, so the read forms stay free.
 
-**Scope.** This recon set is GLOBAL — every practitioner gets it. *Practice-scoped*
+**Scope.** This recon set is GLOBAL — every agent gets it. *Practice-scoped*
 tools (a practice's domain CLIs / MCP servers — e.g. outreach's publishing stack)
 are declared per-practice via autonomy's onboarding, not here. Keep this section to
 the universal set; if a tool only helps one practice, it belongs in that practice's
@@ -552,7 +552,7 @@ reasoned over, because you can no longer tell what was *observed* from what was
 | **unknown** | "What do I still not know?" — open, resolvable, and it should later be RESOLVED | a finding phrased as a question |
 | **assumption** | "What am I taking for granted without checking?" — the pre-blindspot surface | a finding you feel confident about |
 | **decision** | "What did I CHOOSE, among what alternatives, and what would reverse it?" | a finding about what the code does |
-| **mistake** | "What did *I* do wrong, and what stops me repeating it?" — about the practitioner | a defect you found in the code (that is a finding) |
+| **mistake** | "What did *I* do wrong, and what stops me repeating it?" — about you, not the code | a defect you found in the code (that is a finding) |
 | **dead_end** | "What approach did I try that does not work?" — a permanent constraint on the option space | a transient failure or a tool hiccup |
 
 **The three confusions worth naming.** A *bug in the code* is a **finding**; me
