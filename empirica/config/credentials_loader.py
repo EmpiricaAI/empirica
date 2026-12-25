@@ -226,6 +226,11 @@ class CredentialsLoader:
 
     def _load_credentials(self):
         """Load credentials from config file or fallback to dotfiles"""
+        # Before anything here is handed out. Imported now and not at the top: it brings urllib.request, which a process that
+        # never reads a credential does not need.
+        from empirica.config.credential_redirects import keep_credentials_home
+
+        keep_credentials_home()
         config_file = self._find_config_file()
         # Recorded BEFORE parsing: a file that fails to parse is still the file
         # this cache came from, so fixing it (a new mtime) triggers a retry
