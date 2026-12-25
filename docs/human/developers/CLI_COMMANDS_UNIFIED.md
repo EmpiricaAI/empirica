@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.5
-**Generated:** 2026-12-24 23:40:23 UTC
+**Framework version:** 1.20.6
+**Generated:** 2026-12-25 15:19:00 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -1270,7 +1270,7 @@ Re-fetch a source and recompute its content identity (content_hash / size / mime
 - `--reason` — optional
   With --delete-snapshot: who asked, and why
 - `--review` — optional · type=`choice` · choices={valid, stale, superseded, irrelevant}
-  Record your review of the source after reading it: valid (it holds), stale (aged), superseded (another source replaced it) or irrelevant. A review is a practitioner's verdict; sources-check only checks that the file is there or the URL answers. sources-check lists the most-cited sources nobody has reviewed.
+  Record your review of the source after reading it: valid (it holds), stale (aged), superseded (another source replaced it) or irrelevant. A review is the reader's verdict; sources-check only checks that the file is there or the URL answers. sources-check lists the most-cited sources nobody has reviewed.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag
@@ -1659,7 +1659,7 @@ Emit the bootstrap context payload (schema v2) — three-circle artifact graph
 
 #### `empirica practice-context`
 
-Ambassador addressbook — project roster as per-practitioner rows with substrate
+Ambassador addressbook — the persistent agents you can reach, one row each, with substrate
 
 **Arguments:**
 
@@ -1776,7 +1776,7 @@ Unregister a project from Cortex (soft archive by default; --purge to hard-delet
 
 #### `empirica provision-practice`
 
-Create + register a new local practice/practitioner in one command
+Create + register a new local practice in one command
 
 **Arguments:**
 
@@ -1803,7 +1803,7 @@ Create + register a new local practice/practitioner in one command
 - `--substrate` — optional
   Substrate value written to project.yaml: cortex, git or local (default: local with --no-cortex, else cortex)
 - `--forgejo-owner` — optional
-  If set, wire a forgejo backup remote under this owner (git remote add + sync-config + sync-push)
+  If set, wire a forgejo backup remote under this owner (git remote add + sync-config + sync-push). The repository must exist: `forgejo-publish` creates one
 - `--forgejo-host` — optional
   Forgejo SSH remote for the backup, e.g. ssh://git@host:port. Falls back to the EMPIRICA_FORGEJO_HOST env var; required when --forgejo-owner is set (no built-in default).
 - `--no-cortex` — optional · flag
@@ -3662,18 +3662,18 @@ Re-stamp an instance's captured pid from its live process (fixes stale pid after
 
 #### `empirica practitioner`
 
-Practitioner presence: write/clear/list (keyed on claude_session_id)
+Presence of persistent agents: write/clear/list (keyed on claude_session_id)
 
 **Subcommands:**
 
 ##### `empirica practitioner write`
 
-Register/heartbeat this practitioner's presence
+Register/heartbeat this agent's presence
 
 **Arguments:**
 
 - `--session` — **required**
-  claude_session_id (the durable practitioner key)
+  claude_session_id (the durable key of the agent's conversation)
 - `--status` — optional · default=`active`
   active | idle | paused | blocked (default: active)
 - `--pending-question` — optional
@@ -3698,7 +3698,7 @@ Register/heartbeat this practitioner's presence
 
 ##### `empirica practitioner clear`
 
-Clear this practitioner's presence (session-end)
+Clear this agent's presence (session-end)
 
 **Arguments:**
 
@@ -3712,7 +3712,7 @@ Clear this practitioner's presence (session-end)
 
 ##### `empirica practitioner list`
 
-List live practitioners (optionally scoped to a practice)
+List live persistent agents (optionally scoped to a practice)
 
 **Arguments:**
 
@@ -3733,7 +3733,7 @@ Push local presence to cortex's /v1/practitioners/heartbeat
 **Arguments:**
 
 - `--session` — optional
-  claude_session_id to emit (default: all local non-stale practitioners)
+  claude_session_id to emit (default: all local agents that are not stale)
 - `--include-stale` — optional · flag
   Include stale records when emitting all
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
@@ -3778,6 +3778,8 @@ Atomic propose + complete in one call — fixes the AI ack-discipline gap (skip 
   Close the parent but do NOT archive it. Default behaviour archives the parent after close to keep your inbox view focused on un-actioned work. Use --no-archive when you want the parent to stay visible in audit / status=accepted polls.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json)
+- `--as-org` — optional
+  Act as your own seat in another organisation (its id, or the first part of its addresses), with the rights that seat has, for this one command; the seat is named on stderr. Name the practice there with --source-claude, unless it is called like the one here.
 
 
 ##### `empirica mailbox send`
@@ -3822,6 +3824,8 @@ Poll your cortex mesh inbox (or --outbox) — a CLI receive path so tool-aggrega
   Include per-proposal related_goals[] semantic hints (default off — faster polls)
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json)
+- `--as-org` — optional
+  Act as your own seat in another organisation (its id, or the first part of its addresses), with the rights that seat has, for this one command; the seat is named on stderr. Name the practice there with --ai-id, unless it is called like the one here.
 
 
 ##### `empirica mailbox show`
@@ -3834,6 +3838,8 @@ Show one proposal's full body — GET /v1/orchestration/<id>
   Proposal id (prop_…) to fetch
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json)
+- `--as-org` — optional
+  Act as your own seat in another organisation (its id, or the first part of its addresses), with the rights that seat has, for this one command; the seat is named on stderr.
 
 
 ##### `empirica mailbox archive`
@@ -3847,9 +3853,11 @@ Archive a proposal (soft-delete from inbox view) — POST /v1/orchestration/<id>
 - `--reason` — optional
   Optional archive reason (audit trail)
 - `--ai-id` — optional
-  WHOSE mailbox to archive from, as the canonical 3-form. Required by cortex when more than one of your practices participates in the proposal — it refuses to guess, because archiving all of them hides the thread from practitioners that never acted. Defaults to this practice's canonical id.
+  WHOSE mailbox to archive from, as the canonical 3-form. Required by cortex when more than one of your practices participates in the proposal — it refuses to guess, because archiving all of them hides the thread from agents that never acted. Defaults to this practice's canonical id.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`json`
   Output format (default: json)
+- `--as-org` — optional
+  Act as your own seat in another organisation (its id, or the first part of its addresses), with the rights that seat has, for this one command; the seat is named on stderr. Name the practice there with --ai-id, unless it is called like the one here.
 
 
 #### `empirica auth`
@@ -5159,7 +5167,7 @@ Deep per-instance diagnostic + suggest exact fix command
 - `instance` — **required**
   ai_id to diagnose
 - `--cortex` — optional · flag
-  Also run cortex-side participation checks (identity + channels endpoint + listener subscription URL + ntfy ACL probe + mesh agreements). Cross-correlates the local view with cortex's view of this practitioner so silent-failure classes (label mismatch, topic drift, ACL 403, silent strand) surface at one verb.
+  Also run cortex-side participation checks (identity + channels endpoint + listener subscription URL + ntfy ACL probe + mesh agreements). Cross-correlates the local view with cortex's view of this agent so silent-failure classes (label mismatch, topic drift, ACL 403, silent strand) surface at one verb.
 - `--peer` — optional
   With --cortex, also probe mesh_sharing_agreement with this peer (canonical 3-form like 'empirica.philipp.empirica-autonomy'). Fails if the agreement row is missing.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`

@@ -161,4 +161,17 @@ Run `empirica setup-claude-code --force` after the upgrade, as always; nothing e
 - **`/practice-mail`** covers messages between practices on one machine without Cortex.
 - **Cortex's skills** come only from Cortex's plugin when that is on; setup drops old copies inside Empirica's plugin.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.5.
+---
+
+## In 1.20.6
+
+Restart running sessions to pick up the prompt's new wording; nothing else by hand. Visible changes:
+
+- **`--as-org ORG`** on `empirica mailbox poll`, `show`, `reply` and `archive`: act as your own seat in another organisation for that one
+  command. See [MESH_SETUP](../human/end-users/MESH_SETUP.md).
+- **`provision-practice --forgejo-owner`** fails when the repository does not exist, where it used to report a backup. Create it with
+  `empirica forgejo-publish`, or on your own server, and run it again.
+- **"Persistent agent"** is the word people read for the expert that works in a practice. Technical names stay as they are, such as the
+  `empirica practitioner` command.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.6.

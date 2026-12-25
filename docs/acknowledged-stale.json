@@ -74,12 +74,6 @@
       "reason": "Subject live: the two modules it documents, empirica.metrics.flow_state and empirica.metrics.token_efficiency, are the only ones in the package and both import. Their APIs were not checked against the doc this pass.",
       "decided_by": "empirica (2026-11-22, crossed 180 days during the 1.17.16 pre-publish)",
       "review_by": "2027-01-31"
-    },
-    "docs/foundation/WHY_THE_EMPIRICA_FOUNDATION.md": {
-      "status": "pending_review",
-      "reason": "A governance and strategy position paper (v3, 2026-06-21, marked 'input for ratification'), not a description of code: its staleness is a question of whether it is still the position, which is David's decision. Not read for currency by anyone yet; review goal db3f6fb5.",
-      "decided_by": "empirica (2026-12-19, when the drift test first failed on it; no content verified)",
-      "review_by": "2027-01-31"
     }
   }
 }

@@ -449,19 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.5
+## What's New in 1.20.6
 
-- **Work without a terminal is no longer blocked.** In a Claude Code session with no terminal (headless, a container) the Sentinel could not see the open transaction and refused the work. It now sees it, and the transaction closes properly.
-- **Your sources stay yours.** Archiving a source can no longer archive another practice's source on Cortex when both stores hold the same id.
-- **What you share and withdraw survives damage.** A damaged note costs only itself, and a rebuild never goes below what this machine already knew. `empirica doctor` now checks every artifact against its notes.
-- **Messages without Cortex.** `/practice-mail` explains how practices on one machine write to each other through the local server.
+- **Your mailbox in another organisation.** `empirica mailbox poll`, `show`, `reply` and `archive` can act as your own seat there with `--as-org`, for one command at a time and with the rights that seat has.
+- **A backup is only called ready when it is there.** Setting up a practice asks the Forgejo server first, and says how to create a missing repository.
+- **Persistent agents.** The docs, the help and the shared prompt now say "persistent agent" for the expert that works in a practice and carries on from one session to the next.
 
-All 7 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 3 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.5** — Work without a terminal is no longer blocked. In a Claude Code session with no terminal (headless, a container) the Sentinel could not see the open transac…
 - **1.20.4** — Your own work comes first. The shared prompt no longer pushes practices to message each other: they write to a peer only when it changes what that peer doe…
-- **1.20.3** — A shared body follows its file. When the file behind a shared source changes, the text on Cortex is replaced (owner only), and the file's current hash is s…
 
 ## What's Coming
 

@@ -5,7 +5,13 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.6] - 2026-12-25
+
+### Highlights
+
+- **Your mailbox in another organisation.** `empirica mailbox poll`, `show`, `reply` and `archive` can act as your own seat there with `--as-org`, for one command at a time and with the rights that seat has.
+- **A backup is only called ready when it is there.** Setting up a practice asks the Forgejo server first, and says how to create a missing repository.
+- **Persistent agents.** The docs, the help and the shared prompt now say "persistent agent" for the expert that works in a practice and carries on from one session to the next.
 
 ### Added
 
