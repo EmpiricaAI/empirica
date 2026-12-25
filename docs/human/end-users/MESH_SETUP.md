@@ -339,7 +339,8 @@ empirica mailbox reply --as-org <org> --source-claude <org>.<you>.<practice> --p
 ```
 
 `<org>` is the organisation's id or the first part of its addresses. The command names the seat it used on stderr, and Cortex logs it. An
-organisation you have no seat in is refused, with the seats you do have. `show` and `archive` take the option too.
+organisation you have no seat in is refused, with the seats you do have. You get the rights of that seat and no more: a member there stays a
+member. A seat of another person that an admin granted you has to be named whole (`--as-org <org>.<name>`). `show` and `archive` take the option too.
 
 ## Troubleshooting
 

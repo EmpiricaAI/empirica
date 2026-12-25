@@ -45,7 +45,9 @@ def cortex(tmp_path, monkeypatch):
             if seat and state["refuse"]:
                 return self._answer(401, {"error": "seat_not_granted"})
             if path == "/v1/users/me":
-                return self._answer(200, {"user_id": "u-home", "assumable_seats": state["seats"]})
+                return self._answer(
+                    200, {"user_id": "u-home", "tenant_slug": "david", "assumable_seats": state["seats"]}
+                )
             if path == "/v1/users/me/roster":
                 row = {
                     "slug": state["practice"],
@@ -107,7 +109,7 @@ def test_every_request_after_the_lookup_says_the_seat_and_the_person_is_told(cor
     assert _run(verb, "--as-org", org) == 0
     assert seen[0][1:3] == ("/v1/users/me", None)  # asked as the person, whose seats they are
     assert len(seen) > 1 and {seat for _m, _p, seat, _b in seen[1:]} == {"u-nle"}
-    assert "acting as your seat nle.david (org-nle)" in capsys.readouterr().err
+    assert "acting as nle.david (org-nle)" in capsys.readouterr().err
     assert mesh_endpoint.acting_as_seat() is None  # over with the command
 
 
@@ -171,3 +173,16 @@ def test_a_reply_is_not_sent_under_this_folders_name_when_that_seat_has_no_such_
     assert _run("reply", "--as-org", "nle") == 1
     assert "--source-claude" in capsys.readouterr().err and not any(p.endswith("/propose") for _m, p, _s, _b in seen)
     assert _run("reply", "--as-org", "nle", "--source-claude", "nle.david.other") == 0
+
+
+@pytest.mark.parametrize("verb", COMMANDS)
+def test_another_persons_granted_seat_has_to_be_named_whole(cortex, capsys, verb):
+    """Cortex lists seats an admin granted beside the person's own, unmarked, and shows a granted one first."""
+    seen, state = cortex
+    state["seats"] = [{"org_id": "org-nle", "user_id": "u-nle", "mesh_id_prefix": "nle.frederike"}]
+    for org in ("nle", "org-nle"):
+        assert _run(verb, "--as-org", org) == 1
+        assert "--as-org nle.frederike" in capsys.readouterr().err
+    assert {path for _m, path, _s, _b in seen} == {"/v1/users/me"}
+    assert _run(verb, "--as-org", "nle.frederike") == 0
+    assert "acting as nle.frederike" in capsys.readouterr().err

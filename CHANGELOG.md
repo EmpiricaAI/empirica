@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `empirica mailbox poll`, `show`, `reply` and `archive` take `--as-org ORG`: act as your own seat in another organisation for that one command. The seat is looked up on Cortex, named on stderr, and never taken from a file or the environment; without a seat there nothing is asked or sent.
+- `empirica mailbox poll`, `show`, `reply` and `archive` take `--as-org ORG`: act as your own seat in another organisation for that one command. The seat is looked up on Cortex, keeps the rights it has there, is named on stderr, and is never taken from a file or the environment. Another person's seat an admin granted you has to be named whole; without a seat there nothing is asked or sent.
 
 ### Changed
 
-- The README, the guides, the reference pages, the skills and the command line's help say "persistent agent" for the expert that works in a practice, where they said "practitioner". Technical names are unchanged: the `practitioner` command, columns, routes and files.
+- The README, the guides, the reference pages, the skills, the shared system prompt and the command line's help say "persistent agent" for the expert that works in a practice, where they said "practitioner". Technical names are unchanged: the `practitioner` command, columns, routes and files.
 
 ### Fixed
 

@@ -276,7 +276,7 @@ def add_mailbox_parsers(subparsers):
             "--as-org",
             dest="as_org",
             metavar="ORG",
-            help="Act as your own seat in another organisation (its id, or the first part of its addresses) for this one "
+            help="Act as your own seat in another organisation (its id, or the first part of its addresses), with the rights that seat has, for this one "
             "command; the seat is named on stderr." + who,
         )
 

@@ -272,29 +272,40 @@ def _resolve_canonical_ai_id(cortex_url: str, api_key: str, local_ai_id: str | N
 
 
 def _own_seat(cortex_url: str, api_key: str, org: str, _http_get: Callable) -> tuple[dict | None, str]:
-    """(the caller's own seat in ``org``, "") or (None, why not). ``org`` is an organisation id or the first part of its
-    addresses. Cortex takes a seat, never an organisation, and lists the seats a sign-in may use."""
+    """(the caller's seat in ``org``, "") or (None, why not). ``org`` is an organisation id, the first part of its addresses, or
+    the seat's whole ``<org>.<name>``. Cortex takes a seat, never an organisation, and lists the seats a sign-in may use.
+
+    That list also holds seats an admin granted, which can be another person's, and does not say which is which. So an
+    organisation alone means a seat under the caller's own name there; any other has to be named whole."""
     status, me = _http_get(f"{cortex_url.rstrip('/')}/v1/users/me", api_key, 10.0)
     if not (200 <= status < 300) or not isinstance(me, dict):
         return None, f"Cortex did not say which seats you have (HTTP {status or 'no answer'})"
     seats = [s for s in me.get("assumable_seats") or [] if isinstance(s, dict) and s.get("user_id")]
     wanted = org.strip().lower()
-    names = {
-        id(s): {str(s.get("org_id") or "").lower(), str(s.get("mesh_id_prefix") or "").split(".")[0].lower()}
-        for s in seats
-    }
-    found = [s for s in seats if wanted and wanted in names[id(s)]]
-    if len(found) == 1:
-        return found[0], ""
+
+    def address(seat: dict) -> str:
+        return str(seat.get("mesh_id_prefix") or "").lower()
+
+    whole = [s for s in seats if wanted and wanted == address(s)]
+    there = [s for s in seats if wanted and wanted in (str(s.get("org_id") or "").lower(), address(s).split(".")[0])]
+    found = whole or there
     have = ", ".join(sorted(str(s.get("mesh_id_prefix") or s.get("org_id")) for s in seats)) or "none"
-    return (
-        None,
-        f"{'more than one seat' if found else 'no seat of yours'} matches {org!r}; your seats in other organisations: {have}",
-    )
+    if len(found) != 1:
+        which = "more than one seat" if found else "no seat of yours"
+        return None, f"{which} matches {org!r}; the seats you may use in other organisations: {have}"
+    mine = str(me.get("tenant_slug") or "").lower()
+    if not whole and (not mine or address(found[0]).split(".")[-1] != mine):
+        full = found[0].get("mesh_id_prefix") or found[0]["user_id"]
+        return (
+            None,
+            f"the seat you may use there is {full}, not one under your name; if you mean it, name it whole: --as-org {full}",
+        )
+    return found[0], ""
 
 
 def _as_own_seat(verb: str):
-    """``--as-org``: run a mailbox command as the person's own seat in another organisation, for that one command, and say which."""
+    """``--as-org``: run a mailbox command as a seat the person may use in another organisation, for that one command, and say which.
+    What that seat may do is Cortex's to decide: a member there stays a member."""
 
     def wrap(handler):
         @functools.wraps(handler)
@@ -310,9 +321,7 @@ def _as_own_seat(verb: str):
             if seat is None:
                 sys.stderr.write(f"mailbox {verb}: {why}. Nothing was asked or sent.\n")
                 return 1
-            sys.stderr.write(
-                f"  acting as your seat {seat.get('mesh_id_prefix') or seat['user_id']} ({seat.get('org_id')})\n"
-            )
+            sys.stderr.write(f"  acting as {seat.get('mesh_id_prefix') or seat['user_id']} ({seat.get('org_id')})\n")
             with acting_as(str(seat["user_id"])):
                 return handler(args, **{**given, "_resolve_cortex_creds": lambda: (cortex_url, api_key)})
 
