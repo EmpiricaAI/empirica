@@ -449,18 +449,17 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.6
+## What's New in 1.20.7
 
-- **Your mailbox in another organisation.** `empirica mailbox poll`, `show`, `reply` and `archive` can act as your own seat there with `--as-org`, for one command at a time and with the rights that seat has.
-- **A backup is only called ready when it is there.** Setting up a practice asks the Forgejo server first, and says how to create a missing repository.
-- **Persistent agents.** The docs, the help and the shared prompt now say "persistent agent" for the expert that works in a practice and carries on from one session to the next.
+- **Your sign-in stays with Cortex.** When a server redirects a request to another server, the sign-in no longer goes along, and neither do keys, cookies, source titles or project ids. No case of it happening is known.
+- **Sessions without a terminal know their practice.** In headless and container sessions of Claude Code every command now finds the practice it belongs to, so your own thresholds and the right calibration count there too.
 
-All 3 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.6** — Your mailbox in another organisation. `empirica mailbox poll`, `show`, `reply` and `archive` can act as your own seat there with `--as-org`, for one comman…
 - **1.20.5** — Work without a terminal is no longer blocked. In a Claude Code session with no terminal (headless, a container) the Sentinel could not see the open transac…
-- **1.20.4** — Your own work comes first. The shared prompt no longer pushes practices to message each other: they write to a peer only when it changes what that peer doe…
 
 ## What's Coming
 

@@ -174,4 +174,15 @@ Restart running sessions to pick up the prompt's new wording; nothing else by ha
 - **"Persistent agent"** is the word people read for the expert that works in a practice. Technical names stay as they are, such as the
   `empirica practitioner` command.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.6.
+---
+
+## In 1.20.7
+
+Nothing to run by hand. Visible changes:
+
+- **A redirect to another server** gets no credentials. A script of your own that relied on it, through Empirica's Python code, has to sign in there itself.
+- **Sessions without a terminal** use the practice of their conversation in every command, with its thresholds. If CHECK or the Sentinel
+  decides differently there than before, that is why.
+- **`empirica sources-check`** runs in a practice's folder from a plain shell or a scheduled job.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.7.
