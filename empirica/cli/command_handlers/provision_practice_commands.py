@@ -304,14 +304,16 @@ def _register_step(args, proj_dir: Path, dry_run: bool, run=None) -> dict:
     return step
 
 
-def _run(cmd: list[str], cwd: Path, dry_run: bool) -> tuple[bool, str]:
-    """Run a subprocess in ``cwd``. Returns (ok, stdout_or_error)."""
+def _run(cmd: list[str], cwd: Path, dry_run: bool, env: dict[str, str] | None = None) -> tuple[bool, str]:
+    """Run a subprocess in ``cwd``, with ``env`` added to this process's. Returns (ok, stdout_or_error)."""
     display = " ".join(shlex.quote(c) for c in cmd)
     if dry_run:
         _narrate(f"  [dry-run] would run: {display}")
         return True, ""
     try:
-        result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(
+            cmd, cwd=cwd, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=60
+        )
     except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
         return False, str(exc)
     if result.returncode != 0:
@@ -502,12 +504,22 @@ def _ensure_gitignore(proj_dir: Path, dry_run: bool) -> bool:
 
 
 def _remote_answers(remote: str, proj_dir: Path) -> str | None:
-    """None when git can read ``remote`` (an empty repository counts), else what git said. Never prompts."""
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+    """None when git can read ``remote`` (an empty repository counts), else what git said. Never prompts: ssh is only told so
+    when nothing is configured for it, because the setting would replace a person's own (``core.sshCommand``, GIT_SSH)."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "SSH_ASKPASS_REQUIRE": "never"}
+    own = subprocess.run(["git", "config", "core.sshCommand"], cwd=proj_dir, capture_output=True, text=True).stdout
+    if not own.strip() and not env.get("GIT_SSH") and not env.get("GIT_SSH_COMMAND"):
+        env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=10"
     try:
         asked = subprocess.run(
-            ["git", "ls-remote", remote], cwd=proj_dir, env=env, capture_output=True, text=True, timeout=30
+            ["git", "ls-remote", remote],
+            cwd=proj_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,  # no terminal to ask on
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         return str(exc)
@@ -522,6 +534,9 @@ def _wire_forgejo(proj_dir: Path, name: str, owner: str, host: str, dry_run: boo
     gave; the error says how to create it."""
     from empirica.core.redaction import redact_secrets
 
+    def shown(text: str) -> str:
+        return re.sub(r"(https?://)[^/@\s]+@", r"\1***@", redact_secrets(text))
+
     remote_url = f"{host}/{owner}/{name}.git"
     check = subprocess.run(["git", "remote", "get-url", "forgejo"], cwd=proj_dir, capture_output=True, text=True)
     wired = check.returncode == 0
@@ -529,21 +544,26 @@ def _wire_forgejo(proj_dir: Path, name: str, owner: str, host: str, dry_run: boo
     if said:
         where = check.stdout.strip() if wired else remote_url
         return False, (
-            f"no backup: {redact_secrets(where)} does not answer ({redact_secrets(said)[:200]}). If the repository "
-            f"does not exist, create it there and run this again; for one on the server your Cortex uses, run "
-            f"`empirica forgejo-publish {shlex.quote(str(proj_dir))}`, which creates it and pushes (with --rotate when it answers that the project is already published: Cortex then creates it again)"
+            f"no backup confirmed: git cannot read {shown(where)} from here ({shown(said)[:200]}). Nothing was wired. If the "
+            "repository exists, that is about access from this machine, such as an unknown host key or a missing sign-in. If it does "
+            "not, create it there and run this again; or, for one on the server your Cortex uses, run "
+            f"`empirica forgejo-publish {shlex.quote(str(proj_dir))}`, which creates it and pushes, and leaves nothing to run "
+            "here (with --rotate when it answers that the project is already published: Cortex then creates it again)"
         )
     if not wired:
         ok, err = _run(["git", "remote", "add", "forgejo", remote_url], proj_dir, dry_run)
         if not ok:
             return False, err
-    ok, err = _run(["empirica", "sync-config", "notes_remote", "forgejo"], proj_dir, dry_run)
+    # These three act on the folder they run in. Without saying so they acted on the practice of the calling session when it had an
+    # open transaction: its settings were changed and its notes pushed, and the new practice was reported as backed up.
+    here = {"EMPIRICA_CWD_RELIABLE": "true"}
+    ok, err = _run(["empirica", "sync-config", "notes_remote", "forgejo"], proj_dir, dry_run, here)
     if not ok:
         return False, err
-    ok, err = _run(["empirica", "sync-config", "enabled", "true"], proj_dir, dry_run)
+    ok, err = _run(["empirica", "sync-config", "enabled", "true"], proj_dir, dry_run, here)
     if not ok:
         return False, err
-    ok, err = _run(["empirica", "sync-push", "--remote", "forgejo"], proj_dir, dry_run)
+    ok, err = _run(["empirica", "sync-push", "--remote", "forgejo"], proj_dir, dry_run, here)
     return ok, None if ok else f"the remote is wired, but the first push of notes failed: {err}"
 
 

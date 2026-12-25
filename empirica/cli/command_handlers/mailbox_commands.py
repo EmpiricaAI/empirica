@@ -292,7 +292,8 @@ def _own_seat(cortex_url: str, api_key: str, org: str, _http_get: Callable) -> t
     have = ", ".join(sorted(str(s.get("mesh_id_prefix") or s.get("org_id")) for s in seats)) or "none"
     if len(found) != 1:
         which = "more than one seat" if found else "no seat of yours"
-        return None, f"{which} matches {org!r}; the seats you may use in other organisations: {have}"
+        note = " (Cortex lists one for each organisation, a seat an admin granted you before your own)" if seats else ""
+        return None, f"{which} matches {org!r}; the seats you may use in other organisations: {have}{note}"
     mine = str(me.get("tenant_slug") or "").lower()
     if not whole and (not mine or address(found[0]).split(".")[-1] != mine):
         full = found[0].get("mesh_id_prefix") or found[0]["user_id"]
@@ -420,7 +421,8 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
             canonical_unresolved = True
             if acting_as_seat():  # this folder's practice name says nothing about a practice in another organisation
                 sys.stderr.write(
-                    "mailbox reply: your seat there has no practice named like this one. Name the one that answers: "
+                    "mailbox reply: no practice named like this one was found under that seat (there is none, or Cortex did not "
+                    "answer). Name the one that answers: "
                     "--source-claude <org>.<tenant>.<practice>. Nothing was sent.\n"
                 )
                 return 1
@@ -541,6 +543,7 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
             ",".join(sorted(target_claudes)),
             {
                 "reply_to": parent_id,
+                "send_from": source_claude,  # two seats of one person can answer the same message in the same words
                 "body_digest": _hl.sha256((summary or "").encode()).hexdigest()[:16],
             },
         )

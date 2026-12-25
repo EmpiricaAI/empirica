@@ -75,6 +75,7 @@ def cortex(tmp_path, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}"
     monkeypatch.setattr(mesh_endpoint, "mesh_bearer", lambda *a, **k: {"url": url, "bearer": "tok"})
+    monkeypatch.setenv("no_proxy", "*")
     (tmp_path / ".empirica").mkdir()
     (tmp_path / ".empirica" / "project.yaml").write_text("ai_id: lab\n")
     monkeypatch.chdir(tmp_path)
@@ -186,3 +187,12 @@ def test_another_persons_granted_seat_has_to_be_named_whole(cortex, capsys, verb
     assert {path for _m, path, _s, _b in seen} == {"/v1/users/me"}
     assert _run(verb, "--as-org", "nle.frederike") == 0
     assert "acting as nle.frederike" in capsys.readouterr().err
+
+
+def test_the_same_words_from_two_seats_are_two_replies(cortex):
+    """Cortex gives back the first proposal for a key it has seen, so a shared key lost the second reply."""
+    seen, _state = cortex
+    for org in ("nle", "easyai", "nle"):
+        assert _run("reply", "--as-org", org, "--target-claudes", "x.y.z") == 0
+    keys = [body["payload"]["idempotency_key"] for _m, path, _s, body in seen if path.endswith("/propose")]
+    assert keys[0] != keys[1] and keys[0] == keys[2]
