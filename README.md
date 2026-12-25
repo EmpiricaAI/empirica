@@ -452,7 +452,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 ## What's New in 1.20.7
 
 - **Your sign-in stays with Cortex.** When a server redirects a request to another server, the sign-in no longer goes along, and neither do keys, cookies, source titles or project ids. No case of it happening is known.
-- **Sessions without a terminal know their practice.** In headless and container sessions of Claude Code every command now finds the practice it belongs to, so your own thresholds and the right calibration count there too.
+- **Sessions without a terminal know their practice.** In headless and container sessions of Claude Code every command now finds the practice it belongs to, so your own thresholds count there too.
 
 All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 

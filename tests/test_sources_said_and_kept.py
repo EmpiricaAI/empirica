@@ -131,3 +131,69 @@ def test_a_source_under_an_earlier_id_is_renamed_with_everything_that_names_it(t
     assert conn.execute("SELECT archive_target_id FROM epistemic_sources WHERE id = 'older'").fetchone() == ("new",)
     assert conn.execute("SELECT to_id FROM artifact_edges").fetchone() == ("new",)
     assert json.loads(conn.execute("SELECT source_refs FROM project_findings").fetchone()[0]) == ["new", "other"]
+
+
+@pytest.fixture
+def two_practices(tmp_path, monkeypatch):
+    """(a, b, say): two practices; say(store=, session=, here=) sets whose store opens, whom the session names, where one stands."""
+    from empirica.config import path_resolver
+    from empirica.utils import session_resolver as sr
+
+    roots = {}
+    for name in ("a", "b"):
+        root = roots[name] = tmp_path / name
+        (root / ".empirica" / "sessions").mkdir(parents=True)
+        (root / ".empirica" / "project.yaml").write_text(f"ai_id: {name}\n")
+        (root / "src").mkdir()
+
+    def say(store, session, here):
+        monkeypatch.setattr(
+            path_resolver, "get_session_db_path", lambda: roots[store] / ".empirica" / "sessions" / "sessions.db"
+        )
+        monkeypatch.setattr(
+            sr.InstanceResolver, "project_path", staticmethod(lambda *a: session and str(roots[session]))
+        )
+        monkeypatch.chdir(roots[here] / "src")
+
+    return roots["a"], roots["b"], say
+
+
+@pytest.mark.parametrize(
+    ("store", "session", "here", "root"),
+    [
+        ("a", "a", "a", "a"),
+        ("a", "a", "b", "a"),  # a session of a, looking around in b
+        ("b", None, "b", "b"),  # a plain shell in b
+        ("b", "a", "b", "b"),  # a scheduled job in b, and a machine-wide record that still names a
+        ("a", None, "b", None),  # an old terminal record names a's store, and the person stands in b
+        ("a", "b", "b", None),
+    ],
+)
+def test_the_files_checked_are_those_of_the_store_that_opens(two_practices, store, session, here, root):
+    from empirica.cli.command_handlers.sources_check_commands import _practice_root
+
+    a, b, say = two_practices
+    say(store, session, here)
+    assert _practice_root() == {"a": a, "b": b, None: None}[root]
+
+
+def test_an_old_terminal_record_does_not_let_apply_change_another_practice(two_practices, capsys):
+    from types import SimpleNamespace
+
+    from empirica.cli.command_handlers import sources_check_commands as m
+
+    _a, _b, say = two_practices
+    say("a", None, "b")
+    done = m.handle_sources_check_command(
+        SimpleNamespace(apply=True, output="json"), _list_sources=lambda _p: pytest.fail("read a store")
+    )
+    assert done == 1 and "which practice's sources" in capsys.readouterr().err
+
+
+def test_a_file_nobody_could_look_for_is_not_called_missing():
+    from pathlib import Path
+
+    from empirica.cli.command_handlers.sources_check_commands import _classify_local_source
+
+    assert _classify_local_source("docs/a.md", None)[0] == "out_of_scope"
+    assert _classify_local_source("docs/a.md", Path("/nowhere"))[0] == "missing"

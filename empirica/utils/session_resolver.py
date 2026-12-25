@@ -1414,9 +1414,9 @@ def get_active_project_path(claude_session_id: str | None = None) -> "str | None
         logger.debug(f"get_active_project_path: from active_work_{claude_session_id}: {active_work_path}")
         return active_work_path
 
-    # Not asked for a conversation, and no terminal names a practice: the conversation this process runs in, as
+    # Not asked for a conversation, and in no terminal: the conversation this process runs in, as
     # read_active_transaction_full does. Without it every command in such a session acted on the folder it ran in, or on nothing.
-    if claude_session_id is None:
+    if claude_session_id is None and not instance_id:
         own_path = _practice_of_conversation(get_claude_session_id())
         if own_path:
             logger.debug(f"get_active_project_path: from this conversation's active_work: {own_path}")
@@ -2613,7 +2613,7 @@ def get_active_context(claude_session_id: str | None = None) -> dict:
                 logger.debug("get_active_context: supplemented from instance_projects (P1)")
 
     # Priority 2: Active work file by Claude session_id; without the argument, of the conversation this process runs in
-    if claude_session_id is None and not context["claude_session_id"] and not context["project_path"]:
+    if claude_session_id is None and not context["instance_id"] and not context["project_path"]:
         claude_session_id = get_claude_session_id()
         if _practice_of_conversation(claude_session_id):
             context["claude_session_id"] = claude_session_id

@@ -639,7 +639,10 @@ def _load_evaluator_thresholds() -> tuple:
 
         db = SessionDatabase()
         try:
-            dt_result = compute_dynamic_thresholds(ai_id="claude-code", db=db, base_thresholds=_cal_base)
+            from empirica.utils.session_resolver import InstanceResolver
+
+            ai_id = InstanceResolver.ai_id() or "claude-code"  # the practice's own calibration, as the gate reads
+            dt_result = compute_dynamic_thresholds(ai_id=ai_id, db=db, base_thresholds=_cal_base)
             if dt_result.get("source") == "dynamic":
                 # Use noetic thresholds — the evaluator gates the
                 # investigation→action boundary, same as CHECK.

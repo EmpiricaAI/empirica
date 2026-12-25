@@ -333,7 +333,7 @@ def get_active_project_path(claude_session_id: str = None) -> Optional[str]
 **Priority chain (CWD only when the caller has verified it):**
 - **-1.** The current directory, only when `EMPIRICA_CWD_RELIABLE=true` and it holds `.empirica/project.yaml` (`session-init.py` sets this after its `chdir`)
 - **0.** `instance_projects/{instance_id}.json` — **AUTHORITATIVE** (updated by hooks and by project-switch)
-- **1.** `active_work_{claude_session_id}.json` — fallback (only hooks update it, so it may be stale). Without the argument, and with no terminal that names a practice, the one of the conversation this process runs in (`CLAUDE_CODE_SESSION_ID`); there another practice's folder you stand in wins, unless the conversation has a transaction open
+- **1.** `active_work_{claude_session_id}.json` — fallback (only hooks update it, so it may be stale). Without the argument and in no terminal, the one of the conversation this process runs in (`CLAUDE_CODE_SESSION_ID`); there the root folder of another practice you stand in wins, unless the conversation has a transaction open
 - **2.** `active_work.json` — generic fallback (written by project-switch and session-init)
 
 > **Startup exception (v1.8.14):** On `startup` events, `session-init.py` validates the resolved project against CWD's git root. If CWD is a valid Empirica project and differs from the stale instance file, CWD wins. On `resume`/`compact`/`clear`, instance files remain authoritative.

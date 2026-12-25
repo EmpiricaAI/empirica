@@ -196,6 +196,10 @@ class NtfyBackend:
             "Content-Type": "application/json",
             **self._auth_header(),
         }
+        # The secret comes from the environment here, not through the credentials loader, which would see to this
+        from empirica.config.credential_redirects import keep_credentials_home
+
+        keep_credentials_home()
         req = urllib.request.Request(self.server + "/", data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:

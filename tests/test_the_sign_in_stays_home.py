@@ -5,6 +5,7 @@ Real servers on this machine: ``home`` is where the sign-in belongs, ``other`` i
 from __future__ import annotations
 
 import ast
+import json
 import subprocess
 import sys
 import threading
@@ -44,7 +45,11 @@ def servers(monkeypatch):
             if self.path == "/back":
                 target = f"{home}/landed-back"
             self.send_response(
-                int(self.path.rsplit("/", 1)[1]) if self.path.startswith("/away/") else 302 if target else 200
+                int(self.path.strip("/").rsplit("/", 1)[1])
+                if self.path.startswith("/away/")
+                else 302
+                if target
+                else 200
             )
             if target:
                 self.send_header("Location", target)
@@ -186,3 +191,37 @@ def test_core_defines_no_redirect_handler_of_its_own():
             if isinstance(node, ast.ClassDef) and any("RedirectHandler" in ast.unparse(base) for base in node.bases):
                 own.append(f"{path.relative_to(ROOT)}:{node.lineno}")
     assert own == []
+
+
+def test_a_notification_secret_from_the_environment_stays_too(servers, tmp_path):
+    home, _other, got = servers
+    code = f"""import sys
+from empirica.core.notify import backends as b
+backend = b.NtfyBackend.__new__(b.NtfyBackend)
+backend.server, backend.name = "{home}/away/302", "ntfy"
+backend._build_payload = lambda event: {{"topic": "t"}}
+backend._auth_header = lambda: {{"Authorization": "Bearer made-up"}}
+backend.is_configured = lambda: True
+backend.emit(None)
+assert "empirica.config.credentials_loader" not in sys.modules"""
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT), "no_proxy": "*"}
+    done = subprocess.run(
+        [sys.executable, "-c", code], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr[-500:]
+    assert "authorization" not in got["/landed-away"]
+
+
+def test_a_sign_in_that_was_taken_out_on_the_way_is_not_called_dead(monkeypatch):
+    """The second server says no credential came. It was sent, so that is about the address and not about the sign-in."""
+    import io
+    import urllib.error
+
+    from empirica.core.auth import credential_health as health
+
+    marked = []
+    monkeypatch.setattr(health, "mark", lambda secret, verdict: marked.append(verdict["credential_status"]))
+    for status in ("missing_credential", "invalid_key"):
+        body = io.BytesIO(json.dumps({"credential_status": status}).encode())
+        health.note_http_error("Bearer made-up", urllib.error.HTTPError("https://b.example/", 401, "no", None, body))  # type: ignore[arg-type]
+    assert marked == ["invalid_key"]

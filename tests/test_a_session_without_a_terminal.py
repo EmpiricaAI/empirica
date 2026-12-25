@@ -133,7 +133,7 @@ def test_the_session_is_the_one_filed_for_the_conversation(practice):
     assert sr.get_active_empirica_session_id() == "s1"
 
 
-def test_a_persons_own_threshold_counts_in_check_and_at_the_gate(practice):
+def test_a_persons_own_threshold_is_found_where_check_looks_for_it(practice):
     from empirica.core.calibration_config import override_thresholds
 
     _override(practice, 0.61)
@@ -185,3 +185,23 @@ def test_a_terminals_own_record_still_decides_when_there_is_one(practice, monkey
     record.parent.mkdir()
     record.write_text(json.dumps({"project_path": str(terminal)}))
     assert sr.get_active_project_path() == str(terminal)
+
+
+def test_in_a_terminal_an_earlier_conversations_record_is_not_taken(practice, monkeypatch):
+    """A plain shell on a terminal number used before: nothing names a practice, and an old record must not."""
+    monkeypatch.setenv("EMPIRICA_INSTANCE_ID", "term_pts-9")
+    assert sr.get_active_project_path() is None and sr.get_active_context()["project_path"] is None
+
+
+def test_the_evaluator_reads_the_practices_own_calibration(practice, monkeypatch):
+    from types import SimpleNamespace
+
+    from empirica.core.canonical.empirica_git import sentinel_hooks as sh
+    from empirica.core.post_test import dynamic_thresholds as dt
+    from empirica.data import session_database
+
+    asked = []
+    monkeypatch.setattr(session_database, "SessionDatabase", lambda *a, **k: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(dt, "compute_dynamic_thresholds", lambda **kw: asked.append(kw["ai_id"]) or {})
+    sh._load_evaluator_thresholds()
+    assert asked == ["lab"]

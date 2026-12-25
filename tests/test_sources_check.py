@@ -133,7 +133,7 @@ def test_missing_project_id_exits_one(capsys, monkeypatch):
     )
     rc = handle_sources_check_command(_args(project_id=None), _list_sources=lambda pid: [])
     assert rc == 1
-    assert "project_id" in capsys.readouterr().err
+    assert "which practice's sources" in capsys.readouterr().err
 
 
 def test_list_failure_surfaces(capsys):

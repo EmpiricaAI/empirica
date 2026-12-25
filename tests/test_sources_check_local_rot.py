@@ -59,8 +59,8 @@ def test_title_in_source_url_is_not_a_locator_rather_than_missing(tmp_path):
 
 
 def test_no_project_root_still_classifies(tmp_path):
-    """A relative path with no resolvable root is missing, not a crash."""
-    assert _classify_local_source("docs/x.md", None)[0] == "missing"
+    """A relative path with no resolvable root is not a crash, and not missing either: nobody could look."""
+    assert _classify_local_source("docs/x.md", None)[0] == "out_of_scope"
 
 
 def test_prefixes_match_the_daemon(tmp_path):

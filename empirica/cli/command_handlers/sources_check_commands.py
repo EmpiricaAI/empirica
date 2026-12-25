@@ -407,6 +407,8 @@ def _classify_local_source(value: str, project_root: Path | None) -> tuple[str, 
         if _referent_exists(candidate):
             return "ok", str(candidate)
         return "missing", f"absolute path not on disk: {candidate}"
+    if project_root is None:
+        return "out_of_scope", "the practice's folder is not known here, so nobody looked"
     tried = 0
     if project_root:
         for prefix in _SOURCE_PATH_PREFIXES:
@@ -736,13 +738,22 @@ def _format_human(result: dict) -> str:
 
 
 def _practice_root() -> Path | None:
-    """The practice of this session, else the one whose folder this runs in (a plain shell, a scheduled job)."""
+    """The practice whose sources this run reads and may change: the one of the store it opens. Files are looked for there and
+    nowhere else, so a store of one practice is never compared with the files of another.
+
+    The session names the practice; with none on file (a plain shell, a scheduled job) the folder this runs in does. None when
+    neither is the store's: an old terminal record can name one practice while a person stands in another."""
     try:
+        from empirica.config.path_resolver import get_session_db_path
         from empirica.utils.session_resolver import InstanceResolver as _R
         from empirica.utils.yaml_cache import _practice_root as practice_here
 
         _pp = _R.project_path()
-        return Path(_pp) if _pp else practice_here(Path.cwd())
+        named = [Path(p).resolve() for p in (_pp, practice_here(Path.cwd())) if p]
+        store = Path(get_session_db_path()).resolve()
+        if store.parent.name != "sessions" or store.parent.parent.name != ".empirica":
+            return named[0] if named else None  # a store kept elsewhere (EMPIRICA_SESSION_DB) belongs to no folder
+        return store.parents[2] if store.parents[2] in named else None
     except Exception:
         return None
 
@@ -903,7 +914,10 @@ def handle_sources_check_command(
 
     project_id = _resolve_project_id(args)
     if not project_id:
-        sys.stderr.write("sources-check: could not resolve project_id — pass --project-id.\n")
+        sys.stderr.write(
+            "sources-check: which practice's sources to check is not clear from here. Run it in the practice's own folder (its "
+            "root), or in a session of that practice.\n"
+        )
         return 1
 
     try:

@@ -217,6 +217,13 @@ def note_http_error(credential: str | None, exc: Any) -> bool:
         verdict = parse_unauthorized(body, dict(getattr(exc, "headers", None) or {}))
         if not verdict or verdict.get("credential_status") not in TERMINAL:
             return False
+        if verdict.get("credential_status") == "missing_credential":
+            # It was sent, so the server that answered is not the one it was sent to, or something on the way took it out (a
+            # redirect to another server does). That says nothing about the credential, and signing in again cannot help.
+            logger.warning(
+                f"the sign-in did not reach the server that answered ({getattr(exc, 'url', None) or 'unknown address'}): check cortex.url"
+            )
+            return False
         mark(secret, verdict)
         return True
     except Exception as e:

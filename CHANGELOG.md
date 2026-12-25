@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Highlights
 
 - **Your sign-in stays with Cortex.** When a server redirects a request to another server, the sign-in no longer goes along, and neither do keys, cookies, source titles or project ids. No case of it happening is known.
-- **Sessions without a terminal know their practice.** In headless and container sessions of Claude Code every command now finds the practice it belongs to, so your own thresholds and the right calibration count there too.
+- **Sessions without a terminal know their practice.** In headless and container sessions of Claude Code every command now finds the practice it belongs to, so your own thresholds count there too.
 
 ### Security
 
@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- In a Claude Code session with no terminal, every command now finds the practice of its conversation, as PREFLIGHT and POSTFLIGHT do since 1.20.5. The others acted on the folder they ran in, or on nothing: CHECK and the Sentinel ignored a person's own thresholds there and read the calibration of `claude-code` instead of the practice's.
-- `empirica sources-check` works in a practice's folder with no session on file (a plain shell, a scheduled job); it asked for a project id.
+- In a Claude Code session with no terminal, every command now finds the practice of its conversation, as PREFLIGHT and POSTFLIGHT do since 1.20.5. The others acted on the folder they ran in, or on nothing: CHECK and the Sentinel ignored a person's own thresholds there, and the Sentinel read the calibration of `claude-code` instead of the practice's.
+- `empirica sources-check` works in a practice's folder with no session on file (a plain shell, a scheduled job); it asked for a project id. It never compares the sources of one practice with the files of another: when the two do not agree it stops and says so.
 - POSTFLIGHT notices when knowledge went up while the ability to act went down. It looked for the second before it had counted it, unless `do` came before `know` in the payload.
 
 ## [1.20.6] - 2026-12-25
