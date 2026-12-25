@@ -169,8 +169,8 @@ Restart running sessions to pick up the prompt's new wording; nothing else by ha
 
 - **`--as-org ORG`** on `empirica mailbox poll`, `show`, `reply` and `archive`: act as your own seat in another organisation for that one
   command. See [MESH_SETUP](../human/end-users/MESH_SETUP.md).
-- **`provision-practice --forgejo-owner`** fails when the repository does not exist, where it used to report a backup. Create it with
-  `empirica forgejo-publish`, or on your own server, and run it again.
+- **`provision-practice --forgejo-owner`** fails when the repository does not exist, where it used to report a backup. Create it on
+  your server and run it again, or run `empirica forgejo-publish`, which creates one on the server your Cortex uses and pushes to it.
 - **"Persistent agent"** is the word people read for the expert that works in a practice. Technical names stay as they are, such as the
   `empirica practitioner` command.
 

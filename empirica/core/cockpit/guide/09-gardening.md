@@ -2,12 +2,12 @@
 
 ## Why memory needs care
 
-A practice remembers everything its practitioners record: findings, decisions, open
+A practice remembers everything its agents record: findings, decisions, open
 questions, goals. That is its strength. But memory ages. A finding that was true in March
 may be false in June; a goal may have stopped mattering; a question may have been answered
 and never marked as answered.
 
-Old entries do not sit quietly. When the practitioner looks things up, they come back as if
+Old entries do not sit quietly. When the agent looks things up, they come back as if
 they were current, and can steer it wrong. **Gardening** is the routine of tidying this up.
 
 ## What gardening does
@@ -18,7 +18,7 @@ they were current, and can steer it wrong. **Gardening** is the routine of tidyi
   difference matters: it is how the practice learns where it tends to make mistakes.
 - **Removes** duplicates and test noise.
 
-The practitioner proposes the changes and shows you the list before anything is removed.
+The agent proposes the changes and shows you the list before anything is removed.
 
 ## When to garden
 

@@ -41,7 +41,7 @@ requires a single reliable way to address and control each running practitioner.
 | **Location** | where a practitioner is displayed | `tmux_N` / host | ephemeral | 1 per practitioner |
 | **Agent** | a subagent a practitioner spawns | — | task-scoped | N per practitioner |
 
-This matches the system-prompt **Practice Model** ("you inhabit a *practice*; you, the LLM, are
+This matched the system prompt's **Practice Model** when it was written ("you inhabit a *practice*; you, the LLM, are
 the *practitioner*; agents are subagents"). **Cleanup:** some older docs and coordination records wrote
 `<org>.<tenant>.<practitioner>` for the canonical wire form, using "practitioner" loosely to mean
 the practice slug (an artifact of the 1:1 era). The wire address has always addressed the

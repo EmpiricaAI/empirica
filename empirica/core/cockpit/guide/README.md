@@ -13,7 +13,7 @@ number in the list below to jump to that page.
 |---|---|---|
 | 0 | [First steps: finding your way around](00-first-steps.md) | your first day |
 | 1 | [Practices and the cockpit](01-practices-and-the-cockpit.md) | you start |
-| 2 | [Talking with a practitioner](02-talking-with-a-practitioner.md) | you start |
+| 2 | [Talking with an agent](02-talking-with-a-practitioner.md) | you start |
 | 3 | [Helping it think about its own thinking](03-helping-it-introspect.md) | answers feel too sure, or vague |
 | 4 | [Using its predictions](04-using-its-predictions.md) | it asks you something |
 | 5 | [Plans, goals and tasks](05-plans-goals-and-tasks.md) | the work is bigger than one step |
@@ -29,7 +29,8 @@ number in the list below to jump to that page.
 
 - **Practice**: one area of work with its own memory, for example "outreach" or "website".
   It lives in a folder and keeps everything it learns.
-- **Practitioner**: the AI working in a practice right now. It can be Claude or ChatGPT;
-  both can work in the same practice and share its memory.
+- **Persistent agent**, or agent: the expert that works in a practice. The practice keeps its
+  role, memory and track record, so the agent carries on from one session to the next,
+  whichever AI model runs it. That can be Claude or ChatGPT; both can work in the same practice.
 - **Cockpit**: the window that holds all your practices, with their tabs along the top
   and the cockpit's commands on the line under each box.

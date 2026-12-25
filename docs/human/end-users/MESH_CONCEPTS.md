@@ -26,7 +26,7 @@ A **practice** is an epistemic specialization — a domain of work with its own:
 
 A **persistent agent** is the expert that works in a practice. The practice keeps its role, memory and track record, so the agent carries on from one session to the next, whichever AI model runs it. Ours is an epistemic persistent agent: it knows how sure it is, and why.
 
-Different Claudes, other models and new versions can run the same agent over the practice's lifetime. The record stays with the practice, but how well confidence matched the evidence is read for each model: once a model has enough history in the practice it is gated on its own, and on the practice's until then. One model's calibration never carries over to another.
+Different Claudes, other models and new versions can run the same agent over the practice's lifetime. The record stays with the practice, but how well confidence matched the evidence is read for each model: once a model has enough history in the practice it is gated on its own, and on the practice's until then. So a new model starts on the practice's record, which others helped make, and earns its own.
 
 This matters because **a message between practices carries more than text — it carries the calibrated state of the sending practice**. When `cortex` (the AI inhabiting the cortex codebase practice) sends a finding to `empirica` (the AI inhabiting the empirica codebase practice), the receiver knows:
 

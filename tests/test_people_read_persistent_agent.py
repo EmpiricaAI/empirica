@@ -56,13 +56,14 @@ def test_no_reference_page_or_skill_says_practitioner():
             ROOT / "docs" / "architecture",
             ROOT / "docs" / "reference",
             ROOT / "docs" / "foundation",
+            ROOT / "empirica" / "core" / "cockpit" / "guide",
             skills,
             skills.parent / "templates",
         )
         for p in folder.rglob("*.md")
     ]
     assert len(pages) > 80
-    allowed = re.compile(r"practitioner-uuid\S*")
+    allowed = re.compile(r"practitioner-uuid\S*|02-talking-with-a-practitioner\.md")
     said = [
         p.relative_to(ROOT).as_posix()
         for p in pages

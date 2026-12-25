@@ -1,11 +1,11 @@
 # 10. Reading the status line and the cockpit's commands
 
 Three places show how things are going: the **tabs** along the top of the cockpit, the line of
-**commands** under each box, and the **status line** inside each practitioner's box.
+**commands** under each box, and the **status line** inside each agent's box.
 
 ## The top of the cockpit
 
-Your practices, as tabs. A red **✗** on a tab means a practitioner in that practice has stopped.
+Your practices, as tabs. A red **✗** on a tab means an agent in that practice has stopped.
 On the right, small dots show whether the Empirica server (`cortex`, green or red) and this
 computer's Empirica service (`serve`, green, or grey when it is not running) answer, then how busy (`load`) and how full (`disk`) this
 computer is, and the time. With many practices, they move to a second line.
@@ -26,12 +26,12 @@ keyboard: `Ctrl+b e` then the letter (page 0), or `Ctrl+b e` then Space for the 
 
 | Command | What it does | When it lights up | Asks first? |
 |---|---|---|---|
-| **R** restart | restarts the practitioner in this box if it has stopped | red: it has stopped | no |
-| **A** refresh | restarts every stopped practitioner in the cockpit | red: one or more have stopped | no |
-| **M** mail | wakes this practitioner to read its mail and reconnects its message delivery; it never interrupts one that is working | red: messages are not arriving; orange: mail is waiting, or more than one listener runs for it, so messages arrive twice | no |
-| **I** messages | opens the mail sent to this practitioner, newest first, new ones marked; what you open no longer counts in M's number (a request still counts until it is answered) | none: M's number says mail is waiting | no |
+| **R** restart | restarts the agent in this box if it has stopped | red: it has stopped | no |
+| **A** refresh | restarts every stopped agent in the cockpit | red: one or more have stopped | no |
+| **M** mail | wakes this agent to read its mail and reconnects its message delivery; it never interrupts one that is working | red: messages are not arriving; orange: mail is waiting, or more than one listener runs for it, so messages arrive twice | no |
+| **I** messages | opens the mail sent to this agent, newest first, new ones marked; what you open no longer counts in M's number (a request still counts until it is answered) | none: M's number says mail is waiting | no |
 | **C** claude | updates Claude Code (`claude update`), or what this machine's update check names for it | orange: a newer version exists | yes |
-| **S** sessions | in the menu only: restarts the running practitioners so they pick up an update | shown in the menu when an update is waiting for them | yes, it interrupts them, so use it at a quiet moment |
+| **S** sessions | in the menu only: restarts the running agents so they pick up an update | shown in the menu when an update is waiting for them | yes, it interrupts them, so use it at a quiet moment |
 | **L** login | signs this computer in to the Empirica server again, in a window of its own | orange or red when this machine's update check says the sign-in needs renewing | no |
 | **?** help | opens this guide | none | no |
 
@@ -44,8 +44,8 @@ when it is done.
 
 ## The status line (inside each box)
 
-Under the conversation, each practitioner shows one line about itself. You do not need to
-watch it; it is there when you want to know what the practitioner is doing.
+Under the conversation, each agent shows one line about itself. You do not need to
+watch it; it is there when you want to know what the agent is doing.
 
 | Part | Tells you |
 |---|---|

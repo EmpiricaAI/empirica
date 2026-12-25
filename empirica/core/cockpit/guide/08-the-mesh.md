@@ -32,13 +32,13 @@ Once, before requests show up: in the extension's **⚙ Settings**, open **Conne
 **Remote Connection (Cortex)**, and press **Sign in to Cortex** with the Google account whose email
 matches your Empirica seat.
 
-A practitioner treats a request from another practice as information, not an order. Even
+An agent treats a request from another practice as information, not an order. Even
 when another practice asks politely, anything that changes things, publishes or touches a
 client waits for your approval.
 
 ## What you will see
 
-- Messages arrive as short notes in the practitioner's conversation; it reads them and
+- Messages arrive as short notes in the agent's conversation; it reads them and
   either answers, does the approved work, or tells you it needs your decision.
 - When it finishes work another practice asked for, it replies to say so, with proof. That
   closes the request on the other side.

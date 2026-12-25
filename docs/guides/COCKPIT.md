@@ -293,7 +293,7 @@ which is often shorter than your interactive one.
 
 ## Two harnesses in one practice
 
-A practice is a directory. Two persistent agents can work in it side by side, for
+A practice is a directory. Two conversations can work in it side by side, for
 example Claude Code and ecodex: they share the practice's knowledge, goals and
 project file, and each has its own instance id, so their transactions do not mix.
 The Claude Code pane takes the project `name` as its id; ecodex generates its own.
@@ -376,7 +376,7 @@ and claude is never started in the wrong place.
 
 ## Identity: why a practice survives a restart
 
-Empirica keys an agent's transactions, goals and calibration by an
+Empirica keys a conversation's transactions, goals and calibration by an
 instance id. Without the cockpit that id comes from the tmux pane (`tmux_4`),
 which changes whenever the pane is recreated. So a restarted practice would
 come back as a stranger.
