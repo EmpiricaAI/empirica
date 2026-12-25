@@ -531,7 +531,7 @@ def _wire_forgejo(proj_dir: Path, name: str, owner: str, host: str, dry_run: boo
         return False, (
             f"no backup: {redact_secrets(where)} does not answer ({redact_secrets(said)[:200]}). If the repository "
             f"does not exist, create it there and run this again; for one on the server your Cortex uses, run "
-            f"`empirica forgejo-publish {shlex.quote(str(proj_dir))}`, which creates it and pushes"
+            f"`empirica forgejo-publish {shlex.quote(str(proj_dir))}`, which creates it and pushes (with --rotate when it answers that the project is already published: Cortex then creates it again)"
         )
     if not wired:
         ok, err = _run(["git", "remote", "add", "forgejo", remote_url], proj_dir, dry_run)

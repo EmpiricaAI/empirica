@@ -53,6 +53,10 @@ def test_the_command_the_error_names_is_one_the_parser_takes(practice):
     assert command
     parsed = create_argument_parser().parse_args(shlex.split(command[1]))
     assert parsed.command == "forgejo-publish" and parsed.path == str(lab)
+    # Cortex creates nothing for a project it has on record as published, and answers ok; only --rotate creates again
+    assert (
+        "--rotate" in err and create_argument_parser().parse_args([*shlex.split(command[1]), "--rotate"]).rotate is True
+    )
 
 
 def test_a_repository_that_is_there_is_wired_and_running_again_changes_nothing(practice):
