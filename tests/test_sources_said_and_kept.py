@@ -197,3 +197,58 @@ def test_a_file_nobody_could_look_for_is_not_called_missing():
 
     assert _classify_local_source("docs/a.md", None)[0] == "out_of_scope"
     assert _classify_local_source("docs/a.md", Path("/nowhere"))[0] == "missing"
+
+
+def test_a_worktree_that_links_to_the_main_checkouts_store_is_its_own_place(two_practices):
+    """session-create links a worktree's .empirica to the main checkout's: one store, and the files of the worktree."""
+    from empirica.cli.command_handlers.sources_check_commands import _practice_root
+
+    a, _b, say = two_practices
+    tree = a.parent / "tree"
+    tree.mkdir()
+    (tree / ".empirica").symlink_to(a / ".empirica")
+    say("a", None, "a")
+    import os
+
+    os.chdir(tree)
+    assert _practice_root() == tree
+
+
+@pytest.mark.parametrize(
+    ("session", "folder", "allowed"),
+    [("b", "b/src", True), (None, "b", True), (None, "b/src", False), ("a", "b", False)],
+    ids=["a session of b", "the root of b", "below it", "a machine-wide record names a"],
+)
+def test_apply_runs_only_where_the_files_are_that_practices(
+    two_practices, monkeypatch, capsys, session, folder, allowed
+):
+    """source-update finds relative files through the session, else in the folder it runs in."""
+    from types import SimpleNamespace
+
+    from empirica.cli.command_handlers import sources_check_commands as m
+
+    a, _b, say = two_practices
+    say("b", session, "b")
+    monkeypatch.chdir(a.parent / folder)
+    monkeypatch.setattr(m, "_resolve_project_id", lambda _args: "p")
+    listed = []
+    args = SimpleNamespace(apply=True, output="json", staleness_days=0, timeout=1)
+    m.handle_sources_check_command(args, _list_sources=lambda _p: listed.append(1) or [])
+    assert bool(listed) is allowed and ("--apply changes sources" in capsys.readouterr().err) is not allowed
+    args.apply = False
+    listed.clear()
+    m.handle_sources_check_command(args, _list_sources=lambda _p: listed.append(1) or [])
+    assert listed  # reporting is always possible
+
+
+@pytest.mark.parametrize(("variable", "value"), [("EMPIRICA_SESSION_DB", "kept/s.db"), ("EMPIRICA_DATA_DIR", "kept")])
+def test_a_store_a_person_put_elsewhere_belongs_to_the_practice_at_hand(two_practices, monkeypatch, variable, value):
+    from empirica.cli.command_handlers.sources_check_commands import _practice_root
+    from empirica.config import path_resolver
+
+    a, _b, say = two_practices
+    say("a", "a", "a")
+    monkeypatch.setattr(path_resolver, "get_session_db_path", lambda: a.parent / "kept" / "s.db")
+    assert _practice_root() is None  # nobody said it should be there
+    monkeypatch.setenv(variable, str(a.parent / value))
+    assert _practice_root() == a

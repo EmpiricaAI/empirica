@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import ssl
 import sys
@@ -748,14 +749,29 @@ def _practice_root() -> Path | None:
         from empirica.utils.session_resolver import InstanceResolver as _R
         from empirica.utils.yaml_cache import _practice_root as practice_here
 
-        _pp = _R.project_path()
-        named = [Path(p).resolve() for p in (_pp, practice_here(Path.cwd())) if p]
+        named = [Path(p) for p in (_R.project_path(), practice_here(Path.cwd())) if p]
         store = Path(get_session_db_path()).resolve()
-        if store.parent.name != "sessions" or store.parent.parent.name != ".empirica":
-            return named[0] if named else None  # a store kept elsewhere (EMPIRICA_SESSION_DB) belongs to no folder
-        return store.parents[2] if store.parents[2] in named else None
+        # By the .empirica folder and not by the practice's: a worktree links to that of the main checkout
+        own = next((p for p in named if (p / ".empirica").resolve() == store.parents[1]), None)
+        if own or not named:
+            return own
+        chosen = [os.environ.get(v) for v in ("EMPIRICA_SESSION_DB", "EMPIRICA_DATA_DIR")]
+        elsewhere = [Path(v).expanduser().resolve() for v in chosen if v]
+        # A store a person put elsewhere names no folder; the session or the place says whose it is
+        return named[0] if any(e == store or e in store.parents for e in elsewhere) else None
     except Exception:
         return None
+
+
+def _may_apply(root: Path | None) -> bool:
+    """Whether ``--apply`` would change the practice at ``root`` with its own files. source-update finds a relative path through
+    the session, or in the folder it runs in when no session is on file; both have to be that practice."""
+    if root is None:
+        return False
+    from empirica.utils.session_resolver import InstanceResolver as _R
+
+    acts_in = Path(_R.project_path() or Path.cwd())
+    return acts_in.resolve() == root.resolve()
 
 
 def _check_local_sources(sources: list[dict], project_root: Path | None, verdicts: dict):
@@ -917,6 +933,13 @@ def handle_sources_check_command(
         sys.stderr.write(
             "sources-check: which practice's sources to check is not clear from here. Run it in the practice's own folder (its "
             "root), or in a session of that practice.\n"
+        )
+        return 1
+
+    if getattr(args, "apply", False) and _project_root is None and not _may_apply(_practice_root()):
+        sys.stderr.write(
+            "sources-check: --apply changes sources, and from here it could take the files of another practice. Run it in a session "
+            "of the practice, or in its root folder. Without --apply it reports what it finds.\n"
         )
         return 1
 

@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - In a Claude Code session with no terminal, every command now finds the practice of its conversation, as PREFLIGHT and POSTFLIGHT do since 1.20.5. The others acted on the folder they ran in, or on nothing: CHECK and the Sentinel ignored a person's own thresholds there, and the Sentinel read the calibration of `claude-code` instead of the practice's.
-- `empirica sources-check` works in a practice's folder with no session on file (a plain shell, a scheduled job); it asked for a project id. It never compares the sources of one practice with the files of another: when the two do not agree it stops and says so.
+- The evaluator behind CHECK reads the practice's own calibration, in every session. It read that of `claude-code`, so its thresholds could be looser or tighter than the Sentinel's.
+- `empirica sources-check` works in a practice's folder with no session on file (a plain shell, a scheduled job); it asked for a project id. When the store it opens and the place it runs in are not the same practice it stops and says so, and `--apply` runs only where the files are that practice's own.
 - POSTFLIGHT notices when knowledge went up while the ability to act went down. It looked for the second before it had counted it, unless `do` came before `know` in the payload.
 
 ## [1.20.6] - 2026-12-25
