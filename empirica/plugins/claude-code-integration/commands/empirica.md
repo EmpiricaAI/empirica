@@ -3,69 +3,54 @@ description: "Toggle Empirica tracking on/off, check sentinel status, fix OFF-RE
 allowed-tools: ["Bash(empirica *)"]
 ---
 
-# /empirica - Epistemic Tracking Toggle (Per-Instance)
+# /empirica: turn tracking off, on, or show where it stands
 
-**Arguments:** `on` | `off` | `status` (add `--global` to `on`/`off` to affect ALL instances)
+**Arguments:** `off` | `on` | `status`. No argument means `status`.
 
-**This command delegates to the canonical `empirica` CLI** (`empirica off` /
-`empirica on` / `empirica sentinel status`). The CLI resolves the instance
-exactly the way the Sentinel gate does — via `session_resolver.get_instance_id()`
-(`EMPIRICA_INSTANCE_ID` → `TMUX_PANE` → `TERM_SESSION_ID` → `WINDOWID` → TTY).
-Do **NOT** re-implement instance resolution inline: a divergent resolver writes a
-pause file under a name the gate never reads, so the pause silently misses (the
-exact bug this command used to have).
+Run the `empirica` commands below and relay what they answer. Do not write or delete pause files yourself: the command finds the
+instance exactly as the Sentinel does, and a file under another name is one the Sentinel never reads.
 
-**Scope:**
-- Default = **this instance only** (`~/.empirica/sentinel_paused_{instance_id}`).
-- `--global` = **all instances** (`~/.empirica/sentinel_paused`).
+The Sentinel always lets these commands run, also when it is holding everything else.
 
-These verbs are recognized as meta-control toggles by `sentinel-gate.py`, so they
-run even mid-loop / when the gate is otherwise holding (a gate must never block
-the verb that clears it).
-
-## For `/empirica off`:
-
-Pause this instance (or all instances with `--global`). Pass through `--global`
-only if the user explicitly asked to turn Empirica off everywhere.
+## `/empirica off`
 
 ```bash
-# this instance only (default)
 empirica off --reason "User requested /empirica off"
-
-# OR, if the user said "turn off empirica everywhere / globally":
-# empirica off --global --reason "User requested /empirica off --global"
 ```
 
-Then confirm to the user: **Empirica is now OFF-THE-RECORD (this instance — or
-"all instances" if `--global`).** Sentinel enforcement paused. Use `/empirica on`
-to resume.
+This pauses the Sentinel for this instance only. Add `--global` only when the person asked for everywhere: it pauses every instance,
+also ones started later. `--instance <practice>` pauses another practice's running instance.
 
-## For `/empirica on`:
+Tell the person: **Empirica is off the record** for this instance (or for all of them), and `/empirica on` resumes it.
 
-Resume this instance (or clear the global pause with `--global`).
+## `/empirica on`
 
 ```bash
-# this instance only (default)
 empirica on
-
-# OR, to clear a global pause:
-# empirica on --global
 ```
 
-The CLI reports whether anything was actually paused (and, when resuming an
-instance while a global pause still applies, that the global pause is still in
-effect). Relay that to the user.
+Add `--global` to clear a global pause. The answer says whether anything was paused, and whether a global pause still holds after this
+instance was resumed. Relay that.
 
-Confirm: **Empirica is now ON-THE-RECORD.** Sentinel enforcement resumed. Run
-PREFLIGHT to start a new epistemic loop.
+Tell the person: **Empirica is on the record again.** Open a new PREFLIGHT before the next real work.
 
-## For `/empirica status`:
-
-Show the current pause state (instance + global) for this instance.
+## `/empirica status`
 
 ```bash
 empirica sentinel status
+empirica sentinel mode
 ```
 
-Relay the reported scope (`instance` / `global` / `none`) and, if paused, how
-long it has been off-the-record.
+The first says whether tracking is paused, in which scope (`instance`, `global` or `none`), since when and why. The second says how strict
+the Sentinel is when it is not paused, and which file decides that.
+
+## Paused, or only less strict?
+
+Pausing stops the gate and takes the work off the record. Someone who finds the Sentinel too strict usually wants another mode, which keeps
+the record. Show `empirica sentinel mode --help` and ask before setting one:
+
+- `strict`: every change needs an open transaction;
+- `discipline`: small edits are allowed outside one, up to a budget for each prompt;
+- `off`: nothing is refused outside a transaction; inside one the checks stay.
+
+A mode applies to this practice, or with `--seat` to every practice on the machine.

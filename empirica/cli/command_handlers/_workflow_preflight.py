@@ -1799,7 +1799,7 @@ def handle_preflight_submit_command(args):
                     ),
                     "recovery": (
                         "Re-run PREFLIGHT from the project root. If it recurs, the transaction "
-                        "is still valid — pause the gate (empirica sentinel off) rather than "
+                        "is still valid — pause the gate (empirica off) rather than "
                         "abandoning the measurement window."
                     ),
                 }
