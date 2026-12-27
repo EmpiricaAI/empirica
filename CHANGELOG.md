@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- What you say about an entry survives a rebuild from the notes: description, impact, subject, domain, origin, references, and why and when it was closed. The rebuild lost them, and gave unknowns an impact nobody had. They reach the notes at each POSTFLIGHT. Do not rebuild a practice before its first POSTFLIGHT with this version. Update all checkouts of a practice together: what an older version corrects later can be set back.
+- Findings recorded from a subagent's work, and what `log-artifacts` stored before September 2026, had no note, so a rebuild lost them whole. They travel with the notes too.
+- A rebuild over a store that has everything changes nothing. It added a second copy of every mistake, and replaced the reason an entry was closed by "resolved" and its time by now. It also keeps two entries with the same text as two, gives every entry its own id back, and is about four times faster in a large practice.
+- One finding whose impact is a word no longer makes a rebuild restore no findings at all.
 - `decision-log` and `assumption-log` with a source and a link to another entry no longer hang for a minute and lose the links. The source was linked after the save, which left the database locked for the same command's next step, and for every other command meanwhile.
 - `edges_wired` and `log-artifacts` count a link only when it is stored; one that could not be stored is named.
-- `deadend-log --impact` is kept. It was replaced by 0.5. For existing dead ends the update takes the impact from the entry's own data, where it was still stored.
-- What you say about an entry survives a rebuild from the notes: description, impact, subject, domain, origin and references. The rebuild lost them, and gave unknowns an impact nobody had. They reach the notes at each POSTFLIGHT, 64 parts at a time; `empirica doctor --reconcile-notes --apply` does all of them at once. Until a practice has done that, do not rebuild it.
-- Every entry has a note, so a rebuild brings all of them back. Findings recorded from a subagent's work never had one, nor had what `log-artifacts` stored before September 2026. They get it at the next POSTFLIGHTs, 50 at a time; `empirica doctor --reconcile-notes --apply` writes all at once, and also adds the status of assumptions and the outcome of decisions where a note lacks it.
-- A rebuild no longer adds a second copy of every mistake that is already in the store, and no longer merges two entries that have the same text. It is about four times faster in a large practice.
-- A rebuild gives every entry its own id back also when the store still holds the entry's links. It kept a new one, and whatever named the old id pointed at nothing.
+- `deadend-log --impact` is kept. It was replaced by 0.5. Existing dead ends get the impact the command had worked out, which was still in the entry's own data.
 - `--domain` on `assumption-log` and `decision-log` is stored. It was accepted and dropped.
 - `log-artifacts` keeps `description` for every kind, `impact` for unknowns and mistakes and `domain` for assumptions and decisions, and no longer notes a decision without a stated reversibility as committal.
 - `profile-sync` sends and fetches the notes as `sync-push` and `sync-pull` do: in batches, and without other checkouts' parts. In a large practice its single push ran into the time limit.

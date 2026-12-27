@@ -2927,12 +2927,14 @@ def _apply_session_row(cursor, atype: str, aid: str, item: dict, errors: list, r
         return 0
     if cursor.rowcount > 0:
         changed = cursor.rowcount
+        from empirica.core.canonical.empirica_git.detail_notes import said_now
         from empirica.core.canonical.empirica_git.due_note import note_needs_restamp, restamp_note
 
         extras = {
             "kind": {"metadata": meta} if kind_set else None,
             "engagement": {"engagement_id": updates.get("engagement_id")} if engagement_set else None,
         }
+        said_now(cursor.connection, atype, aid, updates)
         _restamp_goal_extras(cursor, aid, extras, errors)
         if note_needs_restamp(atype, updates):
             # A snooze, a cleared date, an assumption's outcome or a decision's assessment reaches the note, or a

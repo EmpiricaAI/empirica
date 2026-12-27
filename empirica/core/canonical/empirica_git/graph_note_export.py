@@ -1117,12 +1117,11 @@ def discover_visibility_notes(root: str) -> dict[str, str]:
 def export_graph_notes(conn, root: str, *, full: bool = False) -> dict:
     """Entries without a note, links, falsifiers, lessons and details into notes: incremental and bounded at each POSTFLIGHT, everything when ``full``
     (doctor --reconcile-notes --apply). Never raises; each part reports its own counts."""
+
     from empirica.core.canonical.empirica_git.detail_notes import export_detail_notes
-    from empirica.core.canonical.empirica_git.own_notes import export_missing_notes
 
     out: dict = {}
     for name, run in (
-        ("entries", lambda: export_missing_notes(conn, root, full=full)),
         ("edges", lambda: export_edge_notes(conn, root, full=full)),
         ("falsifiers", lambda: export_falsifier_notes(conn, root, full=full)),
         ("lessons", lambda: export_lesson_notes(conn, root, full=full)),
@@ -1154,10 +1153,11 @@ def visibility_notes_enabled() -> bool:
 
 def plan_graph_notes(conn, root: str) -> dict:
     """What a full export would write: counts only (doctor's dry run)."""
-    from empirica.core.canonical.empirica_git.own_notes import without_a_note
+    from empirica.core.canonical.empirica_git.detail_notes import entries_held, own_notes
 
+    own = own_notes(root)
     return {
-        "entries_without_a_note": {kind: len(ids) for kind, ids in without_a_note(conn, root).items()},
+        "entries_without_a_note": sum(1 for i in entries_held(conn, root, own)[0] if i not in own.active),
         "edge_sources": conn.execute("SELECT COUNT(DISTINCT from_id) FROM artifact_edges").fetchone()[0],
         "falsifiers": conn.execute("SELECT COUNT(*) FROM falsifiers").fetchone()[0],
         "lessons": conn.execute("SELECT COUNT(*) FROM lessons").fetchone()[0],

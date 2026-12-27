@@ -20,6 +20,7 @@ Design:
 import json
 import logging
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -601,6 +602,7 @@ class ProfileImporter:
 
         held_before: set[str] | None = None
         here_before = notes._held_ids(db.conn)
+        began = time.time()
         notes_on = notes.visibility_notes_enabled()
         if notes_on:  # on by default; with EMPIRICA_VISIBILITY_NOTES=0, restored rows stay local (1.17.18 sweep)
             try:
@@ -618,9 +620,12 @@ class ProfileImporter:
         self.import_sources(db)
         details: dict = {}
         try:  # what was said beyond each entry's text, before the tags (goal 121b04f9)
-            from empirica.core.canonical.empirica_git.detail_notes import apply_detail_notes
+            from empirica.core.canonical.empirica_git import detail_notes
 
-            details["restored"] = apply_detail_notes(db.conn, self.workspace_root, here_before)
+            details["entries"] = detail_notes.restore_whole_entries(
+                db.conn, detail_notes.noted_whole(self.workspace_root)
+            )
+            details["restored"] = detail_notes.apply_detail_notes(db.conn, self.workspace_root, here_before, began)
         except Exception as e:
             details["error"] = f"applying the detail notes: {e}"
 

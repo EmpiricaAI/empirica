@@ -61,6 +61,9 @@ class BreadcrumbRepository(BaseRepository):
     #: Whether logging an entry with the text of an earlier one returns that one. A rebuild turns it off: two entries with a note
     #: each are two entries, and comparing every restored one with all others took half of its time.
     merge_same_text = True
+    #: The id the next finding, unknown, dead end or mistake gets, set by a rebuild, which knows it. Under an id of its own first and
+    #: renamed after, an entry was visible for a moment as one that never existed.
+    given_id: str | None = None
 
     def _content_hash(self, text: str) -> str:
         """MD5 hash of normalized text for exact content deduplication."""
@@ -171,7 +174,7 @@ class BreadcrumbRepository(BaseRepository):
             logger.info(f"📝 Finding deduplicated (duplicate exists): {finding[:50]}...")
             return existing_id
 
-        finding_id = str(uuid.uuid4())
+        finding_id = self.given_id or str(uuid.uuid4())
 
         if impact is None:
             impact = 0.5
@@ -523,7 +526,7 @@ class BreadcrumbRepository(BaseRepository):
             logger.info(f"📝 Unknown deduplicated (duplicate exists): {unknown[:50]}...")
             return existing_id
 
-        unknown_id = str(uuid.uuid4())
+        unknown_id = self.given_id or str(uuid.uuid4())
 
         if impact is None:
             impact = 0.5
@@ -792,7 +795,7 @@ class BreadcrumbRepository(BaseRepository):
             logger.info(f"📝 Dead end deduplicated (duplicate exists): {approach[:50]}...")
             return existing_id
 
-        dead_end_id = str(uuid.uuid4())
+        dead_end_id = self.given_id or str(uuid.uuid4())
 
         if not entity_type:
             entity_type = "project"
@@ -1254,7 +1257,7 @@ class BreadcrumbRepository(BaseRepository):
         prevention = redact_for_storage(prevention)
         cost_estimate = redact_for_storage(cost_estimate)
         description = redact_for_storage(description)
-        mistake_id = str(uuid.uuid4())
+        mistake_id = self.given_id or str(uuid.uuid4())
 
         if not entity_type:
             entity_type = "project"

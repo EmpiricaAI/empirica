@@ -1686,6 +1686,48 @@ def _resolved_time(item) -> float | None:
     return _note_time(item.get("resolved_at")) or _note_time(item.get("resolved_timestamp"))
 
 
+def _closed_time(item) -> float:
+    """When a note says its entry was closed; 0 when it gives no time."""
+    return _resolved_time(item) or _note_time(item.get("invalidated_at")) or 0.0
+
+
+#: What tells that an entry is closed, when, and why.
+_CLOSING_COLUMNS = {
+    "findings": ("is_resolved", "resolved_timestamp", "resolution"),
+    "unknowns": ("is_resolved", "resolved_timestamp", "resolved_by"),
+    "dead_ends": ("is_invalidated", "invalidated_at", "invalidation_reason"),
+    "mistakes": ("is_invalidated", "invalidated_at", "invalidation_reason"),
+}
+
+
+def _closing_is_news(item, closed_here: bool, when_here, said_here: float | None) -> bool:
+    """Whether the closing an entry's own note tells of is later than what this store knows of the entry."""
+    when = _closed_time(item)
+    if closed_here:
+        # Seconds apart it is the same closing, written twice. Without a time here nothing says that the note's is another one, and the
+        # row may hold a reason the note lacks.
+        known = max(_note_time(when_here) or 0.0, said_here or 0.0)
+        return known > 0 and when > known + 5
+    return said_here is None or when > said_here
+
+
+def _rebuild_close_existing(db, table: str, artifact_id: str, state: dict[str, Any]) -> None:
+    """An assumption or decision that is here takes the assessment in its own note when that is the later one. An Empirica before
+    1.20.8 writes it only there. ``state``: the columns, first what tells that it is assessed, then when."""
+    from empirica.core.canonical.empirica_git.detail_notes import state_said_here
+
+    names = list(state)
+    row = db.adapter.conn.execute(f"SELECT {names[0]}, {names[1]} FROM {table} WHERE id = ?", (artifact_id,)).fetchone()
+    if row is None or state[names[0]] in (None, "unverified", row[0]):
+        return
+    note = {"resolved_timestamp": state[names[1]]}
+    if _closing_is_news(
+        note, row[0] not in (None, "unverified"), row[1], state_said_here(db.adapter.conn).get(artifact_id)
+    ):
+        sets = ", ".join(f"{n} = ?" for n in names)
+        db.adapter.conn.execute(f"UPDATE {table} SET {sets} WHERE id = ?", (*state.values(), artifact_id))
+
+
 def _rebuild_restore_identity(db, key, new_id, item, started):
     """Give the row `db.log_*` just created the id and time its NOTE carries; return the id the row now has.
 
@@ -1751,7 +1793,7 @@ def _rebuild_text(item, key) -> tuple[str, ...]:
 
 def _rebuild_rows_here(db, key, items) -> tuple[dict[str, tuple[str, ...]], dict[tuple[str, ...], str]]:
     """({id: text} of what this store already holds; {project and text: id} of the rows whose id no note names). An entry that is here is not created again: mistakes
-    came back twice, once more at every rebuild. The second is for rows an earlier rebuild gave an id of its own."""
+    came back twice, once more at every rebuild. The second is for notes without an id."""
     table, id_field = _REBUILD_IDENTITY[key]
     noted = {item.get(id_field) for item in items}
     columns = ("id", "project_id", *_REBUILD_TEXT[key])
@@ -1769,6 +1811,8 @@ def _rebuild_rows_here(db, key, items) -> tuple[dict[str, tuple[str, ...]], dict
 def _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, valid_goal_ids, rebuilt):
     """Insert breadcrumb records using table-driven approach."""
     import time
+
+    from empirica.core.canonical.empirica_git.detail_notes import state_said_here
 
     handlers = [
         (
@@ -1826,27 +1870,48 @@ def _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, val
             ),
         ),
     ]
+    said = state_said_here(db.adapter.conn)
     for key, items, handler in handlers:
         here, by_text = _rebuild_rows_here(db, key, items)
+        flag, at, reason = _CLOSING_COLUMNS[key]
+        closed = {
+            r[0]: r[1:]
+            for r in db.adapter.conn.execute(
+                f"SELECT id, {at}, {reason} FROM {_REBUILD_IDENTITY[key][0]} WHERE {flag} = 1"
+            ).fetchall()
+        }
         for item in items:
             try:
                 started = time.time()
                 note_id, text = item.get(_REBUILD_IDENTITY[key][1]), _rebuild_text(item, key)
-                new_id = note_id if note_id and here.get(note_id) == text[1:] else by_text.get(text)
+                # A legacy note without an id is known by its text only.
+                new_id = (
+                    note_id if note_id and here.get(note_id) == text[1:] else None if note_id else by_text.get(text)
+                )
                 if not new_id:
-                    db.breadcrumbs.merge_same_text = (
-                        not note_id
-                    )  # a legacy note without an id is known by its text only
+                    db.breadcrumbs.merge_same_text = not note_id
+                    db.breadcrumbs.given_id = (
+                        note_id if note_id not in here else None
+                    )  # taken by another text: a fresh one
                     try:
                         new_id = handler(db, item, valid_goal_ids)
                     finally:
-                        db.breadcrumbs.merge_same_text = True
+                        db.breadcrumbs.merge_same_text, db.breadcrumbs.given_id = True, None
                     new_id = _rebuild_restore_identity(db, key, new_id, item, started)
                 # B2: a from-notes rebuild re-creates artifacts OPEN (log_* make
                 # fresh rows). Re-apply the resolution the note carries so
                 # resolved/superseded state survives rebuild + multi-device sync.
-                _rebuild_apply_resolution(db, key, new_id, item)
-                _rebuild_apply_due(db, key, new_id, item)
+                # A row that is here and closed keeps what it says unless the note's closing is a later one: an older note knows
+                # less, and "resolved, just now" replaced the reason.
+                when, why = closed.get(new_id, (None, None))
+                same = new_id in closed and item.get(reason) in (
+                    None,
+                    "",
+                    why,
+                )  # an older bulk repair dated many notes later
+                if not same and _closing_is_news(item, new_id in closed, when, said.get(new_id)):
+                    _rebuild_apply_resolution(db, key, new_id, item)
+                    _rebuild_apply_due(db, key, new_id, item)
                 rebuilt[key] += 1
             except Exception as e:
                 logger.debug(f"{key} rebuild skip: {e}")
@@ -1953,6 +2018,9 @@ def _rebuild_assumptions(db, rebuilt) -> None:
                     note.get("due_at"),
                 ),
             )
+            if not cur.rowcount:
+                state = {k: note.get(k) for k in ("resolved_timestamp", "resolution_finding_id")}
+                _rebuild_close_existing(db, "assumptions", aid, {"status": status} | state)
             db.adapter.conn.commit()
             rebuilt["assumptions"] += cur.rowcount
         except Exception as e:
@@ -1999,6 +2067,9 @@ def _rebuild_decisions(db, rebuilt) -> None:
                     _note_time(note.get("created_at")) or time.time(),
                 ),
             )
+            if not cur.rowcount:
+                state = {"outcome_assessed_at": note.get("outcome_assessed_at"), "regret_score": regret}
+                _rebuild_close_existing(db, "decisions", did, {"outcome": outcome} | state)
             db.adapter.conn.commit()
             rebuilt["decisions"] += cur.rowcount
         except Exception as e:
@@ -2060,13 +2131,43 @@ def _prepare_visibility(conn, root: str) -> set[str] | None:
     return prepare_visibility_rebuild(conn, root) if visibility_notes_enabled() else None
 
 
-def _rebuild_details(db, rebuilt, here_before: set[str]) -> None:
+def _entries_noted_whole(rebuilt) -> dict[str, dict[str, Any]]:
+    """The entries with no note of their own; none, and said so, when their notes cannot be read."""
+    from empirica.core.canonical.empirica_git.detail_notes import noted_whole
+
+    try:
+        return noted_whole(_get_workspace_root())
+    except Exception as e:
+        logger.warning(f"rebuild: the detail notes could not be read: {e}")
+        rebuilt["details_error"] = str(e)
+        return {}
+
+
+def _noted_projects() -> set[str]:
+    """The project ids entries were moved to after their own notes were written. Unreadable notes are reported by the step before."""
+    from empirica.core.canonical.empirica_git.detail_notes import noted_details
+
+    try:
+        said = (fields.get("project_id") for _kind, fields in noted_details(_get_workspace_root())[0].values())
+        return {str(version[0]) for version in said if version and version[0]}
+    except Exception:
+        return set()
+
+
+def _rebuild_whole_entries(db, whole: dict[str, dict[str, Any]], rebuilt) -> None:
+    from empirica.core.canonical.empirica_git.detail_notes import restore_whole_entries
+
+    if whole:
+        rebuilt["entries_without_a_note"] = restore_whole_entries(db.adapter.conn, whole)
+
+
+def _rebuild_details(db, rebuilt, here_before: set[str], since: float) -> None:
     """What was said about each entry beyond its text (goal 121b04f9). A failure is reported and does not stop the rebuild: the
     store then remembers no version for the entries, so it overrules nothing noted, and the next rebuild completes them."""
     from empirica.core.canonical.empirica_git.detail_notes import apply_detail_notes
 
     try:
-        rebuilt["details"] = apply_detail_notes(db.adapter.conn, _get_workspace_root(), here_before)
+        rebuilt["details"] = apply_detail_notes(db.adapter.conn, _get_workspace_root(), here_before, since)
     except Exception as e:
         logger.warning(f"rebuild: the detail notes were not applied: {e}")
         rebuilt["details_error"] = str(e)
@@ -2174,10 +2275,13 @@ def _rebuild_from_notes() -> dict[str, Any]:
         dead_ends = dead_end_store.discover_dead_ends()
         mistakes = mistake_store.discover_mistakes()
 
-        all_items_lists = [findings, unknowns, dead_ends, mistakes]
+        # Entries that are only in this and other checkouts' own parts (goal 121b04f9). Their projects and sessions are needed too.
+        whole = _entries_noted_whole(rebuilt)
+        all_items_lists = [findings, unknowns, dead_ends, mistakes, list(whole.values())]
 
         # Phase 0: Collect IDs and create stub records for FK constraints
         project_ids, session_ids, goal_ids_needed = _rebuild_collect_ids(all_items_lists)
+        project_ids |= _noted_projects()
 
         now = time.time()
         _rebuild_ensure_projects(db, project_ids, now, rebuilt)
@@ -2196,11 +2300,12 @@ def _rebuild_from_notes() -> dict[str, Any]:
         _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, inserted_all_goal_ids, rebuilt)
         _rebuild_assumptions(db, rebuilt)
         _rebuild_decisions(db, rebuilt)
+        _rebuild_whole_entries(db, whole, rebuilt)
         _rebuild_sources(db, rebuilt)
         _rebuild_edges(db, rebuilt)
         _rebuild_falsifiers(db, rebuilt)
         _rebuild_lessons(db, rebuilt)
-        _rebuild_details(db, rebuilt, here_before)
+        _rebuild_details(db, rebuilt, here_before, now)
         _rebuild_visibility(db, rebuilt, held_before=held_before)  # last: every row it tags must already be back
 
         db.close()

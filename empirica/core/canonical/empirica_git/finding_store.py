@@ -291,6 +291,7 @@ class GitFindingStore:
         try:
             # All of them in one read: four git processes for each took 74 s of a rebuild with 5,700 findings.
             from empirica.core.canonical.empirica_git.graph_note_export import _discover
+            from empirica.data.impact_value import read_impact
 
             findings: list[dict[str, Any]] = []
             for finding_data in _discover(self.workspace_root, "empirica/findings"):
@@ -304,13 +305,14 @@ class GitFindingStore:
                     continue
                 if ai_id and finding_data.get("ai_id") != ai_id:
                     continue
-                if min_impact and (finding_data.get("impact") or 0) < min_impact:
+                if min_impact and read_impact(finding_data.get("impact"), 0.0) < min_impact:
                     continue
 
                 findings.append(finding_data)
 
             # Sort by impact (highest first)
-            findings.sort(key=lambda f: f.get("impact") or 0, reverse=True)
+            # An old note can hold words here: comparing them with numbers failed, and every finding was reported as absent.
+            findings.sort(key=lambda f: read_impact(f.get("impact"), 0.0), reverse=True)
 
             return findings
 

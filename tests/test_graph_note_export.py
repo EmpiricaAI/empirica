@@ -179,7 +179,7 @@ def test_doctor_reconcile_lists_and_exports_the_graph_notes(practice):
     try:
         _edge(db, "f1", "f2", "evidence", "2026-11-01 10:00:00")
         plan = gx.plan_graph_notes(db.conn, str(practice))
-        assert set(plan.pop("entries_without_a_note").values()) == {0}
+        assert plan.pop("entries_without_a_note") == 0
         assert plan == {
             "edge_sources": 1,
             "falsifiers": 0,

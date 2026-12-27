@@ -1780,6 +1780,10 @@ async def patch_artifact(
         }
         from empirica.core.canonical.empirica_git.due_note import note_needs_restamp, restamp_note
 
+        if cursor.rowcount > 0:
+            from empirica.core.canonical.empirica_git.detail_notes import said_now
+
+            said_now(db.conn, artifact_type, artifact_id, updates)
         if note_needs_restamp(artifact_type, updates) and cursor.rowcount > 0:
             # The note carries the date and the outcome too (1.16, D3c, 25f4ab9a): say whether it was rewritten.
             out["note_updated"] = restamp_note(db.conn, artifact_type, artifact_id)

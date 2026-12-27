@@ -51,18 +51,19 @@ def test_a_valid_assertion_verifies_and_returns_its_claims(key):
 @pytest.mark.parametrize(
     ("claims", "header", "why"),
     [
-        (_claims(nonce="other" * 8), None, "nonce"),
-        (_claims(aud="someone-else"), None, "aud"),
-        (_claims(exp=int(time.time()) - 3600), None, "expired"),
-        (_claims(org_id=None), None, "org_id"),
-        (_claims(), {"alg": "HS256", "kid": "test-kid"}, "alg"),
-        (_claims(), {"alg": "EdDSA", "kid": "unknown-kid"}, "kid"),
+        ({"nonce": "other" * 8}, None, "nonce"),
+        ({"aud": "someone-else"}, None, "aud"),
+        ({"exp": 1700000000}, None, "expired"),
+        ({"org_id": None}, None, "org_id"),
+        ({}, {"alg": "HS256", "kid": "test-kid"}, "alg"),
+        ({}, {"alg": "EdDSA", "kid": "unknown-kid"}, "kid"),
     ],
 )
 def test_an_assertion_that_fails_any_check_is_refused_with_the_reason(key, claims, header, why):
     private, keys = key
     with pytest.raises(sa.SeatAssertionError, match=why):
-        sa.verify(_sign(private, claims, header), nonce="n" * 32, keys=keys)
+        # Made here, not with the parameters: those are built when the tests are collected, and a run of over ten minutes let them expire.
+        sa.verify(_sign(private, _claims(**claims), header), nonce="n" * 32, keys=keys)
 
 
 def test_a_tampered_payload_fails_the_signature(key):

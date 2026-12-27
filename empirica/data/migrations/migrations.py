@@ -1685,9 +1685,9 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         lambda cursor: migration_089_said_and_kept(cursor),
     ),
     (
-        "090_noted_details",
-        "What each entry held when the store last agreed with the notes (goal 121b04f9), so an export writes only what changed here since and a store that was lost or rebuilt overrules nobody. Additive, idempotent.",
-        lambda cursor: migration_090_noted_details(cursor),
+        "090_noted_fields",
+        "Which version of each field an entry holds, as the notes know it (goal 121b04f9), so an export writes only what changed here since and a store that was lost or rebuilt overrules nobody. Additive, idempotent.",
+        lambda cursor: migration_090_noted_fields(cursor),
     ),
 ]
 
@@ -3602,8 +3602,7 @@ def migration_089_said_and_kept(cursor: sqlite3.Cursor):
     )
 
 
-def migration_090_noted_details(cursor: sqlite3.Cursor):
-    """The memory core/canonical/empirica_git/detail_notes.py compares with: a digest and a version for each entry."""
-    cursor.execute(
-        "CREATE TABLE IF NOT EXISTS noted_details (id TEXT PRIMARY KEY, digest TEXT NOT NULL, at REAL NOT NULL)"
-    )
+def migration_090_noted_fields(cursor: sqlite3.Cursor):
+    """The memory of core/canonical/empirica_git/detail_notes.py: {field: [digest, version]} as JSON for each entry."""
+    cursor.execute("CREATE TABLE IF NOT EXISTS noted_fields (id TEXT PRIMARY KEY, fields TEXT NOT NULL)")
+    cursor.execute("DROP TABLE IF EXISTS noted_details")  # an unreleased first form, on development machines only

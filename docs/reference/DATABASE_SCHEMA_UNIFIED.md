@@ -920,11 +920,10 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `retrieval_count_at_resolution` INTEGER DEFAULT NULL
 - *indexes:* `idx_mistakes_made_epistemic_source`, `idx_mistakes_made_invalidated`, `idx_mistakes_made_visibility`, `idx_mistakes_transaction`
 
-#### `noted_details`
-**3 columns**
+#### `noted_fields`
+**2 columns**
 - `id` TEXT PRIMARY KEY
-- `digest` TEXT NOT NULL
-- `at` REAL NOT NULL
+- `fields` TEXT NOT NULL
 
 #### `notes`
 **9 columns**
