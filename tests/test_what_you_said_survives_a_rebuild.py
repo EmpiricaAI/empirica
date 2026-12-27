@@ -375,3 +375,131 @@ def test_the_credential_scrubber_reads_the_details(repo):
     gx._write_note(str(repo), f"{dn.DETAIL_PREFIX}/w/ab", {"details": {_id(): ["unknown", {"subject": secret}, 1.0]}})
     assert scrub_notes(repo, apply=True) == {"notes": 1, "applied": True}
     assert scrub_notes(repo) == {"notes": 0, "applied": False}
+
+
+# --- entries that have no note of their own, and what a rebuild does with rows and texts it already has
+
+
+def _state(practice) -> dict:
+    """Every row, without what only a note or a command run on the side knows."""
+    skip = {"created_by_ai", "retrieval_count_at_resolution", "entity_id", "entity_type", "transaction_id"}
+    return {
+        k: {c: v for c, v in row.items() if c not in skip and not c.endswith("_data")}
+        for k, row in _rows(practice).items()
+    }
+
+
+def test_an_entry_stored_without_a_note_gets_one_and_comes_back_in_its_state(box):
+    """As the hook that records a subagent's findings stores them, and as log-artifacts did before 2026-09."""
+    practice, run = box
+    session = _preflight(run)["session_id"]
+    db = SessionDatabase(db_path=str(practice / ".empirica" / "sessions" / "sessions.db"))
+    project = db.conn.execute("SELECT project_id FROM sessions WHERE session_id = ?", (session,)).fetchone()[0]
+    where = {"project_id": project, "session_id": session}
+    ids = {
+        "finding": db.log_finding(finding="[helper] f", impact=0.7, description="BODY", **where),
+        "wrong": db.log_finding(finding="was wrong", **where),
+        "unknown": db.log_unknown(unknown="[helper] u", impact=0.4, **where),
+        "dead_end": db.log_dead_end(approach="[helper] a", why_failed="w", impact=0.3, **where),
+        "mistake": db.log_mistake(mistake="m", why_wrong="w", prevention="p", impact=0.9, **where),
+        "decision": db.log_decision(choice="c", rationale="r", reversibility="forced", confidence=0.8, **where),
+        "assumption": db.log_assumption(assumption="s", confidence=0.6, **where),
+    }
+    execute = db.conn.execute
+    execute(
+        "UPDATE project_findings SET is_resolved = 1, resolution = 'no', resolution_kind = 'retracted', resolved_timestamp = 1700000000.0 WHERE id = ?",
+        (ids["wrong"],),
+    )
+    execute("UPDATE project_unknowns SET is_resolved = 1, resolved_by = 'so', resolved_timestamp = 1700000001.0")
+    execute(
+        "UPDATE project_dead_ends SET is_invalidated = 1, invalidated_at = 1700000002.0, invalidation_reason = 'x', created_timestamp = 1690000000.0"
+    )
+    execute("UPDATE decisions SET outcome = 'reversed', outcome_assessed_at = 1700000003.0, regret_score = 0.4")
+    execute("UPDATE assumptions SET status = 'falsified', resolved_timestamp = 1700000004.0, due_at = '2027-01-01'")
+    db.conn.commit()
+    assert gx.plan_graph_notes(db.conn, str(practice))["entries_without_a_note"] == {
+        "finding": 2, "unknown": 1, "dead_end": 1, "mistake": 1, "decision": 1, "assumption": 1,
+    }  # fmt: skip
+    said = gx.export_graph_notes(db.conn, str(practice))
+    assert said["entries"] == {"written": 7, "failed": 0, "remaining": False}
+    assert gx.export_graph_notes(db.conn, str(practice))["entries"]["written"] == 0
+    before = _state(practice)
+    for table in (*TABLES, "noted_details"):
+        execute(f"DELETE FROM {table}")
+    db.conn.commit()
+    db.close()
+    for _ in range(2):  # the second finds every entry here and must not add one: mistakes came back twice
+        done = run(*CLI, "rebuild", "--output", "json")
+        assert done.returncode == 0, done.stdout + done.stderr[-400:]
+    after = _state(practice)
+    assert after.keys() == before.keys()
+    lost = {
+        (key[0], column): (value, after[key][column])
+        for key, row in before.items()
+        for column, value in row.items()
+        if after[key][column] != value and not (isinstance(value, float) and abs(after[key][column] - value) < 0.001)
+    }
+    assert lost == {}
+
+
+def test_an_archived_entry_gets_no_new_note(machines, repo):
+    from empirica.core.canonical.empirica_git.note_lifecycle import archive_note
+    from empirica.core.canonical.empirica_git.own_notes import export_missing_notes
+
+    one, _two = machines
+    entry = _id()
+    one.put(entry, 0.4)
+    assert export_missing_notes(one.db.conn, str(repo))["written"] == 1
+    assert archive_note("unknowns", entry, str(repo))["archived"]
+    assert export_missing_notes(one.db.conn, str(repo)) == {"written": 0, "failed": 0, "remaining": False}
+
+
+def test_two_entries_with_the_same_text_stay_two(box):
+    practice, run = box
+    for name, when in (("aaaaaaaa", 1.0), ("bbbbbbbb", 2.0)):
+        entry = f"{name}-0000-4000-8000-000000000000"
+        payload = {
+            "finding_id": entry,
+            "project_id": "p",
+            "session_id": "s",
+            "ai_id": "lab",
+            "finding": "same",
+            "created_at": when,
+        }
+        gx._write_note(str(practice), f"empirica/findings/{entry}", payload)
+    assert run(*CLI, "rebuild", "--output", "json").returncode == 0
+    assert len([k for k in _rows(practice) if k[0] == "project_findings"]) == 2
+
+
+def test_doctor_stamps_a_status_and_an_outcome_the_notes_never_learned(box):
+    practice, run = box
+    session = _preflight(run)["session_id"]
+    for command in (SINGLE[4], SINGLE[5]):
+        assert run(*CLI, *command, "--session-id", session, "--output", "json").returncode == 0
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("UPDATE assumptions SET status = 'falsified'")
+    store.execute("UPDATE decisions SET outcome = 'reversed'")
+    store.commit()
+    planned = json.loads(run(*CLI, "doctor", "--reconcile-notes").stdout)
+    assert [len(planned["types"][kind]["restamp"]) for kind in ("assumptions", "decisions")] == [1, 1]
+    done = run(*CLI, "doctor", "--reconcile-notes", "--apply")
+    assert done.returncode == 0, done.stdout[-600:]
+    states = {
+        n.get("status") or n.get("outcome")
+        for ns in ("assumptions", "decisions")
+        for n in gx._discover(str(practice), f"empirica/{ns}")
+    }
+    assert {"falsified", "reversed"} <= states
+    again = json.loads(run(*CLI, "doctor", "--reconcile-notes").stdout)
+    assert again["unstamped_total"] == 0
+
+
+def test_words_in_an_impact_do_not_lose_the_entry(box):
+    practice, run = box
+    session = _preflight(run)["session_id"]
+    nodes = [
+        {"ref": n["type"], "type": n["type"], "data": n["data"] | {"impact": "high"}} for n in (BATCH[1], BATCH[3])
+    ]
+    done = run(*CLI, "log-artifacts", "-", stdin=json.dumps({"session_id": session, "nodes": nodes, "edges": []}))
+    assert done.returncode == 0, done.stdout
+    assert {k[0] for k in _rows(practice)} == {"project_unknowns", "mistakes_made"}

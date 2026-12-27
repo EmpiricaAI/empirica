@@ -230,33 +230,11 @@ class GitMistakeStore:
             return []
 
         try:
-            result = subprocess.run(
-                ["git", "for-each-ref", "refs/notes/empirica/mistakes/"],
-                cwd=self.workspace_root,
-                capture_output=True,
-                text=True,
-            )
+            # All of them in one read: four git processes for each took 74 s of a rebuild with 5,700 findings.
+            from empirica.core.canonical.empirica_git.graph_note_export import _discover
 
-            if result.returncode != 0:
-                return []
-
-            mistakes = []
-
-            for line in result.stdout.strip().split("\n"):
-                if not line:
-                    continue
-
-                parts = line.split("\t")
-                if len(parts) < 2:
-                    continue
-
-                ref = parts[1]
-                if not ref.startswith("refs/notes/empirica/mistakes/"):
-                    continue
-
-                mistake_id = ref.split("/")[-1]
-                mistake_data = self.load_mistake(mistake_id)
-
+            mistakes: list[dict[str, Any]] = []
+            for mistake_data in _discover(self.workspace_root, "empirica/mistakes"):
                 if not mistake_data:
                     continue
 

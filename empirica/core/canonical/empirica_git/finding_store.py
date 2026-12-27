@@ -289,34 +289,11 @@ class GitFindingStore:
             return []
 
         try:
-            # List all finding note refs
-            result = subprocess.run(
-                ["git", "for-each-ref", "refs/notes/empirica/findings/"],
-                cwd=self.workspace_root,
-                capture_output=True,
-                text=True,
-            )
+            # All of them in one read: four git processes for each took 74 s of a rebuild with 5,700 findings.
+            from empirica.core.canonical.empirica_git.graph_note_export import _discover
 
-            if result.returncode != 0:
-                return []
-
-            findings = []
-
-            for line in result.stdout.strip().split("\n"):
-                if not line:
-                    continue
-
-                parts = line.split("\t")
-                if len(parts) < 2:
-                    continue
-
-                ref = parts[1]
-                if not ref.startswith("refs/notes/empirica/findings/"):
-                    continue
-
-                finding_id = ref.split("/")[-1]
-                finding_data = self.load_finding(finding_id)
-
+            findings: list[dict[str, Any]] = []
+            for finding_data in _discover(self.workspace_root, "empirica/findings"):
                 if not finding_data:
                     continue
 

@@ -137,7 +137,7 @@ def plan(db, project_path: str, project_id: str | None = None) -> dict:
         live = {str(r[0]) for r in rows}
         resolved = set()
         closed_col, note_keys = _closed_spec(namespace)
-        cols = {d[0] for d in cur.description} if cur.description else set()
+        cols = [d[0] for d in cur.description] if cur.description else []
         if closed_col in cols:
             try:
                 resolved = {
@@ -146,6 +146,8 @@ def plan(db, project_path: str, project_id: str | None = None) -> dict:
             except Exception:
                 resolved = set()
 
+        restamp = _states_the_notes_lack(project_path, namespace, rows, cols) if namespace in _ASSESSED else []
+        out["unstamped_total"] += len(restamp)
         orphaned = sorted(note_ids - live)
         # A note for a RESOLVED artifact that is still active is correct — that is
         # the design. The refs cannot say whether the note carries the stamp, so the
@@ -154,9 +156,36 @@ def plan(db, project_path: str, project_id: str | None = None) -> dict:
         # not fall after a repair, so the check stayed WARN forever.
         unstamped = sorted(_notes_lacking_resolution(project_path, namespace, resolved & note_ids, note_keys))
         out["types"][namespace] = {"orphaned": orphaned, "unstamped": unstamped}
+        if namespace in _ASSESSED:
+            out["types"][namespace]["restamp"] = restamp
         out["orphaned_total"] += len(orphaned)
         out["unstamped_total"] += len(unstamped)
     return out
+
+
+#: Kinds that are assessed rather than closed: the column that says how, and what it says while nobody has.
+_ASSESSED = {"assumptions": ("status", "unverified"), "decisions": ("outcome", None)}
+
+
+def _states_the_notes_lack(project_path: str, namespace: str, rows, names: list[str]) -> list[str]:
+    """The entries assessed in the store whose note says otherwise: a rebuild brought a falsified assumption back as open."""
+    column, open_state = _ASSESSED[namespace]
+    if column not in names:
+        return []
+    at = names.index(column)
+    lacking = []
+    with GitCatFileBatch(project_path) as cat:
+        for row in rows:
+            if row[at] in (None, open_state):
+                continue
+            blob = cat.first_note_blob(f"{ACTIVE_PREFIX}/{namespace}/{row[0]}")
+            try:
+                payload = json.loads(blob.decode()) if blob is not None else None
+            except (ValueError, UnicodeDecodeError):
+                payload = None
+            if isinstance(payload, dict) and payload.get(column) != row[at]:
+                lacking.append(str(row[0]))
+    return sorted(lacking)
 
 
 def _closing_fields(cur, namespace: str, table: str, idcol: str, aid: str) -> dict:
@@ -187,6 +216,8 @@ def _closing_fields(cur, namespace: str, table: str, idcol: str, aid: str) -> di
 def apply(db, project_path: str, the_plan: dict) -> dict:
     """Execute a plan. Reports what LANDED, separately from what was attempted —
     a count of rows found and a count of refs moved are different facts."""
+    from empirica.core.canonical.empirica_git.due_note import restamp_assumption, restamp_decision
+
     cur = db.conn.cursor()
     receipt: dict = {"archived": 0, "stamped": 0, "failed": [], "notes_root": the_plan.get("notes_root")}
     for namespace, entry in the_plan.get("types", {}).items():
@@ -204,4 +235,9 @@ def apply(db, project_path: str, the_plan: dict) -> dict:
                 receipt["stamped"] += 1
             elif r["reason"] != "not_present":
                 receipt["failed"].append(f"{namespace}/{aid}: {r['reason']}")
+        for aid in entry.get("restamp", []):
+            if (restamp_assumption if namespace == "assumptions" else restamp_decision)(db.conn, aid):
+                receipt["stamped"] += 1
+            else:
+                receipt["failed"].append(f"{namespace}/{aid}: its note was not rewritten")
     return receipt

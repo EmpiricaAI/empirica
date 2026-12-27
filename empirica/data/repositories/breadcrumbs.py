@@ -58,6 +58,10 @@ class BreadcrumbRepository(BaseRepository):
         union = len(words1 | words2)
         return intersection / union if union > 0 else 0.0
 
+    #: Whether logging an entry with the text of an earlier one returns that one. A rebuild turns it off: two entries with a note
+    #: each are two entries, and comparing every restored one with all others took half of its time.
+    merge_same_text = True
+
     def _content_hash(self, text: str) -> str:
         """MD5 hash of normalized text for exact content deduplication."""
         import hashlib
@@ -162,7 +166,7 @@ class BreadcrumbRepository(BaseRepository):
         description = redact_for_storage(description)
         impact = require_impact(impact)  # prose never enters the numeric column (#415)
         # Check for duplicate existing finding (full content match)
-        existing_id = self._find_duplicate_finding(project_id, finding)
+        existing_id = self._find_duplicate_finding(project_id, finding) if self.merge_same_text else None
         if existing_id:
             logger.info(f"📝 Finding deduplicated (duplicate exists): {finding[:50]}...")
             return existing_id
@@ -514,7 +518,7 @@ class BreadcrumbRepository(BaseRepository):
         description = redact_for_storage(description)
         impact = require_impact(impact)  # prose never enters the numeric column (#415)
         # Check for duplicate existing unknown (full content match)
-        existing_id = self._find_duplicate_unknown(project_id, unknown)
+        existing_id = self._find_duplicate_unknown(project_id, unknown) if self.merge_same_text else None
         if existing_id:
             logger.info(f"📝 Unknown deduplicated (duplicate exists): {unknown[:50]}...")
             return existing_id
@@ -783,7 +787,7 @@ class BreadcrumbRepository(BaseRepository):
         description = redact_for_storage(description)
         impact = require_impact(impact)  # prose never enters the numeric column (#415)
         # Check for duplicate existing dead end (full content match)
-        existing_id = self._find_duplicate_dead_end(project_id, approach, why_failed)
+        existing_id = self._find_duplicate_dead_end(project_id, approach, why_failed) if self.merge_same_text else None
         if existing_id:
             logger.info(f"📝 Dead end deduplicated (duplicate exists): {approach[:50]}...")
             return existing_id

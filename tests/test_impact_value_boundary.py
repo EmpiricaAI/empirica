@@ -143,7 +143,7 @@ class TestRebuildFromNotes:
 
         class _Db:
             def __init__(self, repo):
-                self._repo = repo
+                self._repo = self.breadcrumbs = repo
                 self.adapter = type("A", (), {"conn": repo.conn})()
 
             def __getattr__(self, name):

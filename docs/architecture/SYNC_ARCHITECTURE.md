@@ -113,6 +113,10 @@ Artifacts come back under their own ids and creation times, with a resolved find
 
 It also restores decisions, assumptions, sources, a goal's tasks, the links between artifacts, falsifiers and lessons. It does not read the handoff or message notes, and calibration tables and reflex rows are not restored, except by the next mode.
 
+**Every entry has a note, whoever stored it.** The logging commands write it as they log. What is stored another way (the findings a subagent's work is recorded as, and what `log-artifacts` stored before 2026-09) gets its note at the next POSTFLIGHT, 50 a run, with its own time and present state; `doctor --reconcile-notes --apply` writes them all at once, and also stamps an assumption's status and a decision's outcome on notes that never learned them. An entry whose note was archived gets no new one.
+
+A rebuild leaves an entry that is already in the store as it is, and restores two entries with the same text as two. Only a note without an id, or a row whose id no note names, is matched by its text.
+
 **What was said about an entry beyond its text has notes of its own.** An entry's note holds its text and state. Its description, impact, subject, domain, origin (`epistemic_source`), transaction, entity, references and the rest of its data are written at POSTFLIGHT from SQLite, whichever command put them there, to `refs/notes/empirica-details/<writer>/<first two characters of the id>`, 64 of these a run; `doctor --reconcile-notes --apply` writes them all at once. The writer is the one the visibility notes use, and each checkout pushes only its own part. They are outside `refs/notes/empirica/` because an older Empirica pushes and pulls everything under that. The store keeps, in its table `noted_details`, what each entry held when it last agreed with the notes and which version that was, so:
 
 - only an entry changed here since is written as new, and one another machine changed is taken at the next rebuild;

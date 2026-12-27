@@ -496,6 +496,17 @@ def _due_refusal(node: dict) -> str | None:
     return None
 
 
+def _impact_if_a_number(data: dict) -> float | None:
+    """The impact of an unknown or a mistake. Payloads that put words there were always accepted for these two kinds, which did not
+    store it; they still are, without an impact, rather than losing the entry."""
+    from empirica.data.impact_value import require_impact
+
+    try:
+        return require_impact(data.get("impact"))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _create_node(db, node: dict, context: dict) -> str | None:
     """Create a single artifact node. Returns the UUID or None on failure."""
     ntype = node["type"]
@@ -526,7 +537,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 project_id=project_id,
                 session_id=session_id,
                 unknown=data["unknown"],
-                impact=data.get("impact"),
+                impact=_impact_if_a_number(data),
                 goal_id=goal_id,
                 subject=data.get("subject"),
                 transaction_id=transaction_id,
@@ -553,7 +564,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 session_id=session_id,
                 mistake=data["mistake"],
                 why_wrong=data["why_wrong"],
-                impact=data.get("impact"),
+                impact=_impact_if_a_number(data),
                 cost_estimate=data.get("cost_estimate"),
                 root_cause_vector=data.get("root_cause_vector"),
                 prevention=data.get("prevention"),

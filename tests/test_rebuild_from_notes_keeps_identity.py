@@ -133,13 +133,12 @@ def test_an_unclosed_finding_stays_unclosed_with_no_kind(db):
     assert tuple(row) == (0, None, None)
 
 
-def test_two_notes_with_the_same_content_do_not_rename_the_survivor(db):
-    """log_finding deduplicates on content and hands back the EXISTING id: restoring the second note's id onto that row would
-    rename an artifact other rows already point at."""
+def test_two_notes_with_the_same_content_are_two_entries_and_neither_is_renamed(db):
+    """Until 2026-12-27 the second was merged into the first, so whatever pointed at its id pointed at nothing."""
     a, b = _finding("same words"), _finding("same words")
     _rebuild(db, [a, b])
     rows = db.conn.execute("SELECT id FROM project_findings WHERE finding = 'same words'").fetchall()
-    assert [r[0] for r in rows] == [a["finding_id"]]
+    assert {r[0] for r in rows} == {a["finding_id"], b["finding_id"]}
 
 
 def test_a_row_that_already_holds_the_notes_id_is_left_alone(db):

@@ -213,33 +213,11 @@ class GitDeadEndStore:
             return []
 
         try:
-            result = subprocess.run(
-                ["git", "for-each-ref", "refs/notes/empirica/dead_ends/"],
-                cwd=self.workspace_root,
-                capture_output=True,
-                text=True,
-            )
+            # All of them in one read: four git processes for each took 74 s of a rebuild with 5,700 findings.
+            from empirica.core.canonical.empirica_git.graph_note_export import _discover
 
-            if result.returncode != 0:
-                return []
-
-            dead_ends = []
-
-            for line in result.stdout.strip().split("\n"):
-                if not line:
-                    continue
-
-                parts = line.split("\t")
-                if len(parts) < 2:
-                    continue
-
-                ref = parts[1]
-                if not ref.startswith("refs/notes/empirica/dead_ends/"):
-                    continue
-
-                dead_end_id = ref.split("/")[-1]
-                dead_end_data = self.load_dead_end(dead_end_id)
-
+            dead_ends: list[dict[str, Any]] = []
+            for dead_end_data in _discover(self.workspace_root, "empirica/dead_ends"):
                 if not dead_end_data:
                     continue
 

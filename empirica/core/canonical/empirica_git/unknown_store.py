@@ -272,33 +272,11 @@ class GitUnknownStore:
             return []
 
         try:
-            result = subprocess.run(
-                ["git", "for-each-ref", "refs/notes/empirica/unknowns/"],
-                cwd=self.workspace_root,
-                capture_output=True,
-                text=True,
-            )
+            # All of them in one read: four git processes for each took 74 s of a rebuild with 5,700 findings.
+            from empirica.core.canonical.empirica_git.graph_note_export import _discover
 
-            if result.returncode != 0:
-                return []
-
-            unknowns = []
-
-            for line in result.stdout.strip().split("\n"):
-                if not line:
-                    continue
-
-                parts = line.split("\t")
-                if len(parts) < 2:
-                    continue
-
-                ref = parts[1]
-                if not ref.startswith("refs/notes/empirica/unknowns/"):
-                    continue
-
-                unknown_id = ref.split("/")[-1]
-                unknown_data = self.load_unknown(unknown_id)
-
+            unknowns: list[dict[str, Any]] = []
+            for unknown_data in _discover(self.workspace_root, "empirica/unknowns"):
                 if not unknown_data:
                     continue
 

@@ -1733,6 +1733,39 @@ def _rebuild_restore_identity(db, key, new_id, item, started):
         return new_id
 
 
+#: What an entry says, by which a row and a note are the same entry when their ids differ.
+_REBUILD_TEXT = {
+    "findings": ("finding",),
+    "unknowns": ("unknown",),
+    "dead_ends": ("approach", "why_failed"),
+    "mistakes": ("mistake", "why_wrong"),
+}
+
+
+def _rebuild_text(item, key) -> tuple[str, ...]:
+    from empirica.core.redaction import redact_for_storage
+
+    said = (redact_for_storage(str(item.get(column) or "")) for column in _REBUILD_TEXT[key])
+    return (str(item.get("project_id") or ""), *(" ".join(text.lower().split()) for text in said))
+
+
+def _rebuild_rows_here(db, key, items) -> tuple[dict[str, tuple[str, ...]], dict[tuple[str, ...], str]]:
+    """({id: text} of what this store already holds; {project and text: id} of the rows whose id no note names). An entry that is here is not created again: mistakes
+    came back twice, once more at every rebuild. The second is for rows an earlier rebuild gave an id of its own."""
+    table, id_field = _REBUILD_IDENTITY[key]
+    noted = {item.get(id_field) for item in items}
+    columns = ("id", "project_id", *_REBUILD_TEXT[key])
+    here: dict[str, tuple[str, ...]] = {}
+    by_text: dict[tuple[str, ...], str] = {}
+    for row in db.adapter.conn.execute(f"SELECT {', '.join(columns)} FROM {table}").fetchall():
+        entry = dict(zip(columns, row, strict=True))
+        text = _rebuild_text(entry, key)
+        here[entry["id"]] = text[1:]
+        if entry["id"] not in noted:
+            by_text[text] = entry["id"]
+    return here, by_text
+
+
 def _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, valid_goal_ids, rebuilt):
     """Insert breadcrumb records using table-driven approach."""
     import time
@@ -1794,11 +1827,21 @@ def _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, val
         ),
     ]
     for key, items, handler in handlers:
+        here, by_text = _rebuild_rows_here(db, key, items)
         for item in items:
             try:
                 started = time.time()
-                new_id = handler(db, item, valid_goal_ids)
-                new_id = _rebuild_restore_identity(db, key, new_id, item, started)
+                note_id, text = item.get(_REBUILD_IDENTITY[key][1]), _rebuild_text(item, key)
+                new_id = note_id if note_id and here.get(note_id) == text[1:] else by_text.get(text)
+                if not new_id:
+                    db.breadcrumbs.merge_same_text = (
+                        not note_id
+                    )  # a legacy note without an id is known by its text only
+                    try:
+                        new_id = handler(db, item, valid_goal_ids)
+                    finally:
+                        db.breadcrumbs.merge_same_text = True
+                    new_id = _rebuild_restore_identity(db, key, new_id, item, started)
                 # B2: a from-notes rebuild re-creates artifacts OPEN (log_* make
                 # fresh rows). Re-apply the resolution the note carries so
                 # resolved/superseded state survives rebuild + multi-device sync.
