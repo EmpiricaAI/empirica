@@ -185,7 +185,7 @@ projects (1) ──> (N) auto_captured_issues
 
 ## Table Inventory (generated)
 
-**66 tables** (+ 0 FTS5 shadow tables), **130 indexes**, **8 triggers** — the schema a fresh install materialises: `ALL_SCHEMAS` plus every migration in `empirica/data/migrations/migrations.py`, applied in order.
+**67 tables** (+ 0 FTS5 shadow tables), **130 indexes**, **8 triggers** — the schema a fresh install materialises: `ALL_SCHEMAS` plus every migration in `empirica/data/migrations/migrations.py`, applied in order.
 
 Regenerate with `python3 scripts/gen_schema_doc.py`; CI fails when this block is stale. A live database can hold tables outside this inventory (created lazily by code, or left behind by removed schemas): `python3 scripts/gen_schema_doc.py --diff-db <sessions.db>` lists them.
 
@@ -201,7 +201,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - *indexes:* `idx_artifact_edges_from`, `idx_artifact_edges_to`
 
 #### `assumptions`
-**21 columns**
+**22 columns**
 - `id` TEXT PRIMARY KEY
 - `assumption` TEXT NOT NULL
 - `description` TEXT
@@ -217,6 +217,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `created_by_ai` TEXT
 - `created_timestamp` REAL NOT NULL
 - `resolved_timestamp` REAL
+- `domain` TEXT
 - `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
 - `last_retrieved_at` REAL DEFAULT NULL
@@ -508,7 +509,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - *indexes:* `idx_xproj_finding_id`, `idx_xproj_finding_src`, `idx_xproj_finding_tgt`
 
 #### `decisions`
-**23 columns**
+**24 columns**
 - `id` TEXT PRIMARY KEY
 - `choice` TEXT NOT NULL
 - `description` TEXT
@@ -527,6 +528,7 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `regret_score` REAL
 - `created_by_ai` TEXT
 - `created_timestamp` REAL NOT NULL
+- `domain` TEXT
 - `evidence_refs` TEXT
 - `visibility` TEXT DEFAULT 'local'
 - `epistemic_source` TEXT
@@ -917,6 +919,12 @@ Alphabetical. Column lines read `name TYPE [PRIMARY KEY|NOT NULL] [DEFAULT x] [(
 - `retrieval_count` INTEGER DEFAULT 0
 - `retrieval_count_at_resolution` INTEGER DEFAULT NULL
 - *indexes:* `idx_mistakes_made_epistemic_source`, `idx_mistakes_made_invalidated`, `idx_mistakes_made_visibility`, `idx_mistakes_transaction`
+
+#### `noted_details`
+**3 columns**
+- `id` TEXT PRIMARY KEY
+- `digest` TEXT NOT NULL
+- `at` REAL NOT NULL
 
 #### `notes`
 **9 columns**

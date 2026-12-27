@@ -1224,6 +1224,7 @@ class BreadcrumbRepository(BaseRepository):
         epistemic_source: str | None = None,
         description: str | None = None,
         source_ids: list[str] | None = None,
+        impact: float | None = None,
     ) -> str:
         """
         Log a mistake for learning and future prevention.
@@ -1276,8 +1277,8 @@ class BreadcrumbRepository(BaseRepository):
                 id, session_id, goal_id, project_id, mistake, why_wrong,
                 cost_estimate, root_cause_vector, prevention,
                 created_timestamp, mistake_data, transaction_id,
-                entity_type, entity_id, visibility, epistemic_source
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                entity_type, entity_id, visibility, epistemic_source, impact
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 mistake_id,
@@ -1296,6 +1297,7 @@ class BreadcrumbRepository(BaseRepository):
                 entity_id,
                 visibility_tier,
                 source_tag,
+                0.5 if impact is None else require_impact(impact),
             ),
         )
 
@@ -1414,8 +1416,8 @@ class BreadcrumbRepository(BaseRepository):
                 id, assumption, confidence, status,
                 entity_type, entity_id, project_id, session_id,
                 transaction_id, goal_id, created_timestamp, visibility, epistemic_source,
-                description
-            ) VALUES (?, ?, ?, 'unverified', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                description, domain
+            ) VALUES (?, ?, ?, 'unverified', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 assumption_id,
@@ -1431,6 +1433,7 @@ class BreadcrumbRepository(BaseRepository):
                 visibility_tier,
                 source_tag,
                 description,
+                domain,
             ),
         )
 
@@ -1461,6 +1464,7 @@ class BreadcrumbRepository(BaseRepository):
         epistemic_source: str | None = None,
         description: str | None = None,
         source_ids: list[str] | None = None,
+        domain: str | None = None,
     ) -> str:
         """Log a decision choice point to the decisions table."""
         # Credentials never enter stored artifact text (cortex prop_2fs3axi5): scrub before dedupe, notes or embeddings.
@@ -1486,8 +1490,8 @@ class BreadcrumbRepository(BaseRepository):
                 confidence_at_decision, reversibility,
                 entity_type, entity_id, project_id, session_id,
                 transaction_id, goal_id, created_timestamp, evidence_refs, visibility,
-                epistemic_source, description
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                epistemic_source, description, domain
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 decision_id,
@@ -1507,6 +1511,7 @@ class BreadcrumbRepository(BaseRepository):
                 visibility_tier,
                 source_tag,
                 description,
+                domain,
             ),
         )
 

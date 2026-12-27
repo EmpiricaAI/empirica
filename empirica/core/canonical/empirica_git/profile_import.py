@@ -600,6 +600,7 @@ class ProfileImporter:
         from empirica.core.canonical.empirica_git import graph_note_export as notes
 
         held_before: set[str] | None = None
+        here_before = notes._held_ids(db.conn)
         notes_on = notes.visibility_notes_enabled()
         if notes_on:  # on by default; with EMPIRICA_VISIBILITY_NOTES=0, restored rows stay local (1.17.18 sweep)
             try:
@@ -615,6 +616,13 @@ class ProfileImporter:
         self.import_assumptions(db)
         self.import_goals(db)
         self.import_sources(db)
+        details: dict = {}
+        try:  # what was said beyond each entry's text, before the tags (goal 121b04f9)
+            from empirica.core.canonical.empirica_git.detail_notes import apply_detail_notes
+
+            details["restored"] = apply_detail_notes(db.conn, self.workspace_root, here_before)
+        except Exception as e:
+            details["error"] = f"applying the detail notes: {e}"
 
         visibility: dict = {}
         if not notes_on:
@@ -634,6 +642,7 @@ class ProfileImporter:
         total_notes = sum(s["total"] for s in self._stats.values())
 
         self._stats["_visibility"] = visibility
+        self._stats["_details"] = details
         self._stats["_summary"] = {
             "imported": total_imported,
             "skipped": total_skipped,

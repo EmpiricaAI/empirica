@@ -229,6 +229,7 @@ SCHEMAS = [
         created_by_ai TEXT,
         created_timestamp REAL NOT NULL,
         resolved_timestamp REAL,
+        domain TEXT,
 
         FOREIGN KEY (project_id) REFERENCES projects(id),
         FOREIGN KEY (session_id) REFERENCES sessions(session_id)
@@ -257,6 +258,7 @@ SCHEMAS = [
         regret_score REAL,
         created_by_ai TEXT,
         created_timestamp REAL NOT NULL,
+        domain TEXT,
 
         FOREIGN KEY (project_id) REFERENCES projects(id),
         FOREIGN KEY (session_id) REFERENCES sessions(session_id)

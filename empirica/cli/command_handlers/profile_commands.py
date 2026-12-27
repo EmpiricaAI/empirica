@@ -68,77 +68,44 @@ def _notes_remote_refusal() -> dict[str, Any]:
 
 
 def _fetch_notes(remote: str) -> dict[str, Any]:
-    """Fetch all empirica git notes refs from remote.
+    """Fetch the notes as sync-pull does: one list of what travels, and each checkout's own part never overwritten.
 
     Returns dict with 'ok', 'fetched', 'errors' keys.
     """
-    results: dict[str, Any] = {"ok": True, "fetched": {}, "errors": []}
+    from empirica.cli.command_handlers.sync_commands import _fetch_empirica_notes
 
-    # Fetch all empirica notes at once
-    refspecs = [
-        "refs/notes/empirica/*:refs/notes/empirica/*",
-        "refs/notes/breadcrumbs:refs/notes/breadcrumbs",
-        "refs/notes/empirica-precompact:refs/notes/empirica-precompact",
-    ]
-
-    for refspec in refspecs:
+    fetched: dict[str, Any] = {}
+    errors: list[str] = []
+    _fetch_empirica_notes(remote, fetched, errors)
+    for name in ("breadcrumbs", "empirica-precompact"):
+        refspec = f"refs/notes/{name}:refs/notes/{name}"
         try:
             result = subprocess.run(
                 ["git", "fetch", remote, refspec], capture_output=True, text=True, timeout=60, cwd=_get_workspace_root()
             )
-            ref_name = refspec.split(":")[0].replace("refs/notes/", "")
-            if result.returncode == 0:
-                results["fetched"][ref_name] = True
-            else:
-                if "no matching refs" not in (result.stderr or "").lower():
-                    results["errors"].append(f"{ref_name}: {result.stderr.strip()}")
-                results["fetched"][ref_name] = False
+            fetched[name] = result.returncode == 0
+            if result.returncode != 0 and not _nothing_there(result.stderr):
+                errors.append(f"{name}: {result.stderr.strip()}")
         except subprocess.TimeoutExpired:
-            results["errors"].append(f"Fetch timed out for {refspec}")
-            results["ok"] = False
+            errors.append(f"Fetch timed out for {refspec}")
         except Exception as e:
-            results["errors"].append(str(e))
-            results["ok"] = False
+            errors.append(str(e))
+    return {"ok": not errors, "fetched": fetched, "errors": errors}
 
-    if results["errors"]:
-        results["ok"] = False
 
-    return results
+def _nothing_there(stderr: str | None) -> bool:
+    """git's two ways of saying that the remote has no such notes yet, which is no failure."""
+    said = (stderr or "").lower()
+    return "no matching refs" in said or "couldn't find remote ref" in said
 
 
 def _push_notes(remote: str) -> dict[str, Any]:
-    """Push all empirica git notes refs to remote."""
-    results: dict[str, Any] = {"ok": True, "pushed": {}, "errors": []}
+    """Push the notes as sync-push does: in batches, and of the notes each checkout writes a part of only this one's."""
+    from empirica.cli.command_handlers.sync_commands import _push_note_namespaces
 
-    refspecs = [
-        "refs/notes/empirica/*:refs/notes/empirica/*",
-        "refs/notes/breadcrumbs:refs/notes/breadcrumbs",
-        "refs/notes/empirica-precompact:refs/notes/empirica-precompact",
-    ]
-
-    for refspec in refspecs:
-        try:
-            result = subprocess.run(
-                ["git", "push", remote, refspec], capture_output=True, text=True, timeout=60, cwd=_get_workspace_root()
-            )
-            ref_name = refspec.split(":")[0].replace("refs/notes/", "")
-            if result.returncode == 0:
-                results["pushed"][ref_name] = True
-            else:
-                if "no matching refs" not in (result.stderr or "").lower():
-                    results["errors"].append(f"{ref_name}: {result.stderr.strip()}")
-                results["pushed"][ref_name] = False
-        except subprocess.TimeoutExpired:
-            results["errors"].append(f"Push timed out for {refspec}")
-            results["ok"] = False
-        except Exception as e:
-            results["errors"].append(str(e))
-            results["ok"] = False
-
-    if results["errors"]:
-        results["ok"] = False
-
-    return results
+    pushed, errors = _push_note_namespaces(remote)
+    errors = [e for e in errors if "does not match any" not in e]  # a kind of note this practice has none of
+    return {"ok": not errors, "pushed": pushed, "errors": errors}
 
 
 def _import_notes_to_sqlite() -> dict[str, Any]:
@@ -195,6 +162,9 @@ def _print_sync_pretty(result, import_result, remote, import_only, do_push, do_q
                 failed_note = f", {type_stats['failed']} REFUSED by the table" if type_stats.get("failed") else ""
                 print(f"     {artifact_type}: {type_stats['imported']} new / {type_stats['total']} total{failed_note}")
         visibility_error = (stats.get("_visibility") or {}).get("error")
+        details_error = (stats.get("_details") or {}).get("error")
+        if details_error:
+            print(f"   ⚠️  Descriptions, subjects and impact not restored ({details_error}); run: empirica rebuild")
         if visibility_error:
             print(f"   ⚠️  Visibility tags not applied ({visibility_error}); run: empirica sync-pull --rebuild")
         if do_push:

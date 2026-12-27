@@ -1679,6 +1679,16 @@ ALL_MIGRATIONS: list[tuple[str, str, Callable]] = [
         "Indexes for PREFLIGHT's look back across a practice (1.19 pre-publish sweep, goal f88852d2): reflexes(project_id, phase, timestamp) and reflexes(session_id, phase, timestamp). Reading across sessions made the turn average sort every POSTFLIGHT the practice ever wrote, JSON included, on every PREFLIGHT; with these the newest rows come off the index and only they are read. Additive, idempotent.",
         lambda cursor: migration_088_reflexes_lookback_indexes(cursor),
     ),
+    (
+        "089_said_and_kept",
+        "What a person said about an entry is kept (goal 121b04f9): a domain column on assumptions and decisions, which --domain was accepted for and dropped; and the impact of dead ends, whose column was left at 0.5 while the entry's own data held what was said, is taken from there. Idempotent.",
+        lambda cursor: migration_089_said_and_kept(cursor),
+    ),
+    (
+        "090_noted_details",
+        "What each entry held when the store last agreed with the notes (goal 121b04f9), so an export writes only what changed here since and a store that was lost or rebuilt overrules nobody. Additive, idempotent.",
+        lambda cursor: migration_090_noted_details(cursor),
+    ),
 ]
 
 
@@ -3573,3 +3583,27 @@ def migration_075_falsifiers(cursor: sqlite3.Cursor):
     )
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_falsifiers_project_state ON falsifiers(project_id, state)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_falsifiers_parent ON falsifiers(parent_id)")
+
+
+def migration_089_said_and_kept(cursor: sqlite3.Cursor):
+    """domain on assumptions and decisions; the impact of dead ends from their own data (goal 121b04f9)."""
+    for table in ("assumptions", "decisions"):
+        add_column_if_missing(cursor, table, "domain", "TEXT")
+    cursor.execute("PRAGMA table_info(project_dead_ends)")
+    if not {"impact", "dead_end_data"} <= {row[1] for row in cursor.fetchall()}:
+        return
+    cursor.execute(
+        """
+        UPDATE project_dead_ends SET impact = json_extract(dead_end_data, '$.impact')
+        WHERE (impact IS NULL OR impact = 0.5) AND json_valid(dead_end_data)
+          AND json_type(dead_end_data, '$.impact') IN ('real', 'integer')
+          AND json_extract(dead_end_data, '$.impact') BETWEEN 0 AND 1
+        """
+    )
+
+
+def migration_090_noted_details(cursor: sqlite3.Cursor):
+    """The memory core/canonical/empirica_git/detail_notes.py compares with: a digest and a version for each entry."""
+    cursor.execute(
+        "CREATE TABLE IF NOT EXISTS noted_details (id TEXT PRIMARY KEY, digest TEXT NOT NULL, at REAL NOT NULL)"
+    )

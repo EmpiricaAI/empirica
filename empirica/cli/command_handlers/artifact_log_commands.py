@@ -2588,6 +2588,7 @@ def handle_decision_log_command(args):
             epistemic_source=epistemic_source,
             description=description,
             source_ids=source_ids,
+            domain=cfg.get("domain") or getattr(args, "domain", None),
         )
 
         git_stored = _decision_persist_git(

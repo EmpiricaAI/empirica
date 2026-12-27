@@ -1117,11 +1117,14 @@ def discover_visibility_notes(root: str) -> dict[str, str]:
 def export_graph_notes(conn, root: str, *, full: bool = False) -> dict:
     """Links, falsifiers and lessons into notes: incremental and bounded at each POSTFLIGHT, everything when ``full``
     (doctor --reconcile-notes --apply). Never raises; each part reports its own counts."""
+    from empirica.core.canonical.empirica_git.detail_notes import export_detail_notes
+
     out: dict = {}
     for name, run in (
         ("edges", lambda: export_edge_notes(conn, root, full=full)),
         ("falsifiers", lambda: export_falsifier_notes(conn, root, full=full)),
         ("lessons", lambda: export_lesson_notes(conn, root, full=full)),
+        ("details", lambda: export_detail_notes(conn, root, full=full)),
     ):
         try:
             out[name] = run()

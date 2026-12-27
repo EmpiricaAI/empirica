@@ -64,6 +64,8 @@ LOG_ARTIFACTS_SCHEMA = {
             "data": {
                 "finding | unknown | choice | etc.": "<type-specific required fields>",
                 "impact": "<float 0-1, optional>",
+                "description": "<optional markdown body: the why, constraints, links>",
+                "domain": "<assumption and decision only, optional>",
                 "subject": "<optional>",
                 "visibility": "<public | shared | local — optional, default 'local'>",
                 "due": "<unknown and assumption only, optional: YYYY-MM-DD, +7d / +2w, or after:<release tag> — when it comes back up>",
@@ -427,7 +429,7 @@ def _store_node_git_notes(node: dict, artifact_id: str, context: dict, *, due_at
                     rationale=data.get("rationale", ""),
                     alternatives=json.dumps(alternatives) if isinstance(alternatives, list) else alternatives,
                     confidence=data.get("confidence", 0.7),
-                    reversibility=data.get("reversibility") or "committal",
+                    reversibility=data.get("reversibility") or "exploratory",
                     goal_id=goal_id,
                     **common,
                 )
@@ -504,6 +506,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
     transaction_id = context.get("transaction_id")
     visibility = data.get("visibility")
     epistemic_source = data.get("epistemic_source")
+    description = data.get("description")
     try:
         if ntype == "finding":
             return db.log_finding(
@@ -516,17 +519,20 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 transaction_id=transaction_id,
                 visibility=visibility,
                 epistemic_source=epistemic_source,
+                description=description,
             )
         elif ntype == "unknown":
             return db.log_unknown(
                 project_id=project_id,
                 session_id=session_id,
                 unknown=data["unknown"],
+                impact=data.get("impact"),
                 goal_id=goal_id,
                 subject=data.get("subject"),
                 transaction_id=transaction_id,
                 visibility=visibility,
                 epistemic_source=epistemic_source,
+                description=description,
             )
         elif ntype == "dead_end":
             return db.log_dead_end(
@@ -540,12 +546,14 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 transaction_id=transaction_id,
                 visibility=visibility,
                 epistemic_source=epistemic_source,
+                description=description,
             )
         elif ntype == "mistake":
             return db.log_mistake(
                 session_id=session_id,
                 mistake=data["mistake"],
                 why_wrong=data["why_wrong"],
+                impact=data.get("impact"),
                 cost_estimate=data.get("cost_estimate"),
                 root_cause_vector=data.get("root_cause_vector"),
                 prevention=data.get("prevention"),
@@ -554,6 +562,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 transaction_id=transaction_id,
                 visibility=visibility,
                 epistemic_source=epistemic_source,
+                description=description,
             )
         elif ntype == "assumption":
             return db.log_assumption(
@@ -566,6 +575,7 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 transaction_id=transaction_id,
                 visibility=visibility,
                 epistemic_source=epistemic_source,
+                description=description,
             )
         elif ntype == "decision":
             return db.log_decision(
@@ -576,10 +586,12 @@ def _create_node(db, node: dict, context: dict) -> str | None:
                 alternatives=data.get("alternatives"),
                 reversibility=data.get("reversibility", "exploratory"),
                 confidence=data.get("confidence", 0.7),
+                domain=data.get("domain"),
                 goal_id=goal_id,
                 transaction_id=transaction_id,
                 visibility=visibility,
                 epistemic_source=epistemic_source,
+                description=description,
             )
         elif ntype == "source":
             # Through the same creation as --cite (pass-1 audit): the node's address is kept and a local file gets its
@@ -880,7 +892,7 @@ def _auto_embed_node(node: dict, artifact_id: str, context: dict):
                 choice=data["choice"],
                 rationale=data.get("rationale", ""),
                 alternatives=data.get("alternatives"),
-                reversibility=data.get("reversibility") or "committal",
+                reversibility=data.get("reversibility") or "exploratory",
                 session_id=context["session_id"],
             )
             return

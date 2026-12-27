@@ -598,6 +598,9 @@ _PUSH_REFSPECS: tuple[tuple[str, str, int], ...] = (
     # stays local is per-practice KNOWLEDGE about those entities, which is an
     # epistemic artifact and does belong here.
     ("empirica/*", "refs/notes/empirica/*:refs/notes/empirica/*", 60),
+    # What was said about an entry beyond its text (goal 121b04f9), one part for each checkout. Outside empirica/ because an
+    # older Empirica carries everything under that, other checkouts' parts included.
+    ("empirica-details", "refs/notes/empirica-details/*:refs/notes/empirica-details/*", 60),
     ("breadcrumbs", "refs/notes/breadcrumbs:refs/notes/breadcrumbs", 30),
     ("empirica-precompact", "refs/notes/empirica-precompact:refs/notes/empirica-precompact", 30),
 )
@@ -649,6 +652,10 @@ def _fetch_empirica_notes(remote: str, fetch_results: dict, errors: list) -> Non
         fetch_results["empirica/visibility"] = vis_ok
         if vis_error:
             errors.append(f"empirica/visibility: {vis_error}")
+        details_ok, details_error = _merge_detail_notes(remote)
+        fetch_results["empirica-details"] = details_ok
+        if details_error:
+            errors.append(f"empirica-details: {details_error}")
     except subprocess.TimeoutExpired:
         errors.append("Fetch timed out")
     except Exception as e:
@@ -662,27 +669,46 @@ def _notes_fetch_refspecs() -> list[str]:
 
 
 _VISIBILITY_INCOMING = "refs/empirica-incoming/visibility/"
+_DETAILS_INCOMING = "refs/empirica-incoming/details/"
+_VISIBILITY_REFS = "refs/notes/empirica/visibility/"
+_DETAILS_REFS = "refs/notes/empirica-details/"
+#: The notes each checkout writes a part of its own in.
+_PER_WRITER_REFS = (_VISIBILITY_REFS, _DETAILS_REFS)
 
 
 def _merge_visibility_notes(remote: str) -> tuple[bool, str]:
-    """Fetch the visibility notes into a scratch namespace and take each one only where that is a fast-forward:
+    """The visibility notes of every checkout (goal 38510fdd), see _merge_per_writer_notes. (ok, error)."""
+    from empirica.core.canonical.empirica_git.graph_note_export import mark_for_rewrite
+
+    return _merge_per_writer_notes(remote, _VISIBILITY_REFS, _VISIBILITY_INCOMING, mark_for_rewrite, "visibility")
+
+
+def _merge_detail_notes(remote: str) -> tuple[bool, str]:
+    """The detail notes of every checkout (goal 121b04f9), merged as the visibility notes are. (ok, error)."""
+    from empirica.core.canonical.empirica_git.detail_notes import mark_details_for_rewrite
+
+    return _merge_per_writer_notes(remote, _DETAILS_REFS, _DETAILS_INCOMING, mark_details_for_rewrite, "detail")
+
+
+def _merge_per_writer_notes(remote: str, refs: str, scratch: str, mark_for_rewrite, name_of: str) -> tuple[bool, str]:
+    """Fetch notes that each checkout writes a part of into a scratch namespace and take each one only where that is a fast-forward:
     a ref missing here, equal, or an ancestor of the fetched one. This writer's own refs are never taken (only it writes
     them), and a ref ahead here (a worktree sharing this ref store exported, or an old writer id not yet pushed) is kept
     rather than refused, so a pull is never refused by its own notes (goal 38510fdd review). (ok, error)."""
-    from empirica.core.canonical.empirica_git.graph_note_export import mark_for_rewrite, push_writers
+    from empirica.core.canonical.empirica_git.graph_note_export import push_writers
 
     root = _get_workspace_root()
 
     def git(*args, timeout=60):
         return subprocess.run(["git", *args], capture_output=True, cwd=root, text=True, timeout=timeout)
 
-    stale = git("for-each-ref", "--format=delete %(refname)", _VISIBILITY_INCOMING)  # left by an earlier failed merge
+    stale = git("for-each-ref", "--format=delete %(refname)", scratch)  # left by an earlier failed merge
     if stale.stdout.strip():
         subprocess.run(["git", "update-ref", "--stdin"], input=stale.stdout, capture_output=True, cwd=root, text=True)
-    fetched = git("fetch", remote, f"+refs/notes/empirica/visibility/*:{_VISIBILITY_INCOMING}*")
+    fetched = git("fetch", remote, f"+{refs}*:{scratch}*")
     error = "" if fetched.returncode == 0 or "no matching refs" in fetched.stderr.lower() else fetched.stderr.strip()
-    incoming = git("for-each-ref", "--format=%(objectname) %(refname)", _VISIBILITY_INCOMING)
-    local = git("for-each-ref", "--format=%(objectname) %(refname)", "refs/notes/empirica/visibility/")
+    incoming = git("for-each-ref", "--format=%(objectname) %(refname)", scratch)
+    local = git("for-each-ref", "--format=%(objectname) %(refname)", refs)
     here = dict(reversed(line.split(" ", 1)) for line in local.stdout.splitlines() if " " in line)
     own = push_writers(root)
     updates: list[str] = []
@@ -692,8 +718,8 @@ def _merge_visibility_notes(remote: str) -> tuple[bool, str]:
         if " " not in line:
             continue
         oid, ref = line.split(" ", 1)
-        name = ref[len(_VISIBILITY_INCOMING) :]
-        target = f"refs/notes/empirica/visibility/{name}"
+        name = ref[len(scratch) :]
+        target = f"{refs}{name}"
         updates.append(f"delete {ref}")
         mine = here.get(target)
         if mine == oid or (mine and git("merge-base", "--is-ancestor", oid, mine).returncode == 0):
@@ -713,16 +739,16 @@ def _merge_visibility_notes(remote: str) -> tuple[bool, str]:
             error = error or applied.stderr.strip()
     mark_for_rewrite(root, rewrite)
     if diverged and not error:
-        return True, f"{diverged} visibility note(s) had diverged and were replaced by the remote's"
+        return True, f"{diverged} {name_of} note(s) had diverged and were replaced by the remote's"
     return not error, error[:300]
 
 
 def _pushes_visibility_ref(ref: str) -> bool:
-    """Every ref except another writer's visibility notes (goal 38510fdd): each checkout writes only its own namespace, so
+    """Every ref except another writer's visibility or detail notes (goal 38510fdd): each checkout writes only its own namespace, so
     pushing the copies it fetched of a peer's sent stale refs that the remote refused until this machine pulled. Before a
     checkout's first export it has no writer id and pushes no visibility ref."""
-    prefix = "refs/notes/empirica/visibility/"
-    if not ref.startswith(prefix):
+    prefix = next((p for p in _PER_WRITER_REFS if ref.startswith(p)), None)
+    if prefix is None:
         return True
     from empirica.core.canonical.empirica_git.graph_note_export import push_writers
 
@@ -735,8 +761,7 @@ def _earlier_writer_specs(batches: list[list[str]]) -> set[str]:
 
     writers = push_writers(_get_workspace_root())
     earlier = writers[1:]
-    prefix = "refs/notes/empirica/visibility/"
-    return {s for b in batches for s in b if any(s.startswith(f"{prefix}{w}/") for w in earlier)}
+    return {s for b in batches for s in b if any(s.startswith(f"{p}{w}/") for p in _PER_WRITER_REFS for w in earlier)}
 
 
 def _push_one(remote: str, specs: list[str], timeout: int) -> tuple[bool, str]:
@@ -1625,7 +1650,7 @@ def _rebuild_ensure_orphan_goals(db, orphan_goal_ids, all_items_lists, now, rebu
 
 
 # Keys of a rebuild result that are not counts of rebuilt records.
-_REBUILD_NOT_RECORDS = frozenset({"error", "goals_status_unknown", "visibility_restored"})
+_REBUILD_NOT_RECORDS = frozenset({"error", "goals_status_unknown", "visibility_restored", "details", "details_error"})
 
 # key -> (table, the id field the note carries)
 _REBUILD_IDENTITY = {
@@ -1692,8 +1717,11 @@ def _rebuild_restore_identity(db, key, new_id, item, started):
                 (target, note_time if note_time is not None else row[0], new_id),
             )
             if rename:
-                cur.execute("UPDATE artifact_edges SET from_id = ? WHERE from_id = ?", (note_id, new_id))
-                cur.execute("UPDATE artifact_edges SET to_id = ? WHERE to_id = ?", (note_id, new_id))
+                # A link the store still holds under the old id is the same link: keep it and drop the copy. Failing on it
+                # undid the rename, so the entry kept a new id and everything that named the old one pointed at nothing.
+                for end in ("from_id", "to_id"):
+                    cur.execute(f"UPDATE OR IGNORE artifact_edges SET {end} = ? WHERE {end} = ?", (note_id, new_id))
+                    cur.execute(f"DELETE FROM artifact_edges WHERE {end} = ?", (new_id,))
             db.adapter.conn.commit()
         return target
     except Exception as e:
@@ -1732,6 +1760,7 @@ def _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, val
                 project_id=item.get("project_id"),
                 session_id=item.get("session_id"),
                 unknown=item.get("unknown"),
+                impact=0.5,  # not the session's, which nobody gave this entry; its own comes with the details
                 subtask_id=None,
                 goal_id=item.get("goal_id") if item.get("goal_id") in vg else None,
             ),
@@ -1744,6 +1773,7 @@ def _rebuild_insert_breadcrumbs(db, findings, unknowns, dead_ends, mistakes, val
                 session_id=item.get("session_id"),
                 approach=item.get("approach"),
                 why_failed=item.get("why_failed"),
+                impact=0.5,
                 subtask_id=None,
                 goal_id=item.get("goal_id") if item.get("goal_id") in vg else None,
             ),
@@ -1987,6 +2017,18 @@ def _prepare_visibility(conn, root: str) -> set[str] | None:
     return prepare_visibility_rebuild(conn, root) if visibility_notes_enabled() else None
 
 
+def _rebuild_details(db, rebuilt, here_before: set[str]) -> None:
+    """What was said about each entry beyond its text (goal 121b04f9). A failure is reported and does not stop the rebuild: the
+    store then remembers no version for the entries, so it overrules nothing noted, and the next rebuild completes them."""
+    from empirica.core.canonical.empirica_git.detail_notes import apply_detail_notes
+
+    try:
+        rebuilt["details"] = apply_detail_notes(db.adapter.conn, _get_workspace_root(), here_before)
+    except Exception as e:
+        logger.warning(f"rebuild: the detail notes were not applied: {e}")
+        rebuilt["details_error"] = str(e)
+
+
 def _rebuild_visibility(db, rebuilt, root: str | None = None, held_before: set[str] | None = None) -> None:
     """Shared and public tags from the visibility shard notes (goal ecea0fd4), applied after every row is restored; a row
     with no tag in them stays local. Ids are unique across the artifact tables, so each is tried until one row matches."""
@@ -2070,12 +2112,14 @@ def _rebuild_from_notes() -> dict[str, Any]:
 
         from empirica.core.canonical.empirica_git.dead_end_store import GitDeadEndStore
         from empirica.core.canonical.empirica_git.finding_store import GitFindingStore
+        from empirica.core.canonical.empirica_git.graph_note_export import _held_ids
         from empirica.core.canonical.empirica_git.mistake_store import GitMistakeStore
         from empirica.core.canonical.empirica_git.unknown_store import GitUnknownStore
         from empirica.data.session_database import SessionDatabase
 
         db = SessionDatabase()
         held_before = _prepare_visibility(db.adapter.conn, _get_workspace_root())
+        here_before = _held_ids(db.adapter.conn)
 
         finding_store = GitFindingStore()
         unknown_store = GitUnknownStore()
@@ -2113,6 +2157,7 @@ def _rebuild_from_notes() -> dict[str, Any]:
         _rebuild_edges(db, rebuilt)
         _rebuild_falsifiers(db, rebuilt)
         _rebuild_lessons(db, rebuilt)
+        _rebuild_details(db, rebuilt, here_before)
         _rebuild_visibility(db, rebuilt, held_before=held_before)  # last: every row it tags must already be back
 
         db.close()
@@ -2185,6 +2230,10 @@ def _print_rebuild_human(result, rebuild_result, total_rebuilt, qdrant, qdrant_f
     unknown = rebuild_result.get("goals_status_unknown", 0)
     if unknown:
         print(f"   ⚠ {unknown} goal(s) rebuilt with status unknown (notes do not record completion)")
+    if rebuild_result.get("details_error"):
+        print(
+            f"   ⚠ descriptions, subjects and impact were not restored ({rebuild_result['details_error']}); run: empirica rebuild"
+        )
     if rebuild_result.get("visibility_restored"):
         print(f"   visibility: {rebuild_result['visibility_restored']} shared or public tags restored")
     if result.get("visibility_note"):

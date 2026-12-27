@@ -240,10 +240,11 @@ def _git(repo: Path, *args: str, stdin: str | None = None) -> str:
 
 
 def scrub_notes(repo: Path, apply: bool = False) -> dict:
-    """Scrub the ``refs/notes/empirica/*`` notes of ``repo``. Returns ``{"notes": n, "applied": bool}``."""
+    """Scrub the ``refs/notes/empirica/*`` and ``refs/notes/empirica-details/*`` notes of ``repo``. Returns ``{"notes": n, "applied": bool}``."""
     count = 0
     try:
-        refs = _git(repo, "for-each-ref", "--format=%(refname)", "refs/notes/empirica").split()
+        kinds = ("refs/notes/empirica", "refs/notes/empirica-details")
+        refs = _git(repo, "for-each-ref", "--format=%(refname)", *kinds).split()
         for ref in refs:
             notes_ref = ref.removeprefix("refs/notes/")
             for line in _git(repo, "notes", f"--ref={notes_ref}", "list").splitlines():

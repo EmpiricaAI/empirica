@@ -3016,6 +3016,7 @@ class SessionDatabase:
         epistemic_source: str | None = None,
         description: str | None = None,
         source_ids: list[str] | None = None,
+        impact: float | None = None,
     ) -> str:
         """Log a mistake for learning (delegates to BreadcrumbRepository)
 
@@ -3049,6 +3050,7 @@ class SessionDatabase:
             epistemic_source=epistemic_source,
             description=description,
             source_ids=source_ids,
+            impact=impact,
         )
 
     def get_mistakes(self, session_id: str | None = None, goal_id: str | None = None, limit: int = 10) -> list[dict]:
@@ -3116,6 +3118,7 @@ class SessionDatabase:
         epistemic_source: str | None = None,
         description: str | None = None,
         source_ids: list[str] | None = None,
+        domain: str | None = None,
     ) -> str:
         """Log a decision choice point (delegates to BreadcrumbRepository)."""
         transaction_id = graded_transaction(epistemic_source, transaction_id)
@@ -3136,6 +3139,7 @@ class SessionDatabase:
             epistemic_source=epistemic_source,
             description=description,
             source_ids=source_ids,
+            domain=domain,
         )
 
     def get_session_token_savings(self, session_id: str) -> dict:

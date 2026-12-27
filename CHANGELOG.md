@@ -11,7 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `decision-log` and `assumption-log` with a source and a link to another entry no longer hang for a minute and lose the links. The source was linked after the save, which left the database locked for the same command's next step, and for every other command meanwhile.
 - `edges_wired` and `log-artifacts` count a link only when it is stored; one that could not be stored is named.
-- `deadend-log --impact` is kept. It was replaced by 0.5.
+- `deadend-log --impact` is kept. It was replaced by 0.5. For existing dead ends the update takes the impact from the entry's own data, where it was still stored.
+- What you say about an entry survives a rebuild from the notes: description, impact, subject, domain, origin and references. The rebuild lost them, and gave unknowns an impact nobody had. They reach the notes at each POSTFLIGHT, 64 parts at a time; `empirica doctor --reconcile-notes --apply` does all of them at once. Until a practice has done that, do not rebuild it.
+- A rebuild gives every entry its own id back also when the store still holds the entry's links. It kept a new one, and whatever named the old id pointed at nothing.
+- `--domain` on `assumption-log` and `decision-log` is stored. It was accepted and dropped.
+- `log-artifacts` keeps `description` for every kind, `impact` for unknowns and mistakes and `domain` for assumptions and decisions, and no longer notes a decision without a stated reversibility as committal.
+- `profile-sync` sends and fetches the notes as `sync-push` and `sync-pull` do: in batches, and without other checkouts' parts. In a large practice its single push ran into the time limit.
 
 ## [1.20.7] - 2026-12-25
 
