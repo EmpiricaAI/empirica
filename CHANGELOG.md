@@ -5,7 +5,13 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.8] - 2026-12-27
+
+### Highlights
+
+- **Nothing you say is lost in a rebuild.** Descriptions, impact, subjects, and why and when something was closed now travel with the notes, also between machines. Findings from subagents' work, which had no note at all, come along too.
+- **A rebuild leaves a complete practice as it is.** It doubled mistakes and overwrote why entries were closed. In a large practice it is about four times faster.
+- **Logging keeps everything and does not hang.** `decision-log` and `assumption-log` with a source and a link could wait a minute and lose the link. `deadend-log --impact` and `--domain` were accepted and not stored.
 
 ### Fixed
 
