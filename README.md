@@ -449,17 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.7
+## What's New in 1.20.8
 
-- **Your sign-in stays with Cortex.** When a server redirects a request to another server, the sign-in no longer goes along, and neither do keys, cookies, source titles or project ids. No case of it happening is known.
-- **Sessions without a terminal know their practice.** In headless and container sessions of Claude Code every command now finds the practice it belongs to, so your own thresholds count there too.
+- **Nothing you say is lost in a rebuild.** Descriptions, impact, subjects, and why and when something was closed now travel with the notes, also between machines. Findings from subagents' work, which had no note at all, come along too.
+- **A rebuild leaves a complete practice as it is.** It doubled mistakes and overwrote why entries were closed. In a large practice it is about four times faster.
+- **Logging keeps everything and does not hang.** `decision-log` and `assumption-log` with a source and a link could wait a minute and lose the link. `deadend-log --impact` and `--domain` were accepted and not stored.
 
-All 5 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 10 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.7** — Your sign-in stays with Cortex. When a server redirects a request to another server, the sign-in no longer goes along, and neither do keys, cookies, source…
 - **1.20.6** — Your mailbox in another organisation. `empirica mailbox poll`, `show`, `reply` and `archive` can act as your own seat there with `--as-org`, for one comman…
-- **1.20.5** — Work without a terminal is no longer blocked. In a Claude Code session with no terminal (headless, a container) the Sentinel could not see the open transac…
 
 ## What's Coming
 

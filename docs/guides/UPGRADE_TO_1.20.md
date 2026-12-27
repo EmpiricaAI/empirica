@@ -185,4 +185,13 @@ Nothing to run by hand. Visible changes:
   decides differently there than before, that is why.
 - **`empirica sources-check`** runs in a practice's folder from a plain shell or a scheduled job.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.7.
+---
+
+## In 1.20.8
+
+- **Update all checkouts of a practice together.** What a person says about an entry now travels in notes that an older version neither reads nor writes. A due date, a confidence or the status of an assumption that an older version corrects afterwards can be set back.
+- **Before you run `empirica rebuild` in a practice**, let it finish one transaction with this version, or run `empirica doctor --reconcile-notes --apply`. Until then what was said about its entries is only in its database.
+- **The first POSTFLIGHT writes everything once**, in the background: a few seconds for a practice with thousands of entries, and up to 256 more note refs. `sync-push` sends them.
+- **Existing dead ends** can show another impact than before: the one the command had worked out, which was stored beside the 0.5 that was shown.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.8.
