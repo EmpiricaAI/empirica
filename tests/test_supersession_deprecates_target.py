@@ -116,7 +116,7 @@ def test_other_relations_do_not_deprecate(db, monkeypatch, relation):
     """
     from empirica.cli.command_handlers import graph_commands
 
-    monkeypatch.setattr(graph_commands, "_store_edge", lambda *a, **k: None)
+    monkeypatch.setattr(graph_commands, "_store_edge", lambda *a, **k: True)
 
     wired, warnings = graph_commands._wire_edges(db, [{"from": "n", "to": "old", "relation": relation}], {"n": "new"})
 
@@ -129,7 +129,7 @@ def test_an_invalidates_edge_wired_the_same_way_does_deprecate(db, monkeypatch):
     """Positive control for the test above: same path, the one relation that deprecates."""
     from empirica.cli.command_handlers import graph_commands
 
-    monkeypatch.setattr(graph_commands, "_store_edge", lambda *a, **k: None)
+    monkeypatch.setattr(graph_commands, "_store_edge", lambda *a, **k: True)
 
     graph_commands._wire_edges(db, [{"from": "n", "to": "old", "relation": "invalidates"}], {"n": "new"})
 

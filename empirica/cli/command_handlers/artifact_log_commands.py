@@ -389,7 +389,8 @@ def _persist_edges(artifact_type: str, artifact_id: str, edges: list[dict]) -> i
                     logger.warning(f"inline edge skipped {artifact_id}->{edge['to']} ({edge['relation']}): {reason}")
                     continue
                 try:
-                    _store_edge(db, artifact_id, resolved, edge["relation"])
+                    if not _store_edge(db, artifact_id, resolved, edge["relation"]):
+                        continue
                     wired += 1
                     wired_edges.append({"to": resolved, "relation": edge["relation"]})
                 except Exception as e:

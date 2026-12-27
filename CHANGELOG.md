@@ -5,6 +5,14 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `decision-log` and `assumption-log` with a source and a link to another entry no longer hang for a minute and lose the links. The source was linked after the save, which left the database locked for the same command's next step, and for every other command meanwhile.
+- `edges_wired` and `log-artifacts` count a link only when it is stored; one that could not be stored is named.
+- `deadend-log --impact` is kept. It was replaced by 0.5.
+
 ## [1.20.7] - 2026-12-25
 
 ### Highlights

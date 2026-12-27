@@ -266,6 +266,9 @@ class BreadcrumbRepository(BaseRepository):
         still show 0 `sourced_from` edges. Writing the canonical edge here makes a
         citation a real, first-class graph link (the column stays as the ordered
         list). Idempotent via INSERT OR IGNORE; best-effort — never fails a log.
+
+        Called before the log's commit, so entry and links are one save. After it, the write stayed open, and the next step of
+        the same command, on a connection of its own, waited 30 s for it (2026-12-27).
         """
         if not source_ids:
             return
@@ -579,10 +582,10 @@ class BreadcrumbRepository(BaseRepository):
         )
 
         self._attach_to_goal(unknown_id, goal_id)
+        self._attach_sources(unknown_id, source_ids)
         self.commit()
         logger.info(f"❓ Unknown logged: {unknown[:50]}...")
 
-        self._attach_sources(unknown_id, source_ids)
         return unknown_id
 
     def resolve_unknown(self, unknown_id: str, resolved_by: str, resolution_finding_id: str | None = None) -> bool:
@@ -824,8 +827,8 @@ class BreadcrumbRepository(BaseRepository):
             INSERT INTO project_dead_ends (
                 id, project_id, session_id, goal_id, subtask_id,
                 approach, why_failed, created_timestamp, dead_end_data, subject,
-                transaction_id, entity_type, entity_id, visibility, epistemic_source
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                transaction_id, entity_type, entity_id, visibility, epistemic_source, impact
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 dead_end_id,
@@ -843,14 +846,15 @@ class BreadcrumbRepository(BaseRepository):
                 entity_id,
                 visibility_tier,
                 source_tag,
+                impact,
             ),
         )
 
         self._attach_to_goal(dead_end_id, goal_id)
+        self._attach_sources(dead_end_id, source_ids)
         self.commit()
         logger.info(f"💀 Dead end logged: {approach[:50]}...")
 
-        self._attach_sources(dead_end_id, source_ids)
         return dead_end_id
 
     def add_reference_doc(
@@ -1296,10 +1300,10 @@ class BreadcrumbRepository(BaseRepository):
         )
 
         self._attach_to_goal(mistake_id, goal_id)
+        self._attach_sources(mistake_id, source_ids)
         self.commit()
         logger.info(f"📝 Mistake logged: {mistake[:50]}...")
 
-        self._attach_sources(mistake_id, source_ids)
         return mistake_id
 
     def get_mistakes(self, session_id: str | None = None, goal_id: str | None = None, limit: int = 10) -> list[dict]:
@@ -1431,8 +1435,8 @@ class BreadcrumbRepository(BaseRepository):
         )
 
         self._attach_to_goal(assumption_id, goal_id)
-        self.commit()
         self._attach_sources(assumption_id, source_ids)
+        self.commit()
         return assumption_id
 
     # =========================================================================
@@ -1507,6 +1511,6 @@ class BreadcrumbRepository(BaseRepository):
         )
 
         self._attach_to_goal(decision_id, goal_id)
-        self.commit()
         self._attach_sources(decision_id, source_ids)
+        self.commit()
         return decision_id

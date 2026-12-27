@@ -670,7 +670,9 @@ def _wire_edges(db, edges: list[dict], ref_map: dict[str, str]) -> tuple[int, li
             continue
 
         try:
-            _store_edge(db, from_id, to_id, relation, edge.get("metadata"))
+            if not _store_edge(db, from_id, to_id, relation, edge.get("metadata")):
+                warnings.append(f"edge {i} ({edge['from']}->{edge['to']} {relation}): could not be stored — not wired")
+                continue
             wired += 1
             if relation == "invalidates":
                 note = _supersede_target(db, from_id, to_id, edge.get("metadata"))
@@ -760,8 +762,8 @@ def _supersede_target(db, from_id: str, to_id: str, metadata: dict | None = None
         return f"invalidates {to_id[:8]}: edge stored but target not deprecated ({type(e).__name__})"
 
 
-def _store_edge(db, from_id: str, to_id: str, relation: str, metadata: dict | None = None):
-    """Store an edge relationship.
+def _store_edge(db, from_id: str, to_id: str, relation: str, metadata: dict | None = None) -> bool:
+    """Store an edge relationship; whether the link is in the table afterwards.
 
     Writes to the canonical `artifact_edges` table (post-migration 041) AND
     keeps the legacy data.edges JSON in the artifact's data column populated
@@ -773,7 +775,7 @@ def _store_edge(db, from_id: str, to_id: str, relation: str, metadata: dict | No
     used to silently drop here; now they're recorded in the edge table.
     """
     if not db.conn:
-        return
+        return False
 
     cursor = db.conn.cursor()
 
@@ -786,7 +788,8 @@ def _store_edge(db, from_id: str, to_id: str, relation: str, metadata: dict | No
             (from_id, to_id, relation, meta_json),
         )
     except Exception as e:
-        logger.debug(f"_store_edge: artifact_edges write failed (non-fatal): {e}")
+        logger.warning(f"link {from_id[:8]} {relation} {to_id[:8]} was not stored: {e}")
+        return False
 
     # Legacy compat: also update data.edges JSON for tables that have a data column,
     # so existing readers (e.g. UIs reading directly from finding_data) keep seeing
@@ -818,9 +821,10 @@ def _store_edge(db, from_id: str, to_id: str, relation: str, metadata: dict | No
                     (json.dumps(existing_data), from_id),
                 )
             db.conn.commit()
-            return
+            return True
 
     db.conn.commit()
+    return True
 
 
 def _auto_embed_node(node: dict, artifact_id: str, context: dict):
