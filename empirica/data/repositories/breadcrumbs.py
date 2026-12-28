@@ -313,6 +313,8 @@ class BreadcrumbRepository(BaseRepository):
         create + link its source in ONE call (the two-step `source-add` → `--source`
         is the friction that kept sources under-logged). Best-effort commit.
         """
+        from empirica.core.canonical.empirica_git.due_note import note_new_source
+
         known = self._registered_source(url, session_id=session_id)
         if known:
             return known
@@ -344,6 +346,7 @@ class BreadcrumbRepository(BaseRepository):
         )
         self._stamp_identity(source_id, url)
         self.commit()
+        note_new_source(self.conn, source_id)
         logger.info(f"📎 Source created (inline cite): {title[:50]}")
         return source_id
 
@@ -909,6 +912,7 @@ class BreadcrumbRepository(BaseRepository):
         """
         import os.path
 
+        from empirica.core.canonical.empirica_git.due_note import note_new_source
         from empirica.data.visibility import normalize_visibility
 
         known = self._registered_source(doc_path)
@@ -955,6 +959,7 @@ class BreadcrumbRepository(BaseRepository):
         )
 
         self.commit()
+        note_new_source(self.conn, doc_id)
         logger.info(f"📄 Reference doc added (as source): {doc_path}")
 
         return doc_id

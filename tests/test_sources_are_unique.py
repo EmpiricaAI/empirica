@@ -664,3 +664,52 @@ def test_files_on_two_servers_are_two_on_the_command_line(lab):
     for server in ("alpha", "beta"):
         say("source-add", "--title", server, "--url", f"file://{server}/share/x.md", "--noetic", *tail)
     assert len(rows()) == 2
+
+
+def test_a_source_cited_inline_or_in_a_graph_survives_a_rebuild(lab):
+    practice, say, rows, tail, session = lab
+    say("finding-log", "--finding", "f", "--cite", "Guide", "--cite-url", "docs/guide.md", *tail)
+    nodes = [
+        {"ref": "s", "type": "source", "data": {"title": "Page", "url": "http://127.0.0.1:9/p", "description": "d"}}
+    ]
+    say("log-artifacts", "-", stdin=json.dumps({"session_id": session, "nodes": nodes, "edges": []}))
+    kept = (
+        "id",
+        "title",
+        "source_url",
+        "canonical_path",
+        "description",
+        "content_hash",
+        "epistemic_layer",
+        "source_type",
+    )
+    before = [{k: r[k] for k in kept} for r in rows()]
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("DELETE FROM epistemic_sources")
+    store.commit()
+    say("rebuild", "--output", "json")
+    after = [{k: r[k] for k in kept} for r in rows()]
+    assert len(before) == 2 and sorted(before, key=lambda r: r["id"]) == sorted(after, key=lambda r: r["id"])
+    assert say("source-add", "--title", "G", "--path", "docs/guide.md", "--noetic", *tail)["already_registered"]
+
+
+def test_a_note_that_is_missing_for_an_older_source_is_not_written_here(lab):
+    """It may be on another machine: two first notes make two histories."""
+    practice, say, _rows, tail, _ = lab
+    first = say("source-add", "--title", "G", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
+    ref = f"refs/notes/empirica/sources/{first}"
+    git(practice, "update-ref", "-d", ref)
+    say("finding-log", "--finding", "f", "--cite", "G", "--cite-url", "docs/guide.md", *tail)
+    say("source-add", "--title", "G", "--path", "docs/guide.md", "--noetic", *tail)
+    assert git(practice, "for-each-ref", ref) == ""
+
+
+def test_a_sign_in_in_an_address_does_not_reach_the_notes(lab):
+    from empirica.core.canonical.empirica_git import graph_note_export
+
+    practice, say, rows, tail, _ = lab
+    leak = "http://me:pw12345@127.0.0.1:9/x?token=s3cret"
+    say("finding-log", "--finding", "f", "--cite-url", leak, *tail)
+    say("source-add", "--title", f"see {leak}", "--url", leak.replace("/x", "/y"), "--noetic", *tail)
+    notes = json.dumps(graph_note_export._discover(str(practice), "empirica/sources"))
+    assert len(rows()) == 2 and notes.count("127.0.0.1:9/") >= 2 and "pw12345" not in notes and "s3cret" not in notes

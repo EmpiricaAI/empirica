@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A message to another practice with a sign-in inside an address (`https://name:key@host`, or a token in the place of the name) is refused, as one with a Cortex key always was. Examples such as `name:password`, placeholders and local hosts pass.
 
+### Fixed
+
+- A source that is cited with `--cite` or named in `log-artifacts` survives a rebuild from the notes. Only `source-add` wrote a note for it.
+
 ## [1.20.9] - 2026-12-28
 
 ### Highlights

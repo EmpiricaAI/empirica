@@ -2940,6 +2940,9 @@ class SessionDatabase:
         )
 
         self.conn.commit()
+        from empirica.core.canonical.empirica_git.due_note import note_new_source
+
+        note_new_source(self.conn, source_id)
         logger.info(f"📚 Epistemic source added: {title}")
 
         return source_id

@@ -77,6 +77,9 @@ class GitSourceStore:
     ) -> bool:
         """Write the source's note. ``extra`` carries the lifecycle (archived, reason, target, time) when the note is
         rewritten after one, and ``created_at`` keeps the original date (goal 25f4ab9a)."""
+        from empirica.core.sources import outgoing
+        from empirica.core.sources.identity import web_page
+
         if not self._git_available or not self._has_commits():
             return False
 
@@ -88,11 +91,14 @@ class GitSourceStore:
                 "session_id": session_id,
                 "ai_id": ai_id,
                 "created_at": created_at or datetime.now(timezone.utc).isoformat(),
-                "title": title,
+                "title": outgoing.text(title),
                 "source_type": source_type,
-                "source_url": note_path(source_url, self.workspace_root),
+                # The notes go to the git remote with a sync: no sign-in and no token in an address.
+                "source_url": outgoing.text(source_url)
+                if web_page(source_url or "")
+                else note_path(source_url, self.workspace_root),
                 "doc_path": note_path(doc_path, self.workspace_root),
-                "description": description,
+                "description": outgoing.text(description),
                 "confidence": confidence,
                 "direction": direction,
             }

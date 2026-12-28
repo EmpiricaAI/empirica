@@ -172,6 +172,9 @@ def _stamp_snapshot(db, source_id: str, snap: dict) -> None:
         ),
     )
     db.conn.commit()
+    from empirica.core.canonical.empirica_git.due_note import restamp_source
+
+    restamp_source(db.conn, source_id)
 
 
 def _is_uuid(s: str) -> bool:

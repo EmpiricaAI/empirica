@@ -222,6 +222,52 @@ def _source_place(conn, source_id: str) -> dict | None:
     return note_place(dict(zip(names, row, strict=True))) if row else {}
 
 
+def note_new_source(conn, source_id: str) -> bool:
+    """The first note of a source that was just made. Only then: a missing note of an older one may be on another machine, and writing
+    it here too would make two histories that no sync can join. Without it a rebuild lost every source that was cited inline (goal
+    e193e39b). Best-effort, never raises."""
+    try:
+        from empirica.core.canonical.empirica_git.goal_note_state import _project_root
+        from empirica.core.canonical.empirica_git.source_store import GitSourceStore
+
+        root = _project_root(conn)
+        if not root:  # a database outside any project: never fall back to the cwd's repo
+            return False
+        names = (
+            "project_id",
+            "session_id",
+            "title",
+            "source_type",
+            "source_url",
+            "description",
+            "confidence",
+            "epistemic_layer",
+        )
+        row = conn.execute(f"SELECT {', '.join(names)} FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()
+        if row is None:
+            return False
+        said = dict(zip(names, row, strict=True))
+        session = conn.execute("SELECT ai_id FROM sessions WHERE session_id = ?", (said["session_id"],)).fetchone()
+        return bool(
+            GitSourceStore(workspace_root=root).store_source(
+                source_id=source_id,
+                project_id=said["project_id"] or "",
+                session_id=said["session_id"] or "",
+                title=said["title"] or "",
+                source_type=said["source_type"] or "document",
+                source_url=said["source_url"],
+                description=said["description"],
+                confidence=0.7 if said["confidence"] is None else said["confidence"],
+                direction=said["epistemic_layer"] or "noetic",
+                ai_id=(session[0] if session else None) or "",
+                extra=_source_place(conn, source_id) or {},
+            )
+        )
+    except Exception as e:
+        logger.warning("source note %s not written: %s", str(source_id)[:8], e)
+        return False
+
+
 def restamp_source(conn, source_id: str) -> bool:
     """Rewrite a source's note with its lifecycle: archived or not, why, what replaced it, when, and its current URL.
     Source notes recorded only the state at creation, so a rebuild could not tell an archived source from a live one
