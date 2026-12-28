@@ -1754,6 +1754,111 @@ def deploy_gap_checks(cwd: Path | None = None) -> list[Check]:
     ]
 
 
+#: Folders where a program is built or thrown away: one deleted there was a trial, one deleted elsewhere was updated.
+_PASSING_FOLDERS = {"tmp", "target", "build", "shm"}
+_DELETED = " (deleted)"
+
+
+def _left_behind_because(proc: dict[str, Any]) -> str | None:
+    """Why a process that lost its parent is a leftover, or None when nothing proves it."""
+    if proc["cwd"].endswith(_DELETED):
+        return "its folder is gone"
+    exe = proc["exe"]
+    if exe.endswith(_DELETED) and _PASSING_FOLDERS & set(Path(exe.removesuffix(_DELETED)).parts):
+        return "its program was built for a trial and is gone"
+    return "a test run started it" if proc["from_test"] else None
+
+
+def _orphaned_processes(older_than: float) -> list[dict[str, Any]]:
+    """This person's processes whose parent is gone, started longer ago than ``older_than`` seconds, from /proc."""
+    import os as _os
+    import time as _time
+
+    import psutil
+
+    def link(pid: int, name: str) -> str:
+        try:
+            return _os.readlink(f"/proc/{pid}/{name}")
+        except OSError:
+            return ""
+
+    def from_test(pid: int) -> bool:
+        try:  # whether it is set; nothing else of the environment is kept
+            return b"\0PYTEST_CURRENT_TEST=" in b"\0" + Path(f"/proc/{pid}/environ").read_bytes()
+        except OSError:
+            return False
+
+    everything = {p.info["pid"]: p.info for p in psutil.process_iter(["pid", "ppid", "name"])}
+    children: dict[int, list[int]] = {}
+    for info in everything.values():
+        children.setdefault(info["ppid"], []).append(info["pid"])
+
+    def descendants(pid: int) -> int:
+        return sum(1 + descendants(child) for child in children.get(pid, ()))
+
+    me, now, found, adopters = _os.getuid(), _time.time(), [], {1}
+    for pid, info in everything.items():  # the person's own systemd takes orphans in too
+        if info["name"] == "systemd" and pid != 1:
+            adopters.add(pid)
+    for pid in (child for adopter in adopters for child in children.get(adopter, ())):
+        try:
+            proc = psutil.Process(pid)
+            age, command = now - proc.create_time(), proc.cmdline()
+            if proc.uids().real != me or age < older_than or not command:
+                continue
+        except (psutil.Error, OSError):
+            continue  # it ended meanwhile, or is not ours to read
+        found.append(
+            {
+                "pid": pid,
+                "name": everything[pid]["name"],
+                "age_days": age / 86400,
+                "children": descendants(pid),
+                "command": " ".join(command),
+                "cwd": link(pid, "cwd"),
+                "exe": link(pid, "exe"),
+                "from_test": from_test(pid),
+            }
+        )
+    return found
+
+
+def check_leftover_processes(processes: list[dict] | None = None, older_than: float = 86400.0) -> Check:
+    """Processes a test or a trial left running (ecodex found 75 of them, 3 to 5 days old, 2026-12-27; goal efbfc91f).
+
+    Reports only, and only what is proven: the parent is gone, it is over a day old, and its folder is deleted, or its program was
+    deleted in a build or temporary folder, or a test run started it. A program that was only updated is none.
+    """
+    from empirica.core.redaction import redact_for_storage
+
+    name = "Leftover processes"
+    if processes is None and not Path("/proc/self/exe").exists():
+        return Check(name, SKIP, "not checked: this needs /proc, which only Linux has")
+    try:
+        orphans = _orphaned_processes(older_than) if processes is None else processes
+    except ImportError:
+        return Check(name, SKIP, "psutil not installed")
+    left = [{**p, "why": why} for p in orphans if (why := _left_behind_because(p))]
+    if not left:
+        return Check(name, PASS, f"none among {len(orphans)} process(es) of yours that run without a parent")
+    left.sort(key=lambda p: -p["age_days"])
+    for p in left:
+        p["command"] = redact_for_storage(p["command"])[:200]
+    rows = [
+        f"pid {p['pid']} {p['name']}, {p['age_days']:.0f}d, {p['children']} children, {p['why']}: {p['command'][:70]}"
+        for p in left[:5]
+    ]
+    if len(left) > 5:
+        rows.append(f"+{len(left) - 5} more (--output json)")
+    return Check(
+        name,
+        WARN,
+        f"{len(left)} process(es) nobody uses any more: " + "; ".join(rows),
+        "Look at each one before you end it: ps -fp <pid>",
+        {"left": [{k: p[k] for k in ("pid", "name", "age_days", "children", "command", "why")} for p in left]},
+    )
+
+
 def check_semantic_layer(status_fn=None) -> Check:
     """Can semantic search work here? Asks the Qdrant server and names the embedding provider.
 
@@ -3257,6 +3362,7 @@ def run_all_checks(cwd: Path | None = None) -> list[Check]:
         check_session_routing(),
         check_static_connector_headers(),
         check_long_running_processes(),
+        check_leftover_processes(),
         check_claude_code_cli(),
         check_git_present(),
         check_noetic_tools(),

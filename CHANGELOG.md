@@ -7,14 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A shared or public source tells Cortex its place: a web page by its address, a file by its repository's remotes and its path. With it Cortex can show one source where several practices registered the same one, to whoever may read them. Local sources tell nothing.
+- `empirica doctor` lists processes a test or a trial left running: their parent is gone, they are over a day old, and their folder or their trial program is deleted, or a test run started them. It ends none. Linux only.
+
 ### Fixed
 
 - Registering the same thing again returns the source that is there, whichever command does it (`source-add`, `--cite`, a source node in `log-artifacts`): its id, title and citations stay, its content is brought up to date, what it lacked is added, and only `source-add --visibility` can share it further. A web page is the same by its address, a file by where it lies. Nothing looked for an existing source before.
 - `sources-check --merge` lists the sources that are registered more than once under one address or file. With `--apply` their citations move to the oldest and the others are archived; what Cortex holds stays with the one kept. Copies that are shared differently are left for a person to decide.
-
-### Added
-
-- A shared or public source tells Cortex its place: a web page by its address, a file by its repository's remotes and its path. With it Cortex can show one source where several practices registered the same one, to whoever may read them. Local sources tell nothing.
 
 ## [1.20.8] - 2026-12-27
 

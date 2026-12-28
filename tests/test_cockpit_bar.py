@@ -243,6 +243,18 @@ def test_a_line_in_the_index_is_a_link_to_its_section_and_q_or_escape_closes():
 FAKE_CLAUDE = "#!/bin/sh\nexec sleep 600\n"
 
 
+def _end_servers_of_killed_runs() -> None:
+    """A run that was killed never reached the kill-server below: such a tmux server ran for days (found 2026-12-27). Its socket
+    folder is one of ours, and an hour old, so it belongs to no run that is still going."""
+    for folder in Path("/tmp").glob("eb.*"):
+        socket = folder / f"tmux-{os.getuid()}" / "default"
+        try:
+            if folder.stat().st_uid == os.getuid() and time.time() - folder.stat().st_mtime > 3600 and socket.exists():
+                subprocess.run(["tmux", "-S", str(socket), "kill-server"], capture_output=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+
+
 @pytest.fixture
 def tmux_env(tmp_path, monkeypatch):
     if shutil.which("tmux") is None:
@@ -252,6 +264,7 @@ def tmux_env(tmp_path, monkeypatch):
     fake = bin_dir / "claude"
     fake.write_text(FAKE_CLAUDE)
     fake.chmod(0o755)
+    _end_servers_of_killed_runs()
     # A unix socket path must be short, so the socket directory cannot live under tmp_path. The context manager removes it.
     with tempfile.TemporaryDirectory(prefix="eb.", dir="/tmp") as sock:
         monkeypatch.setenv("TMUX_TMPDIR", sock)
