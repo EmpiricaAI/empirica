@@ -5,6 +5,12 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- A message to another practice with a sign-in inside an address (`https://name:key@host`, or a token in the place of the name) is refused, as one with a Cortex key always was. Examples such as `name:password`, placeholders and local hosts pass.
+
 ## [1.20.9] - 2026-12-28
 
 ### Highlights

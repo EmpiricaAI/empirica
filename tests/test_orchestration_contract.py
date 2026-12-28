@@ -127,11 +127,12 @@ def test_the_gate_uses_the_exact_tier_and_redaction_the_loose_one():
 
 
 def test_redaction_reads_the_shared_table_and_scrubs_what_it_scrubbed_before():
-    """The three patterns redaction.py held as literals until the move, character for character."""
+    """The patterns redaction.py held as literals until the move, character for character."""
     before = {
         "cortex_api_key": r"\bctx_[A-Za-z0-9_\-]{8,}",
         "ntfy_token": r"\btk_[A-Za-z0-9]{20,}",
         "jwt": r"\beyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+",
+        "address_sign_in": r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/\s:@]+):([^/\s@]{4,})@",  # moved 2026-12-28
     }
     assert {name: rx.pattern for name, rx in leak_guard.LOOSE.items()} == before
     in_redaction = [rx for rx, _ in redaction._SHAPE_PATTERNS]

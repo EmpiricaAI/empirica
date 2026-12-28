@@ -103,7 +103,7 @@ _SHAPE_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
     # token, so it lands in any captured `git remote add` / `git push` command.
     # Scheme and username survive (both diagnostic); the secret does not.
     (
-        re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/\s:@]+):([^/\s@]{4,})@"),
+        _LOOSE["address_sign_in"],
         rf"\1\2:{REDACTED}@",
     ),
 )

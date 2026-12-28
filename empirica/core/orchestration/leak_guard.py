@@ -20,6 +20,9 @@ The shapes:
                                       convention and is allowed by the gate.
   * ``tk_<24+ base32>``              an ntfy bearer token.
   * three base64url segments ``eyJ...``  a JWT (Cortex mints HS256 access tokens).
+  * ``scheme://name:secret@host``     a sign-in inside an address, or a token in the place of the name. Two such keys stood in
+                                      messages for half a year (cortex, 2026-12-28). The gate wants eight characters with a
+                                      digit, so ``user:password@`` in an example passes, and leaves local and example hosts alone.
 
 ``find_secrets``, ``first_secret``, ``redact`` and ``scan_all`` and the ``[REDACTED:kind]`` marker
 use the exact tier and are byte-compatible with Cortex's original module, which Cortex's tests pin.
@@ -44,6 +47,16 @@ SHAPES: dict[str, tuple[re.Pattern[str], re.Pattern[str]]] = {
     "jwt": (
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
         re.compile(r"\beyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+"),
+    ),
+    "address_sign_in": (
+        re.compile(
+            r"\b[a-zA-Z][a-zA-Z0-9+.\-]*://"
+            r"(?:[^/\s:@<>${}*]*:(?=[^/\s@]*\d)(?=[^/\s@]*[A-Za-z])[A-Za-z0-9._~+%!\-]{8,}"
+            r"|(?=[^/\s:@]*\d)(?=[^/\s:@]*[A-Za-z])[A-Za-z0-9_\-]{20,})"
+            r"@(?!(?:localhost|127\.|\[::1\]|(?:[a-z0-9.\-]+\.)?(?:example(?:\.[a-z]+)?|invalid|test|localhost)(?=[:/\s\"'`)>,;]|$)))"
+            r"(?=[a-zA-Z0-9\[])"
+        ),
+        re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/\s:@]+):([^/\s@]{4,})@"),
     ),
 }
 
