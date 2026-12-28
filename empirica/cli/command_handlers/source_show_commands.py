@@ -132,7 +132,9 @@ def _local_body(item: dict) -> tuple[bytes, str, str] | str | None:
         except OSError:
             pass
     text = source_view.render_terminal(view)
-    return text.encode("utf-8"), "text/plain; charset=utf-8", title
+    from empirica.core.sources import outgoing
+
+    return (outgoing.text(text) or "").encode("utf-8"), "text/plain; charset=utf-8", title
 
 
 def _upload(args, item: dict, cortex_url: str, bearer: str, *, notify: bool = True) -> tuple[dict | None, dict | None]:

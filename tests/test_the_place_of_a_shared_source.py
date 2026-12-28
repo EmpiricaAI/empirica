@@ -260,6 +260,7 @@ def test_a_path_is_sent_only_for_a_file_that_is_there(tmp_path, monkeypatch):
     ("said", "sent"),
     [
         ("https://david:ghp_TOK@github.com/a/notes", "https://github.com/a/notes"), ("https://ghp_TOK@github.com/a/notes.git", "https://github.com/a/notes.git"),
+        ("https://h.example/a/b.git?private_token=TOK", "https://h.example/a/b.git"), ("https://git@corp.example:TOK@h.example/a/b", "https://h.example/a/b"),
         ("ssh://git@github.com/a/notes", "ssh://git@github.com/a/notes"), ("git@github.com:a/notes.git", "git@github.com:a/notes.git"), (None, None),
     ],
 )  # fmt: skip

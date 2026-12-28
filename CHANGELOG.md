@@ -5,11 +5,17 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.9] - 2026-12-28
+
+### Highlights
+
+- **Sign-ins are taken out of addresses before Cortex gets them.** Core sent the address of a shared source and of a practice's git remote as it stood, with a password or token some people keep in it. If you do, change it.
+- **A source is registered once.** Registering the same page or file again returns the source that is there, with its citations. `sources-check --merge` finds the copies made before and merges them when you say so.
+- **The goal commands say what they did.** `goals-search` finds goals without the search index, and dependencies or options that cannot be read are refused instead of dropped.
 
 ### Security
 
-- What core tells Cortex about a source or a practice carries no sign-in any more. An address like `https://name:password@host` in a shared source's address, title or description, a token in its query, and the token some people keep in the address of a git remote were sent as they stood, also by earlier versions. If you use such an address, change that password or token. An access key that is part of the path, as in a webhook address, is not recognised: do not share such a source.
+- What core tells Cortex about a source or a practice is cleaned of sign-ins and of the tokens it recognises. An address like `https://name:password@host` in a shared source's address, title or description, a token in its query, and the token some people keep in the address of a git remote were sent as they stood, also by earlier versions. If you use such an address, change that password or token. Not recognised are an access key in the path of an address, as in a webhook, a token under an unusual name, and an address you write inside a finding: do not share those.
 
 ### Added
 

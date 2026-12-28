@@ -194,4 +194,13 @@ Nothing to run by hand. Visible changes:
 - **The first POSTFLIGHT writes everything once**, in the background: a few seconds for a practice with thousands of entries, and up to 256 more note refs. `sync-push` sends them.
 - **Existing dead ends** can show another impact than before: the one the command had worked out, which was stored beside the 0.5 that was shown.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.8.
+---
+
+## In 1.20.9
+
+- **If a password or token stands in an address you share, or in the address of a git remote**, change it: earlier versions sent it to Cortex. `git remote -v` in a practice shows the remotes; `https://github.com/...` without a name before an `@` is fine. Pushing and fetching with such a remote go on working.
+- **Copies of sources**: `empirica sources-check --merge` lists them. Look at the list, then add `--apply`. Copies that are shared differently, or may be two files, are left to you.
+- **`goals-claim --run-preflight`** is gone. It never worked: run `preflight-submit` yourself.
+- **`goals-create` and `goals-add-task`** refuse `--constraints`, `--metadata` and `--dependencies` that are no JSON. A script that relied on them being dropped has to be corrected.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.9.
