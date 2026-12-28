@@ -2914,13 +2914,13 @@ def handle_source_add_command(args):
         }
         resolved_entity_type = entity_type or "project"
         resolved_entity_id = entity_id or (project_id if resolved_entity_type == "project" else None)
-        local_url = source_url if source_url and not source_url.startswith(("http://", "https://")) else None
+        from empirica.core.sources.identity import is_path, typed_path
+
+        local_url = source_url if is_path(source_url) else None
         if local_url:
             from empirica.core.source_view import _local_path
 
             local_url = _local_path(local_url)
-        from empirica.core.sources.identity import typed_path
-
         named = doc_path or local_url  # a --url naming a local file is a file source too
         identity = _compute_content_identity(typed_path(named) if named else None)
 
@@ -3024,7 +3024,7 @@ def handle_source_add_command(args):
         shared_register = _register_shared_source_if_applicable(
             args, source_id, project_id, title, source_type, visibility, identity, media_path,
             url=source_url if (source_url or "").startswith(("http://", "https://")) else None,
-            description=getattr(args, "description", None),
+            description=getattr(args, "description", None), address=source_url,
         )  # fmt: skip
         # --media exists to upload the blob — if that fails, the command failed,
         # even though the local source row was created. Surface it loudly
@@ -3169,7 +3169,7 @@ def _source_registered_again(
         address = known["source_url"] or ""
         register = _register_shared_source_if_applicable(
             args, source_id, project_id, known["title"], row[0], row[1], identity, media_path,
-            url=address if address.startswith(("http://", "https://")) else None,
+            url=address if address.startswith(("http://", "https://")) else None, address=address,
         )  # fmt: skip
     failed = _media_upload_failed(media_path, media_push)
     message = "This is registered already: it is the same source, so its id and citations stay"
@@ -3354,7 +3354,17 @@ def _mark_if_shared(db_conn, source_id: str, visibility: str) -> None:
 
 
 def _register_shared_source_if_applicable(
-    args, source_id, project_id, title, source_type, visibility, identity, media_path, url=None, description=None
+    args,
+    source_id,
+    project_id,
+    title,
+    source_type,
+    visibility,
+    identity,
+    media_path,
+    url=None,
+    description=None,
+    address=None,
 ):
     """Register a shared/public non-media source in cortex + stamp cortex_uuid.
 
@@ -3375,7 +3385,7 @@ def _register_shared_source_if_applicable(
     try:
         result = _register_source_in_cortex(
             cortex_url, api_key, source_id, project_id, title, source_type, visibility, identity,
-            url=url, description=description, ai_generated=bool(getattr(args, "praxic", False)),
+            url=url, description=description, ai_generated=bool(getattr(args, "praxic", False)), address=address,
         )  # fmt: skip
         if result.get("registered"):
             from empirica.data.session_database import SessionDatabase
@@ -3404,6 +3414,11 @@ def _registered_uuid(result: dict, source_id: str) -> str:
     return str(result.get("uuid") or source_id)
 
 
+def _without_sign_in(url: str) -> str:
+    """A web address without ``user:password@``, which is this person's and nobody else's."""
+    return re.sub(r"^([a-zA-Z][a-zA-Z0-9+.\-]*://)[^/?#]*@", r"\1", url)
+
+
 def _places_of(url: str | None, identity: dict | None) -> list[str]:
     try:
         from empirica.core.sources.canonical_path import resolve
@@ -3428,6 +3443,7 @@ def _register_source_in_cortex(
     url: str | None = None,
     description: str | None = None,
     ai_generated: bool = False,
+    address: str | None = None,
 ):
     """POST /v1/sources/register — mint a shared source in cortex's catalogue.
 
@@ -3453,10 +3469,10 @@ def _register_source_in_cortex(
     # The address and description (audit 2026-12-04): without them a URL source never opened on the phone and Cortex's
     # same-address match never fired. Cortex ignores fields it does not read, so these are safe to send.
     if url:
-        payload["url"] = url
+        payload["url"] = _without_sign_in(url)
     if description:
         payload["description"] = description
-    place = _places_of(url, identity)
+    place = _places_of(address or url, identity)
     if place:  # by which Cortex shows one source for the rows of several practices (goal e193e39b)
         payload["place"] = place
     if ai_generated:  # output the AI produced (source-add --praxic); David 2026-12-21, cortex 1c72a7101

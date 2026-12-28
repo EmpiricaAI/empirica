@@ -28,8 +28,8 @@ from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
-#: Two letters or more before the colon: C:\\\\ and C:/ are paths.
-_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]+:(?=\S)")
+#: With // behind it, or one of the few that have none: ``RFC:12.md`` is the name of a file.
+_SCHEME = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]+://|(?:record|doi|urn):\S)")
 _TIER = {"local": 0, "people": 1, "shared": 2, "public": 3}
 _COLUMNS = (
     "id", "project_id", "source_url", "canonical_path", "content_hash", "visibility", "cortex_uuid", "title", "description",
@@ -114,11 +114,16 @@ def typed_path(address: str) -> str:
 def is_path(address: str | None) -> bool:
     address = address or ""
     scheme = _SCHEME.match(address)
-    return bool(address) and (not scheme or address.lower().startswith("file:"))
+    return bool(address) and (not scheme or address.lower().startswith("file://"))
 
 
-def _live(conn) -> list[dict]:
-    found = conn.execute(f"SELECT {', '.join(_COLUMNS)} FROM epistemic_sources WHERE COALESCE(archived, 0) = 0")
+def _live(conn, naming: str = "") -> list[dict]:
+    """The live sources; with ``naming`` only those whose address or path holds that text, which the store finds in no time."""
+    found = conn.execute(
+        f"SELECT {', '.join(_COLUMNS)} FROM epistemic_sources WHERE COALESCE(archived, 0) = 0 "
+        "AND (? = '' OR instr(lower(source_url), lower(?)) > 0 OR instr(lower(canonical_path), lower(?)) > 0)",
+        (naming, naming, naming),
+    )
     return [dict(zip(_COLUMNS, row, strict=True)) for row in found.fetchall()]
 
 
@@ -137,7 +142,13 @@ def find_source(conn, address: str | None, root: Path | None) -> dict | None:
     wanted = place_of(address, root)
     if not wanted:
         return None
-    return min((row for row in _live(conn) if place_of_source(row, root) == wanted), key=_age, default=None)
+    # What both spellings share: the file's own name (a link to the file itself is a name of its own), the host, the address.
+    kind, place = wanted
+    naming = place.rpartition("/")[2] if kind == "file" else re.split(r"[/:?#]", place)[0] if kind == "web" else place
+    rows = _live(conn, naming)
+    if kind == "file" and not rows and Path(place).name != Path(address or "").name:
+        rows = _live(conn, Path(address or "").name)
+    return min((row for row in rows if place_of_source(row, root) == wanted), key=_age, default=None)
 
 
 def register_again(
@@ -281,8 +292,8 @@ def move_references(conn, copy: dict, keep: dict) -> int:
             ):  # a failed upload of its text is still to be repeated
                 cursor.execute(
                     "UPDATE epistemic_sources SET source_metadata = json_set(COALESCE(source_metadata, '{}'), '$.auto_body', "
-                    "json_extract(?, '$.auto_body')) WHERE id = ?",
-                    (copy["source_metadata"], new),
+                    "json('true')) WHERE id = ?",
+                    (new,),
                 )
         log_event(
             conn, new, {"event": "merged", "copy": old, "title": copy["title"], "content_hash": copy["content_hash"]}

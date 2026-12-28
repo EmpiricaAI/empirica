@@ -209,8 +209,8 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
 
 
 def note_place(row: dict) -> dict:
-    """What a source's note says of its file. A path outside the practice names folders of one machine and helps nobody else: it stays
-    here, and so does everything about it."""
+    """Where a source's file lies and what it holds, for its note. A path outside the practice names folders of one machine and helps
+    nobody else, so nothing is said of it here."""
     names = ("canonical_path", "content_hash", "size_bytes", "mime_type")
     path = row.get("canonical_path")
     return {k: row.get(k) for k in names} if path and _inside(path) else {}
@@ -227,20 +227,18 @@ def _inside(path) -> bool:
 
 
 def _place_of_older_note(conn, note: dict) -> str | None:
-    """A note from before 1.20.9 holds the path as it was typed. Read from the practice, as those versions read it, when it is there."""
+    """A note from before 1.20.9 holds the path as it was typed. Only a whole path inside this practice says which file that is: a short
+    one was typed in a folder nobody wrote down."""
     from pathlib import Path
 
     from empirica.core.source_prompt import _db_practice_root
 
     typed, root = note.get("doc_path"), _db_practice_root(conn)
-    if not isinstance(typed, str) or root is None:
-        return None
     try:
-        path = Path(typed)
-        inside = path.relative_to(root).as_posix() if path.is_absolute() else path.as_posix()
-        return inside if _inside(inside) and (Path(root) / inside).is_file() else None
-    except (OSError, ValueError):
+        inside = Path(str(typed)).relative_to(root or "/nowhere").as_posix() if typed else None
+    except ValueError:
         return None
+    return inside if _inside(inside) else None
 
 
 def _restore_place(conn, sid: str, note: dict) -> None:

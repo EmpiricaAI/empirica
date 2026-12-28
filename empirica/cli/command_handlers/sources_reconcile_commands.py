@@ -317,7 +317,7 @@ def _run_register_shared_backfill(args, project_id, output, practice_scope: bool
             web = r.get("source_url") if str(r.get("source_url") or "").startswith(("http://", "https://")) else None
             res = _register_source_in_cortex(
                 cortex_url, api_key, r["id"], project_id, r["title"], r["source_type"], r["visibility"], identity,
-                url=web, description=r.get("description"), ai_generated=r.get("epistemic_layer") == "praxic",
+                url=web, address=r.get("source_url"), description=r.get("description"), ai_generated=r.get("epistemic_layer") == "praxic",
             )  # fmt: skip
             if res.get("registered"):
                 # Registered under the ACTIVE project_id, not the row's stored one.

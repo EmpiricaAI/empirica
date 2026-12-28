@@ -205,8 +205,9 @@ def _source_judgements(conn, source_id: str) -> dict:
             "last_reviewed_at": row[3], "review_verdict": row[4]}  # fmt: skip
 
 
-def _source_place(conn, source_id: str) -> dict:
-    """Where the file lies in the practice and what it held, for the note; empty on an older store. source_url holds what was typed:
+def _source_place(conn, source_id: str) -> dict | None:
+    """Where the file lies in the practice and what it held, for the note; None when the source is no file (any more), empty when
+    nothing can be said: an older store, or a file outside the practice. source_url holds what was typed:
     without this a source rebuilt from its note is not known again when it is registered."""
     names = ("canonical_path", "content_hash", "size_bytes", "mime_type")
     try:
@@ -214,7 +215,10 @@ def _source_place(conn, source_id: str) -> dict:
     except Exception:
         return {}
     from empirica.core.canonical.empirica_git.source_store import note_place
+    from empirica.core.sources.identity import is_snapshot
 
+    if row and (not row[0] or is_snapshot(row[0])):
+        return None
     return note_place(dict(zip(names, row, strict=True))) if row else {}
 
 
@@ -227,7 +231,7 @@ def restamp_source(conn, source_id: str) -> bool:
         from empirica.core.canonical.empirica_git.source_store import GitSourceStore
 
         row = conn.execute(
-            "SELECT archived, archive_reason, archive_target_id, archived_at, source_url, description, confidence "
+            "SELECT archived, archive_reason, archive_target_id, archived_at, source_url, description, confidence, title "
             "FROM epistemic_sources WHERE id = ?",
             (source_id,),
         ).fetchone()
@@ -245,18 +249,22 @@ def restamp_source(conn, source_id: str) -> bool:
         keep.update(
             {"archived": bool(row[0]), "archive_reason": row[1], "archive_target_id": row[2], "archived_at": row[3]}
         )
-        keep.update(_source_place(conn, source_id))
+        # A source pointed at a page is no file any more: what the note said of the file goes, or a rebuild brings the file back.
+        place = _source_place(conn, source_id)
+        for name in ("canonical_path", "content_hash", "size_bytes", "mime_type"):
+            keep.pop(name, None)
+        keep.update(place or {})
         keep.update(judged)  # a person's importance and a practitioner's review survive a rebuild (1.18.2 sweep)
         return bool(
             store.store_source(
                 source_id=source_id,
                 project_id=note.get("project_id") or "",
                 session_id=note.get("session_id") or "",
-                title=note.get("title") or "",
+                title=row[7] or note.get("title") or "",
                 source_type=note.get("source_type") or "document",
                 source_url=row[4] if row[4] is not None else note.get("source_url"),
-                doc_path=note.get("doc_path"),
-                description=row[5] if row[5] is not None else note.get("description"),
+                doc_path=None if place is None else note.get("doc_path"),
+                description=row[5],  # also when it is gone: a private one is taken out when the source is shared
                 confidence=row[6] if row[6] is not None else note.get("confidence", 0.7),
                 direction=note.get("direction") or "noetic",
                 ai_id=note.get("ai_id") or "",

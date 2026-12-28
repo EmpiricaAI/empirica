@@ -79,7 +79,9 @@ def test_other_pages_are_other_sources(other):
 
 
 def test_a_record_is_known_by_its_address():
-    assert same("crm://contact/42", "crm://contact/42/") and not same("crm://contact/42", "crm://contact/43")
+    assert same("record:o/contact/42", "record:o/contact/42/") and not same(
+        "record:o/contact/42", "record:o/contact/43"
+    )
 
 
 def test_a_file_is_the_same_by_every_path_to_it(repo, tmp_path):
@@ -418,7 +420,7 @@ def test_a_merge_keeps_what_cortex_already_has(lab, monkeypatch):
         practice,
         first,
         cortex_uuid="on-cortex",
-        source_metadata='{"auto_body": 1}',
+        source_metadata='{"auto_body": true}',
         last_reviewed_at="2026-12-01",
         review_verdict="ok",
     )
@@ -427,7 +429,7 @@ def test_a_merge_keeps_what_cortex_already_has(lab, monkeypatch):
     identity.move_references(store, group["copies"][0], group["keep"])
     kept = next(r for r in rows() if r["id"] == first)
     assert (kept["cortex_uuid"], kept["review_verdict"]) == ("on-cortex", "ok")
-    assert json.loads(kept["source_metadata"])["auto_body"] == 1
+    assert json.loads(kept["source_metadata"])["auto_body"] is True
 
 
 @pytest.mark.parametrize("beside", [(), ("--url", "https://book.example.invalid")])
@@ -527,7 +529,9 @@ def test_a_source_from_a_note_of_an_older_version_is_known_again(lab):
     from empirica.core.canonical.empirica_git.source_store import GitSourceStore
 
     practice, say, rows, tail, _ = lab
-    first = say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
+    first = say("source-add", "--title", "Guide", "--path", str(practice / "docs" / "guide.md"), "--noetic", *tail)[
+        "source_id"
+    ]
     notes = GitSourceStore(workspace_root=str(practice))
     note = notes.load_source(first) or {}
     kept = (
@@ -553,3 +557,59 @@ def test_a_source_from_a_note_of_an_older_version_is_known_again(lab):
         say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"] == first
         and len(rows()) == 1
     )
+
+
+def test_a_rebuild_keeps_what_the_source_became(lab):
+    """Pointed at a page, and shared under a title of its own: the note held the file, the private title and the description."""
+    practice, say, rows, tail, _ = lab
+    add = ("source-add", "--path", "docs/guide.md", "--noetic", *tail)
+    first = say(*add, "--title", "Client X", "--description", "private")["source_id"]
+    say(*add, "--title", "Pricing", "--visibility", "shared")
+    say(
+        "source-update",
+        "--source-id",
+        first,
+        "--url",
+        "practice://owner/11111111-1111-1111-1111-111111111111",
+        "--output",
+        "json",
+    )
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("DELETE FROM epistemic_sources")
+    store.commit()
+    say("rebuild", "--output", "json")
+    (row,) = rows()
+    assert (row["title"], row["description"], row["canonical_path"]) == ("Pricing", None, None)
+    assert say(*add, "--title", "Another")["source_id"] != first
+
+
+def test_a_short_path_in_an_older_note_is_not_guessed(lab):
+    from empirica.core.canonical.empirica_git.source_store import _place_of_older_note
+
+    practice, _say, _rows, _tail, _ = lab
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    assert _place_of_older_note(store, {"doc_path": "docs/guide.md"}) is None
+    assert _place_of_older_note(store, {"doc_path": str(practice / "docs" / "guide.md")}) == "docs/guide.md"
+
+
+def test_a_file_name_with_a_colon_is_a_file(repo):
+    assert not same("RFC:12.md", "RFC:12.md", repo, repo / "docs")
+
+
+def test_looking_for_many_documents_takes_no_time(tmp_path):
+    import time
+
+    from empirica.core.sources.identity import find_source
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    rows = [(f"s{n}", "p", "document", f"t{n}", n, f"d{n % 100}/README.md") for n in range(1000)]
+    db.conn.executemany(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, discovered_at, canonical_path) VALUES (?, ?, ?, ?, ?, ?)",
+        rows,
+    )
+    began = time.perf_counter()
+    for n in range(50):
+        assert find_source(db.conn, f"new{n}.md", tmp_path) is None
+    assert time.perf_counter() - began < 2
+    db.close()
