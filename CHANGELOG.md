@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Empirica switches off the usage data that `onnxruntime` collects, a library loaded for local embeddings: a device id, the processor and memory, and the path of the program, with your user name in it. It did so at every command that uses the search index. To remove what it stored: delete `~/.cache/Microsoft/DeveloperTools/.onnxruntime`. Set `ORT_DISABLE_TELEMETRY=0` if you want it on.
 - A message to another practice with a sign-in inside an address (`https://name:key@host`, or a token in the place of the name) is refused, as one with a Cortex key always was. Examples such as `name:password`, placeholders and local hosts pass.
 
 ### Fixed
