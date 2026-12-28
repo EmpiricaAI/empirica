@@ -2904,6 +2904,9 @@ class SessionDatabase:
         Returns:
             source_id: UUID string
         """
+        known = self.breadcrumbs._registered_source(source_url, session_id=session_id)
+        if known:
+            return known
         source_id = str(uuid.uuid4())
 
         cursor = self.conn.cursor()

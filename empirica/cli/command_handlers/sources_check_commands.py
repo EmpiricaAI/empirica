@@ -918,6 +918,81 @@ def _apply_moves(moves: list[dict], repoint: bool, do_repoint: Callable[[str, st
     return out
 
 
+def _merge_copies(apply: bool, output_format: str) -> int:
+    """`sources-check --merge`: the sources that are registered more than once, and with --apply one of each. What names a copy names the
+    one that stays, the copy is archived as superseded by it; nothing is deleted."""
+    from empirica.cli.command_handlers.artifact_log_commands import archive_source
+    from empirica.core.canonical.empirica_git.due_note import restamp_source
+    from empirica.core.source_prompt import _db_practice_root
+    from empirica.core.sources.identity import copies, move_references
+    from empirica.data.session_database import SessionDatabase
+
+    db = SessionDatabase()
+    try:
+        groups = copies(db.conn, _db_practice_root(db.conn))
+        report, failed = [], []
+        shown = ("id", "title", "visibility", "citations")
+        for group in groups:
+            keep, ready = group["keep"], apply and not group["sharing_differs"]
+            entry = {
+                "address": keep["source_url"] or keep["canonical_path"],
+                "keep": {k: keep[k] for k in shown},
+                "copies": [{k: r[k] for k in shown} for r in group["copies"]],
+                "sharing_differs": group["sharing_differs"],
+                "merged": ready,
+            }
+            report.append(entry)
+            for copy in group["copies"] if ready else ():
+                try:
+                    move_references(db.conn, copy, keep)
+                    row = db.conn.execute(
+                        "SELECT id, project_id, title, archived, lifecycle_audit_log FROM epistemic_sources WHERE id = ?",
+                        (copy["id"],),
+                    ).fetchone()
+                    archive_source(db, row, "superseded", keep["id"])
+                except Exception as e:
+                    entry["merged"] = False
+                    failed.append(f"{copy['id']}: {type(e).__name__}: {e}")
+            if ready:
+                restamp_source(db.conn, keep["id"])
+    finally:
+        db.close()
+    extra = sum(len(e["copies"]) for e in report)
+    if output_format == "json":
+        answer = {
+            "ok": not failed,
+            "applied": apply,
+            "sources": len(report),
+            "copies": extra,
+            "groups": report,
+            "failed": failed,
+        }
+        print(json.dumps(answer, indent=2))
+        return 1 if failed else 0
+    if not report:
+        print("Every source is registered once.")
+        return 0
+    print(f"{len(report)} source(s) are registered more than once, {extra} copies:")
+    for entry in report:
+        print(f"  {entry['address']}")
+        for word, row in (
+            ("keeps", entry["keep"]),
+            *((("merged" if entry["merged"] else "copy"), r) for r in entry["copies"]),
+        ):
+            print(
+                f"    {word:7} {row['id'][:8]}  {row['visibility'] or 'local'}, cited {row['citations']}x, {row['title'][:60]}"
+            )
+        if entry["sharing_differs"]:
+            print(
+                "    not merged: they are shared differently. Give them one visibility (update-artifacts), then merge."
+            )
+    for line in failed:
+        print(f"  not merged: {line}")
+    if not apply:
+        print("Nothing changed. With --apply the citations move to the one kept and the copies are archived.")
+    return 1 if failed else 0
+
+
 def handle_sources_check_command(
     args,
     *,
@@ -953,6 +1028,9 @@ def handle_sources_check_command(
             "of the practice, or in its root folder. Without --apply it reports what it finds.\n"
         )
         return 1
+
+    if getattr(args, "merge", False):
+        return _merge_copies(bool(getattr(args, "apply", False)), output_format)
 
     try:
         sources = _list_sources(project_id)

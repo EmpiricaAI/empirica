@@ -5,6 +5,13 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Registering the same thing again returns the source that is there, whichever command does it (`source-add`, `--cite`, a source node in `log-artifacts`): its id and citations stay, its content is brought up to date, and only `source-add --visibility` can share it further. A web page is the same by its address, a file by where it lies, a tracked one in every worktree. Nothing looked for an existing source before.
+- `sources-check --merge` lists the sources that are registered more than once. With `--apply` their citations move to the oldest and the others are archived, on Cortex too. Copies that are shared differently are left for a person to decide.
+
 ## [1.20.8] - 2026-12-27
 
 ### Highlights

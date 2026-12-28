@@ -313,6 +313,9 @@ class BreadcrumbRepository(BaseRepository):
         create + link its source in ONE call (the two-step `source-add` → `--source`
         is the friction that kept sources under-logged). Best-effort commit.
         """
+        known = self._registered_source(url, session_id=session_id)
+        if known:
+            return known
         source_id = str(uuid.uuid4())
         metadata = {"source_url": url, "transaction_id": transaction_id, "inline_cite": True}
         self._execute(
@@ -344,6 +347,29 @@ class BreadcrumbRepository(BaseRepository):
         logger.info(f"📎 Source created (inline cite): {title[:50]}")
         return source_id
 
+    def _registered_source(self, address: str | None, *, session_id=None) -> str | None:
+        """The id of the source this practice already has for this place, brought up to date; None when there is none. It is never
+        shared further here: citing it asks for a citation. A failure costs a copy that sources-check --merge finds, never the
+        citation."""
+        from empirica.cli.command_handlers.artifact_log_commands import _compute_content_identity
+        from empirica.core.source_prompt import _db_practice_root
+        from empirica.core.sources.identity import find_source, is_path, register_again, typed_path
+
+        try:
+            identity: dict = {}
+            if address and is_path(address):
+                address = typed_path(address)
+                identity = _compute_content_identity(address)
+            known = find_source(self.conn, address, _db_practice_root(self.conn))
+            if not known:
+                return None
+            register_again(self.conn, known, identity=identity, session_id=session_id)
+            logger.info(f"📎 Source is registered already: {known['title'][:50]}")
+            return known["id"]
+        except Exception as e:
+            logger.warning(f"could not look for an existing source ({type(e).__name__}: {e})")
+            return None
+
     def _stamp_identity(self, source_id: str, url: str | None) -> None:
         """Content identity (hash, size, path, type) for a source whose address is a local file, as source-add computes
         for --path: without it the source could not be matched, pushed or deduplicated on Cortex (pass-1 audit)."""
@@ -351,9 +377,9 @@ class BreadcrumbRepository(BaseRepository):
             return
         try:
             from empirica.cli.command_handlers.artifact_log_commands import _compute_content_identity
-            from empirica.core.source_view import _local_path
+            from empirica.core.sources.identity import typed_path
 
-            identity = _compute_content_identity(_local_path(str(url)))
+            identity = _compute_content_identity(typed_path(str(url)))
             from empirica.core.sources.canonical_path import PORTABLE
 
             if identity.get("path_portability") != PORTABLE:
@@ -885,6 +911,9 @@ class BreadcrumbRepository(BaseRepository):
 
         from empirica.data.visibility import normalize_visibility
 
+        known = self._registered_source(doc_path)
+        if known:
+            return known
         doc_id = str(uuid.uuid4())
         basename = os.path.basename(doc_path) if doc_path else ""
         title = basename or doc_path or "refdoc"

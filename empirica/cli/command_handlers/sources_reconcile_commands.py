@@ -1502,7 +1502,7 @@ def _swap_finding_source_refs(
             continue
         if local_uuid not in refs:
             continue
-        refs = [cortex_uuid if r == local_uuid else r for r in refs]
+        refs = list(dict.fromkeys(cortex_uuid if r == local_uuid else r for r in refs))  # it may cite both
         cursor.execute(
             "UPDATE project_findings SET source_refs = ? WHERE id = ?",
             (json.dumps(refs), finding_id),

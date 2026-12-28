@@ -214,8 +214,8 @@ def restamp_source(conn, source_id: str) -> bool:
         from empirica.core.canonical.empirica_git.source_store import GitSourceStore
 
         row = conn.execute(
-            "SELECT archived, archive_reason, archive_target_id, archived_at, source_url, description, confidence "
-            "FROM epistemic_sources WHERE id = ?",
+            "SELECT archived, archive_reason, archive_target_id, archived_at, source_url, description, confidence, "
+            "canonical_path, content_hash, size_bytes, mime_type FROM epistemic_sources WHERE id = ?",
             (source_id,),
         ).fetchone()
         if row is None:
@@ -232,6 +232,8 @@ def restamp_source(conn, source_id: str) -> bool:
         keep.update(
             {"archived": bool(row[0]), "archive_reason": row[1], "archive_target_id": row[2], "archived_at": row[3]}
         )
+        # Where the file lies in the practice: source_url holds what was typed. Without it a rebuilt source is not known again.
+        keep.update(dict(zip(("canonical_path", "content_hash", "size_bytes", "mime_type"), row[7:], strict=True)))
         keep.update(judged)  # a person's importance and a practitioner's review survive a rebuild (1.18.2 sweep)
         return bool(
             store.store_source(

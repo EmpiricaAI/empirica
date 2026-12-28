@@ -220,6 +220,17 @@ def registered(conn, ref: str) -> bool:
     return source_id_for(conn, ref) is not None
 
 
+def _same_place(conn, ref: str) -> str | None:
+    """The source this names in another spelling of the address, or from another worktree. The rules after it stand without this."""
+    from empirica.core.sources.identity import find_source
+
+    try:
+        found = find_source(conn, ref, _db_practice_root(conn))
+    except Exception:
+        return None
+    return str(found["id"]) if found else None
+
+
 def source_id_for(conn, ref: str) -> str | None:
     """The id of a source row naming this path or URL: as given, or a path whose last two parts are the same whole
     parts (never a suffix of a longer folder name, never a LIKE wildcard; 1.17.22 sweep C1). None when none does."""
@@ -232,7 +243,7 @@ def source_id_for(conn, ref: str) -> str | None:
         if hit:
             return str(hit[0])
         if ref.startswith("http"):
-            return None
+            return _same_place(conn, ref)
         tail = "/".join(Path(ref).parts[-2:])
         name = Path(ref).name
         relative = _repo_relative(
@@ -250,7 +261,7 @@ def source_id_for(conn, ref: str) -> str | None:
             v = str(value or "").removeprefix("file://")
             if v == tail or v.endswith("/" + tail) or (relative and v == relative):
                 return str(row[0])
-    return None
+    return _same_place(conn, ref)
 
 
 def _git_out(root: Path, *args: str) -> str:

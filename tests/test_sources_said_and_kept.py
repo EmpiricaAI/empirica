@@ -65,8 +65,8 @@ def test_a_source_cortex_did_not_take_is_said_in_both_formats(box, cortex):
     said = json.loads(run(*add, "--output", "json").stdout)
     assert state["asked"], "Cortex was not asked"
     assert said["ok"] is True and said["cortex_register"]["registered"] is False and said["cortex_register"]["error"]
-    human = run(*add, "--output", "human").stdout
-    assert "Source added" in human and "Saved here, but not shared with Cortex" in human
+    human = run(*add, "--output", "human").stdout  # the same source again: it is offered again
+    assert "registered already" in human and "Saved here, but not shared with Cortex" in human
 
 
 def test_a_local_source_is_not_offered_and_nothing_is_said(box, cortex):

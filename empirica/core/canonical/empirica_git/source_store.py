@@ -181,7 +181,8 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
     cur = conn.execute(
         "INSERT OR IGNORE INTO epistemic_sources (id, project_id, session_id, source_type, source_url, title, "
         "description, confidence, epistemic_layer, discovered_by_ai, discovered_at, archived, archive_reason, "
-        "archive_target_id, archived_at, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')",
+        "archive_target_id, archived_at, source_metadata, visibility) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')",
         (
             sid,
             note.get("project_id"),
@@ -198,12 +199,38 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
             note.get("archive_reason") if archived else None,
             note.get("archive_target_id") if archived else None,
             note.get("archived_at") if archived else None,
+            json.dumps({"doc_path": note["doc_path"]}) if note.get("doc_path") else None,
         ),
     )
     if cur.rowcount:
+        _restore_place(conn, sid, note)
         _restore_judgements(conn, sid, note)
     conn.commit()
     return cur.rowcount
+
+
+def _restore_place(conn, sid: str, note: dict) -> None:
+    """Where the file lies and what it held, from a note that says so (since 1.20.9). An absolute path is another machine's."""
+    path = note.get("canonical_path")
+    if (
+        not isinstance(path, str)
+        or not path
+        or path.startswith(("/", "~"))
+        or ":" in path[:3]
+        or ".." in path.split("/")
+    ):
+        return
+    values = [
+        note.get(k) if isinstance(note.get(k), (str, int)) else None
+        for k in ("content_hash", "size_bytes", "mime_type")
+    ]
+    try:
+        conn.execute(
+            "UPDATE epistemic_sources SET canonical_path = ?, content_hash = ?, size_bytes = ?, mime_type = ? WHERE id = ?",
+            (path, *values, sid),
+        )
+    except Exception as e:  # a store older than these columns
+        logger.debug("place of source %s not restored: %s", sid[:8], e)
 
 
 def _number(value):

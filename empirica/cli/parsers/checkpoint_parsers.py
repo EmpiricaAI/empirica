@@ -1923,6 +1923,14 @@ def add_checkpoint_parsers(subparsers):
             "automatically."
         ),
     )
+    sources_check_parser.add_argument(
+        "--merge",
+        action="store_true",
+        help=(
+            "List the sources that are registered more than once (the same web page, the same file of a repository). With --apply "
+            "their citations move to the oldest and the others are archived, on Cortex too; nothing is deleted, and copies that are shared differently are left alone."
+        ),
+    )
     sources_check_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 
     # Graph artifact commands — batch logging and resolution

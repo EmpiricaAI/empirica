@@ -147,6 +147,17 @@ def _stamp_snapshot(db, source_id: str, snap: dict) -> None:
         meta = {}
     if not isinstance(meta, dict):
         meta = {}
+    earlier = db.conn.execute(
+        "SELECT content_hash, canonical_path FROM epistemic_sources WHERE id = ?", (source_id,)
+    ).fetchone()
+    if (
+        earlier and earlier[0] and earlier[0] != snap["content_hash"]
+    ):  # what an earlier citation rested on stays findable
+        from empirica.core.sources.identity import log_event
+
+        before = meta.get("snapshot") if isinstance(meta.get("snapshot"), dict) else {}
+        gone = {"content_hash": earlier[0], "path": earlier[1], "fetched_at": (before or {}).get("fetched_at")}
+        log_event(db.conn, source_id, {"event": "snapshot_replaced", **gone})
     meta["snapshot"] = {"fetched_at": snap["fetched_at"], "title": snap.get("title")}
     db.conn.execute(
         "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, mime_type = ?, canonical_path = ?, "
@@ -2683,7 +2694,17 @@ def handle_decision_log_command(args):
 
 
 def _source_persist_git_and_qdrant(
-    source_id, project_id, session_id, title, source_type, source_url, doc_path, description, confidence, direction
+    source_id,
+    project_id,
+    session_id,
+    title,
+    source_type,
+    source_url,
+    doc_path,
+    description,
+    confidence,
+    direction,
+    place=None,
 ):
     """Persist source to git notes and Qdrant (both non-fatal)."""
     import time
@@ -2703,6 +2724,7 @@ def _source_persist_git_and_qdrant(
             description=description,
             confidence=confidence,
             direction=direction,
+            extra={k: (place or {}).get(k) for k in ("canonical_path", "content_hash", "size_bytes", "mime_type")},
         )
     except Exception as e:
         logger.debug(f"Source git notes failed (non-fatal): {e}")
@@ -2881,15 +2903,7 @@ def handle_source_add_command(args):
             db.close()
             return 1
 
-        transaction_id = None
-        try:
-            from empirica.utils.session_resolver import read_active_transaction_full
-
-            tx = read_active_transaction_full()
-            if tx:
-                transaction_id = tx.get("transaction_id")
-        except Exception:
-            pass
+        transaction_id = _open_transaction_id()
 
         source_id = str(uuid.uuid4())
         metadata = {
@@ -2905,7 +2919,18 @@ def handle_source_add_command(args):
             from empirica.core.source_view import _local_path
 
             local_url = _local_path(local_url)
-        identity = _compute_content_identity(doc_path or local_url)  # a --url naming a local file is a file source too
+        from empirica.core.sources.identity import typed_path
+
+        named = doc_path or local_url  # a --url naming a local file is a file source too
+        identity = _compute_content_identity(typed_path(named) if named else None)
+
+        known = _known_source(db, doc_path or source_url)
+        if known:
+            return _source_registered_again(
+                args, db, known, identity,
+                project_id=project_id, session_id=session_id, transaction_id=transaction_id, visibility=visibility,
+                media_path=media_path, output_format=output_format,
+            )  # fmt: skip
 
         db.conn.execute(
             """
@@ -2982,6 +3007,7 @@ def handle_source_add_command(args):
             description,
             confidence,
             direction,
+            identity,
         )
 
         # Producer half of media-bearing sources: when --media is given, push
@@ -3056,6 +3082,121 @@ def handle_source_add_command(args):
     except Exception as e:
         handle_cli_error(e, "Source add", getattr(args, "verbose", False))
         return 1
+
+
+def _open_transaction_id() -> str | None:
+    try:
+        from empirica.utils.session_resolver import read_active_transaction_full
+
+        return (read_active_transaction_full() or {}).get("transaction_id")
+    except Exception:
+        return None
+
+
+def _known_source(db, address: str | None) -> dict | None:
+    """The source this practice already has for this place (goal e193e39b)."""
+    from empirica.core.source_prompt import _db_practice_root
+    from empirica.core.sources.identity import find_source, is_path, typed_path
+
+    try:
+        if address and is_path(address):
+            address = typed_path(address)
+        return find_source(db.conn, address, _db_practice_root(db.conn))
+    except Exception as e:  # a copy can be merged later; a source that is refused is lost
+        logger.warning(f"could not look for an existing source ({type(e).__name__}: {e})")
+        return None
+
+
+def _source_registered_again(
+    args,
+    db,
+    known: dict,
+    identity: dict,
+    *,
+    project_id,
+    session_id,
+    transaction_id,
+    visibility,
+    media_path,
+    output_format,
+) -> int:
+    """source-add for a place that is registered already: the same source, brought up to date and tied to this goal too."""
+    from empirica.core.canonical.empirica_git.due_note import restamp_source
+    from empirica.core.sources.identity import register_again
+
+    source_id = known["id"]
+    changed = register_again(db.conn, known, identity=identity, share_as=visibility, session_id=session_id)
+    told = None
+    if changed["widened_to"]:
+        _mark_if_shared(db.conn, source_id, visibility)
+        if known["cortex_uuid"]:
+            from empirica.cli.command_handlers.graph_commands import _source_visibility_to_cortex
+
+            told = _source_visibility_to_cortex(db.conn.cursor(), source_id, visibility)
+    try:
+        in_play = _resolve_goal_for_artifact(None, session_id, db, transaction_id=transaction_id, project_id=project_id)
+    except Exception:
+        in_play = None
+    _attach_source_to_goal(db, source_id, in_play)
+    entity_type, entity_id = getattr(args, "entity_type", None), getattr(args, "entity_id", None)
+    if entity_type and entity_type != "project" and entity_id:
+        _create_entity_artifact_link(
+            artifact_type="source",
+            artifact_id=source_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            discovered_via=getattr(args, "via", None),
+            transaction_id=transaction_id,
+        )
+    restamp_source(db.conn, source_id)
+    row = db.conn.execute("SELECT source_type, visibility FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()
+    db.close()
+    media_push = _upload_media_source(
+        args, media_path, known["cortex_uuid"] or source_id, identity, known["title"], project_id, visibility
+    )
+    register = None
+    from empirica.data.visibility import source_reaches_cortex
+
+    # Asked to be shared now, and Cortex does not have it: new, or not taken the last time. Without being asked nothing goes: an old
+    # source can be marked shared by a former default.
+    if source_reaches_cortex(visibility) and not known["cortex_uuid"]:
+        address = known["source_url"] or ""
+        register = _register_shared_source_if_applicable(
+            args, source_id, project_id, known["title"], row[0], row[1], identity, media_path,
+            url=address if address.startswith(("http://", "https://")) else None,
+        )  # fmt: skip
+    failed = _media_upload_failed(media_path, media_push)
+    said = "This is registered already: it is the same source, so its id and citations stay"
+    if changed["content_changed"]:
+        said += "; its content changed since and was recorded"
+    if changed["widened_to"]:
+        said += f"; it is now {changed['widened_to']}"
+    if output_format == "json":
+        answer = {
+            "ok": not failed,
+            "source_id": source_id,
+            "already_registered": True,
+            "project_id": project_id,
+            "session_id": session_id,
+            "transaction_id": transaction_id,
+            "title": known["title"],
+            "visibility": row[1],
+            **changed,
+            "media_push": media_push,
+            "cortex_register": register,
+            "cortex_visibility": told,
+            "error": (media_push or {}).get("error") if failed else None,
+            "message": said,
+        }
+        print(json.dumps(answer, indent=2))
+    else:
+        print(f"📎 {said}")
+        print(f"   Source ID: {source_id[:12]}...")
+        print(f"   Title: {known['title']}")
+        print(f"   Visibility: {row[1]}")
+        _print_media_push_status(media_push, visibility)
+        _print_share_refusal(register)
+    return 1 if failed else 0
 
 
 def _normalize_hash(h: str | None) -> str | None:
@@ -3901,6 +4042,74 @@ def _print_source_archived(full_id, title, reason, target_id, chunks_deleted, me
     print("   Edges + citing findings/decisions untouched (audit chain preserved)")
 
 
+def archive_source(db, row, reason: str, target_id: str | None) -> dict:
+    """Archive one live source: the row, its note, its search entries and Cortex. ``row``: id, project_id, title, archived,
+    lifecycle_audit_log, ... as handle_source_archive_command selects it."""
+    import time
+
+    cur = db.conn.cursor()
+    full_id, project_id, title, _archived, audit_log_json = row[:5]
+
+    # Append audit-log event
+    existing_log = json.loads(audit_log_json) if audit_log_json else []
+    now = time.time()
+    existing_log.append(
+        {
+            "event": "archived",
+            "reason": reason,
+            "target_id": target_id,
+            "timestamp": now,
+            "by": "claude-code",  # Could resolve from session.ai_id; keeping simple
+        }
+    )
+
+    # Mutate in place
+    cur.execute(
+        "UPDATE epistemic_sources SET "
+        "archived = 1, archive_reason = ?, archive_target_id = ?, "
+        "archived_at = ?, lifecycle_audit_log = ? "
+        "WHERE id = ?",
+        (reason, target_id, now, json.dumps(existing_log), full_id),
+    )
+    db.conn.commit()
+    # The note records the archive too, or a rebuild brings the source back live (goal 25f4ab9a).
+    from empirica.core.canonical.empirica_git.due_note import restamp_source
+
+    note_updated = restamp_source(db.conn, full_id)
+
+    # Hard-delete chunks (best-effort; non-fatal)
+    chunks_deleted = _hard_delete_source_chunks(project_id, full_id)
+    # Remove the source's metadata embed from the memory collection too —
+    # otherwise the archived source stays discoverable via sources-map / search.
+    memory_deleted = _hard_delete_source_memory_embed(project_id, full_id)
+
+    # Optional Cortex sync (Phase 1.5) — no-op when env vars unset
+    cortex_status = _archive_on_cortex(cur, full_id, reason, target_id)
+
+    result = {
+        "ok": True,
+        "source_id": full_id,
+        "title": title,
+        "archived": True,
+        "archive_reason": reason,
+        "archive_target_id": target_id,
+        "archived_at": now,
+        "chunks_deleted": chunks_deleted,
+        "memory_embed_deleted": memory_deleted,
+        "note_updated": note_updated,
+        "audit_log": existing_log,
+        "message": "Source archived (soft-delete; edges + citing artifacts preserved)",
+    }
+    if memory_deleted is None:
+        # The archive is committed, but the embed that makes the source
+        # discoverable could not be removed: sources-map --global and
+        # semantic search keep returning it until Qdrant is reachable.
+        result["index_cleanup"] = "incomplete: qdrant unreachable, archived source may still be discoverable"
+    if cortex_status is not None:
+        result["cortex"] = cortex_status
+    return result
+
+
 def handle_source_archive_command(args):
     """Handle source-archive command — soft-delete a source (lifecycle Phase 1).
 
@@ -3920,8 +4129,6 @@ def handle_source_archive_command(args):
     """
     db = None
     try:
-        import time
-
         from empirica.data.session_database import SessionDatabase
 
         source_id = args.source_id
@@ -3971,7 +4178,7 @@ def handle_source_archive_command(args):
             )
             return 1
 
-        full_id, project_id, title, already_archived, audit_log_json, was_reason, was_target = rows[0]
+        full_id, _project_id, title, already_archived, audit_log_json, was_reason, was_target = rows[0]
 
         # Idempotent: re-archive returns 200 with the existing state
         if already_archived:
@@ -3998,63 +4205,9 @@ def handle_source_archive_command(args):
                 _print_cortex_outcome(again)
             return 0
 
-        # Append audit-log event
-        existing_log = json.loads(audit_log_json) if audit_log_json else []
-        now = time.time()
-        existing_log.append(
-            {
-                "event": "archived",
-                "reason": reason,
-                "target_id": target_id,
-                "timestamp": now,
-                "by": "claude-code",  # Could resolve from session.ai_id; keeping simple
-            }
-        )
-
-        # Mutate in place
-        cur.execute(
-            "UPDATE epistemic_sources SET "
-            "archived = 1, archive_reason = ?, archive_target_id = ?, "
-            "archived_at = ?, lifecycle_audit_log = ? "
-            "WHERE id = ?",
-            (reason, target_id, now, json.dumps(existing_log), full_id),
-        )
-        db.conn.commit()
-        # The note records the archive too, or a rebuild brings the source back live (goal 25f4ab9a).
-        from empirica.core.canonical.empirica_git.due_note import restamp_source
-
-        note_updated = restamp_source(db.conn, full_id)
-
-        # Hard-delete chunks (best-effort; non-fatal)
-        chunks_deleted = _hard_delete_source_chunks(project_id, full_id)
-        # Remove the source's metadata embed from the memory collection too —
-        # otherwise the archived source stays discoverable via sources-map / search.
-        memory_deleted = _hard_delete_source_memory_embed(project_id, full_id)
-
-        # Optional Cortex sync (Phase 1.5) — no-op when env vars unset
-        cortex_status = _archive_on_cortex(cur, full_id, reason, target_id)
-
-        result = {
-            "ok": True,
-            "source_id": full_id,
-            "title": title,
-            "archived": True,
-            "archive_reason": reason,
-            "archive_target_id": target_id,
-            "archived_at": now,
-            "chunks_deleted": chunks_deleted,
-            "memory_embed_deleted": memory_deleted,
-            "note_updated": note_updated,
-            "audit_log": existing_log,
-            "message": "Source archived (soft-delete; edges + citing artifacts preserved)",
-        }
-        if memory_deleted is None:
-            # The archive is committed, but the embed that makes the source
-            # discoverable could not be removed: sources-map --global and
-            # semantic search keep returning it until Qdrant is reachable.
-            result["index_cleanup"] = "incomplete: qdrant unreachable, archived source may still be discoverable"
-        if cortex_status is not None:
-            result["cortex"] = cortex_status
+        result = archive_source(db, rows[0], reason, target_id)
+        chunks_deleted, memory_deleted = result["chunks_deleted"], result["memory_embed_deleted"]
+        cortex_status = result.get("cortex")
         if output_format == "json":
             print(json.dumps(result, indent=2))
         else:
