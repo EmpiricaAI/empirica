@@ -366,8 +366,8 @@ def _parse_goal_config(args):
             float(args.scope_coordination) if hasattr(args, "scope_coordination") and args.scope_coordination else 0.1
         )
         estimated_complexity = getattr(args, "estimated_complexity", None)
-        constraints = parse_json_safely(args.constraints) if args.constraints else None
-        metadata = parse_json_safely(args.metadata) if args.metadata else None
+        constraints = _json_option("--constraints", args.constraints, list, '["no network"]')
+        metadata = _json_option("--metadata", args.metadata, dict, '{"team": "core"}')
         engagement_id = getattr(args, "engagement_id", None)
         output_format = getattr(args, "output", "json")
 
@@ -943,6 +943,60 @@ def _correct_goal_session(conn, goal_id: str) -> None:
         pass
 
 
+def _json_option(flag: str, value: str | None, kind: type, example: str):
+    """The value of an option that takes JSON, or a refusal that shows how it looks. It used to be dropped: the command said ok, and in
+    front of its answer stood a warning that made the answer unreadable for a program."""
+    if not value:
+        return None
+    try:
+        said = json.loads(value)
+    except ValueError:
+        said = None
+    if not isinstance(said, kind):
+        raise ValueError(
+            f"{flag} takes a JSON {'list' if kind is list else 'object'}, such as '{example}'; got {value[:80]!r}"
+        )
+    return said
+
+
+def _task_ids(wanted: list) -> list[str]:
+    """The tasks a new one depends on, by whole ids; first characters are enough. An id that names no task is refused: nothing would
+    ever complete it."""
+    from empirica.data.session_database import SessionDatabase
+
+    if not wanted:
+        return []
+    db, found = SessionDatabase(), []
+    try:
+        for task_id in map(str, wanted):
+            query = "SELECT id FROM subtasks WHERE id = ? OR (length(?) >= 8 AND substr(id, 1, length(?)) = ?) LIMIT 2"
+            rows = db.conn.execute(query, (task_id,) * 4).fetchall()
+            if len(rows) != 1:
+                raise ValueError(
+                    f"--dependencies: {'no task' if not rows else 'more than one task'} has the id {task_id!r}"
+                )
+            found.append(rows[0][0])
+    finally:
+        db.close()
+    return found
+
+
+def _depends_on(conn, goal_id: str, other: str) -> list[str]:
+    """The way from one goal to another over dependencies, ends included; empty when there is none."""
+    ways, seen = [[goal_id]], {goal_id}
+    while ways:
+        way = ways.pop(0)
+        if way[-1] == other:
+            return way
+        for (following,) in conn.execute(
+            "SELECT depends_on_goal_id FROM goal_dependencies WHERE goal_id = ?", (way[-1],)
+        ).fetchall():
+            if following not in seen:
+                seen.add(following)
+                ways.append([*way, following])
+    return []
+
+
 def handle_goals_add_task_command(args):
     """Handle goals-add-task command"""
     try:
@@ -954,7 +1008,7 @@ def handle_goals_add_task_command(args):
         goal_id = args.goal_id
         description = args.description
         importance = EpistemicImportance[args.importance.upper()] if args.importance else EpistemicImportance.MEDIUM
-        dependencies = parse_json_safely(args.dependencies) if args.dependencies else []
+        wanted = _json_option("--dependencies", args.dependencies, list, '["<task id>"]') or []
         estimated_tokens = getattr(args, "estimated_tokens", None)
 
         # Resolve short ID prefix to full ID
@@ -968,8 +1022,9 @@ def handle_goals_add_task_command(args):
             else:
                 print(f"❌ Goal not found: {goal_id}")
             return printed(result, args)
-        resolved_goal_id = goal.id
+        goal_id = resolved_goal_id = goal.id
         goal_repo.close()
+        dependencies = _task_ids(wanted)
 
         # Use the real Task repository
         task_repo = TaskRepository()
@@ -1141,6 +1196,15 @@ def handle_goals_add_dependency_command(args):
         description = getattr(args, "description", None)
         output_format = getattr(args, "output", "human")
 
+        from empirica.core.goals.repository import GoalRepository
+
+        repository = GoalRepository()  # an id's first characters are enough, as for the other goal commands
+        named = repository.get_goal(goal_id)
+        other = repository.get_goal(depends_on_goal_id)
+        repository.close()
+        goal_id = named.id if named else goal_id
+        depends_on_goal_id = other.id if other else depends_on_goal_id
+
         db = SessionDatabase()
         cursor = db.conn.cursor()
 
@@ -1170,18 +1234,12 @@ def handle_goals_add_dependency_command(args):
             return 1
 
         # Check for circular dependency (simple check: A depends on B, B depends on A)
-        cursor.execute(
-            """
-            SELECT id FROM goal_dependencies
-            WHERE goal_id = ? AND depends_on_goal_id = ?
-        """,
-            (depends_on_goal_id, goal_id),
-        )
-        if cursor.fetchone():
+        way = _depends_on(db.conn, depends_on_goal_id, goal_id)
+        if way:
             result = {
                 "ok": False,
                 "error": "Circular dependency detected",
-                "detail": f"Goal {depends_on_goal_id[:8]}... already depends on {goal_id[:8]}...",
+                "detail": "a goal cannot wait for itself: " + " -> ".join(g[:8] for g in [goal_id, *way]),
             }
             print(json.dumps(result, indent=2) if output_format == "json" else f"Error: {result['error']}")
             db.close()
@@ -2100,6 +2158,36 @@ def handle_sessions_resume_command(args):
         handle_cli_error(e, "Resume sessions", getattr(args, "verbose", False))
 
 
+def _goals_by_words(query: str, item_type: str | None, status: str | None, ai_id: str | None, limit: int) -> list[dict]:
+    """The practice's goals and tasks whose text has every word of the query, newest first, from the store itself."""
+    from empirica.data.session_database import SessionDatabase
+
+    words = [w for w in query.lower().split() if w]
+    if not words:
+        return []
+    db = SessionDatabase()
+    try:
+        goals = db.conn.execute(
+            "SELECT g.id, 'goal', g.objective, g.objective || ' ' || COALESCE(g.description, ''), g.status, s.ai_id, g.created_timestamp, "
+            "g.id FROM goals g LEFT JOIN sessions s ON s.session_id = g.session_id"
+        ).fetchall()
+        tasks = db.conn.execute(
+            "SELECT t.id, 'subtask', t.description, t.description, t.status, s.ai_id, t.created_timestamp, t.goal_id FROM subtasks t "
+            "JOIN goals g ON g.id = t.goal_id LEFT JOIN sessions s ON s.session_id = g.session_id"
+        ).fetchall()
+    finally:
+        db.close()
+    kind = "subtask" if item_type == "task" else item_type
+    found = [
+        r for r in [*goals, *tasks]
+        if all(w in str(r[3] or "").lower() for w in words) and (not kind or r[1] == kind) and (not status or r[4] == status) and (not ai_id or r[5] == ai_id)
+    ]  # fmt: skip
+    found.sort(key=lambda r: r[6] or 0, reverse=True)
+    names = ("id", "type", "objective", "text", "status", "ai_id", "timestamp", "goal_id")
+    rows = [dict(zip(names, r, strict=True)) for r in found[:limit]]
+    return [{**r, "text": str(r["text"])[:300], "is_completed": r["status"] == "completed", "score": 1.0} for r in rows]
+
+
 def handle_goals_search_command(args):
     """Handle goals-search command - semantic search for goals across sessions.
 
@@ -2158,6 +2246,9 @@ def handle_goals_search_command(args):
             include_subtasks=True,
             limit=limit,
         )
+        searched = "meaning"
+        if not results:  # nothing close, nothing indexed, or no index to ask: the answer looked the same
+            results, searched = _goals_by_words(query, item_type, status, ai_id, limit), "words"
 
         if output == "json":
             print(
@@ -2165,6 +2256,7 @@ def handle_goals_search_command(args):
                     {
                         "ok": True,
                         "query": query,
+                        "searched_by": searched,
                         "project_id": project_id,
                         "results_count": len(results),
                         "results": results,
@@ -3003,8 +3095,6 @@ def _print_goals_claim_human(result: dict, goal_id: str, beads_issue_id) -> None
         print(f"❌ Branch not created: {result['branch_error']}")
     if result.get("branch_mapping_saved"):
         print("✅ Branch mapping saved")
-    if result.get("preflight_started"):
-        print("🧠 Running PREFLIGHT...")
     if result.get("branch_error"):
         print("⚠️  Goal claimed, but the branch you asked for was not created; HEAD did not move.")
         return
@@ -3019,7 +3109,6 @@ def handle_goals_claim_command(args):
 
         goal_id = args.goal_id
         create_branch = getattr(args, "create_branch", False)
-        run_preflight = getattr(args, "run_preflight", False)
         output_format = getattr(args, "output", "json")
 
         # Validate goal exists
@@ -3030,6 +3119,7 @@ def handle_goals_claim_command(args):
             result = {"ok": False, "error": f"Goal not found: {goal_id}"}
             print(json.dumps(result) if output_format == "json" else f"❌ {result['error']}")
             sys.exit(1)
+        goal_id = goal.id  # an id's first characters are enough, as for the other goal commands
 
         # Get session_id from the database (not stored in the Goal object itself)
         db = SessionDatabase()
@@ -3070,39 +3160,6 @@ def handle_goals_claim_command(args):
 
         # Create git branch
         _handle_goals_claim_command_helper(ai_id, beads_issue_id, create_branch, goal_id, result, session_id)
-
-        # Run PREFLIGHT if requested
-        if run_preflight:
-            try:
-                # Import preflight command
-                from .cascade_commands import handle_preflight_command  # type: ignore[reportMissingImports]
-
-                # Create mock args for preflight
-                class MockArgs:
-                    """Mock arguments for calling preflight handler."""
-
-                    def __init__(self, session_id: str, prompt: str) -> None:
-                        """Initialize mock args with session ID and prompt."""
-                        self.session_id = session_id
-                        self.prompt = prompt
-                        self.prompt_only = False
-                        self.output = "json"
-
-                preflight_args = MockArgs(
-                    session_id=goal.session_id,  # type: ignore[reportAttributeAccessIssue]
-                    prompt=f"Starting work on goal: {goal.objective}",
-                )
-
-                # Run preflight (this will print its own output)
-                handle_preflight_command(preflight_args)
-                result["preflight_started"] = True
-
-            except Exception as e:
-                logger.warning(f"Failed to run PREFLIGHT: {e}")
-                result["preflight_started"] = False
-                result["preflight_error"] = str(e)
-        else:
-            result["preflight_started"] = False
 
         # Output result
         if output_format == "json":

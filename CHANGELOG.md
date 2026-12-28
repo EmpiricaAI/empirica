@@ -14,8 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `goals-search` finds goals and tasks by their words when the search index is not there or has nothing close. It said that there is nothing.
+- `goals-add-task` and `goals-create` refuse `--dependencies`, `--constraints` and `--metadata` that they cannot read, and a dependency on a task that does not exist. They said ok and dropped it, with a warning in front of the JSON answer.
+- `goals-add-dependency` refuses a goal that would wait for itself, directly or over others. It, and `goals-claim`, take the first characters of an id as the other goal commands do.
 - Registering the same thing again returns the source that is there, whichever command does it (`source-add`, `--cite`, a source node in `log-artifacts`): its id, title and citations stay, its content is brought up to date, what it lacked is added, and only `source-add --visibility` can share it further. A web page is the same by its address, a file by where it lies. Nothing looked for an existing source before.
 - `sources-check --merge` lists the sources that are registered more than once under one address or file. With `--apply` their citations move to the oldest and the others are archived; what Cortex holds stays with the one kept. Copies that are shared differently are left for a person to decide.
+
+### Removed
+
+- `goals-claim --run-preflight`. It loaded a module that does not exist and never ran a PREFLIGHT.
 
 ## [1.20.8] - 2026-12-27
 

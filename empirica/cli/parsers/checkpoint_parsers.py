@@ -2464,7 +2464,6 @@ Example:
         action="store_false",
         help="Do not touch git (the default; kept for scripts)",
     )
-    goals_claim_parser.add_argument("--run-preflight", action="store_true", help="Run PREFLIGHT after claiming")
     goals_claim_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
     goals_claim_parser.add_argument("--verbose", action="store_true", help="Show detailed operation info")
 

@@ -109,7 +109,6 @@ PREFLIGHT transaction.
 ```bash
 empirica goals-claim --goal-id <GOAL_ID>
                      [--create-branch]    # default: false — moves HEAD
-                     [--run-preflight]    # default: false
 ```
 
 What happens:
@@ -195,7 +194,7 @@ empirica goals-ready
 # 2. [empirica-c3d4] Add unit tests (fit: 0.78)
 
 # 2. Claim one
-empirica goals-claim --goal-id <GOAL_ID> --run-preflight
+empirica goals-claim --goal-id <GOAL_ID>
 # ✅ Branch created: epistemic/reasoning/issue-empirica-a1b2
 # ✅ BEADS status: in_progress
 # 🧠 PREFLIGHT opened — know=0.65, uncertainty=0.35

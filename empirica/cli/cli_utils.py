@@ -288,8 +288,8 @@ def parse_json_safely(json_string: str | None, default: dict | None = None) -> d
                 fixed_json = _fix_json_escapes(json_string)
                 return json.loads(fixed_json)
             except json.JSONDecodeError:
-                safe_print(f"⚠️ JSON parsing error: {e}")
-                safe_print("   Error details: Invalid \\escape in JSON string")
+                # Not among the answer: a program reads that.
+                print(f"⚠️ JSON parsing error: {e}", file=sys.stderr)
                 return default or {}
 
 
