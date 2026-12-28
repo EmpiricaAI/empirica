@@ -1,8 +1,9 @@
 """What a registration may tell Cortex, checked in one place just before it is sent (goal e193e39b).
 
 A source is shared by its title, address and place in a repository, and each of them can hold what nobody meant to share: a sign-in or a
-token in an address, an address used as a title, the folders of this machine. The writers cannot each remember that; everything that
-goes to Cortex's register passes here.
+token in an address, an address used as a title, the folders of this machine. The writers cannot each remember that; what a
+registration, an upload and the sync at POSTFLIGHT tell Cortex of a source passes here. An address in a private network travels: sharing
+it was asked for, and colleagues can open it.
 """
 
 from __future__ import annotations
@@ -11,17 +12,28 @@ import re
 
 from empirica.core.web_snapshot import _SECRET_KEYS
 
-#: ``user:password@`` after a scheme, or at the start of a word: how an address without its scheme looks.
-_SIGN_IN = re.compile(r"(://)[^/?#\s@]*(?::[^/?#\s]*)?@|(?<![^\s\"'(<])[^\s/@:]+:[^\s/@]+@(?=[\w.-]+\.\w)")
-_WEB = re.compile(r"https?://[^\s\"'<>)]+", re.IGNORECASE)
+#: ``user:password@`` in an address, whatever stands in it (a user name can be an e-mail address), and at the start of a word.
+_SIGN_IN = re.compile(r"(://)[^/?#\s]*@|(?<![^\s\"'(<])[^\s/@:]+:[^\s/@]+@(?=[\w.-]+)")
+#: A word with a question mark or a # in it, an address with or without its scheme.
+_WITH_QUERY = re.compile(r"[^\s\"'<>()]+[?#][^\s\"'<>()]*")
+_FOLDERS = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/|~/|file:/)")
+
+
+def _holds_a_token(value: str) -> bool:
+    after = re.split(r"[?#;]", value, maxsplit=1)
+    return len(after) > 1 and any(_SECRET_KEYS.search(f"?{part}") for part in re.split(r"[?#;&]", after[1]))
 
 
 def text(value: str | None) -> str | None:
-    """A title or description without sign-ins, and with addresses that hold a token cut before it."""
+    """A title or description without sign-ins, with addresses that hold a token cut before it, and a path cut to its file's name."""
     if not value:
         return value
+    if _FOLDERS.match(value) and "\n" not in value:
+        value = re.split(r"[\\/]", value.rstrip("\\/"))[-1]
     clean = _SIGN_IN.sub(lambda m: m.group(1) or "", value)
-    return _WEB.sub(lambda m: address(m.group()) or re.split(r"[?#;]", m.group())[0], clean)
+    return _WITH_QUERY.sub(
+        lambda m: re.split(r"[?#;]", m.group())[0] if _holds_a_token(m.group()) else m.group(), clean
+    )
 
 
 def address(value: str | None) -> str | None:
@@ -29,12 +41,7 @@ def address(value: str | None) -> str | None:
     if not value:
         return None
     clean = _SIGN_IN.sub(lambda m: m.group(1) or "", value)
-    after = re.split(r"[?#;]", clean, maxsplit=1)
-    return (
-        None
-        if len(after) > 1 and any(_SECRET_KEYS.search(f"?{part}") for part in re.split(r"[?#;&]", after[1]))
-        else clean
-    )
+    return None if _holds_a_token(clean) else clean
 
 
 def path(value) -> str | None:

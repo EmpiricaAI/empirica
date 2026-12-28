@@ -167,6 +167,9 @@ def test_a_name_with_brackets_is_that_file(clone):
         ("https://me:pw@wiki.example.org/x?token=s3cret", "https://wiki.example.org/x"), ("me:pw@db2.example.org", "db2.example.org"),
         ("Pricing (https://a.example.org/p?jwt=abc) of June", "Pricing (https://a.example.org/p) of June"),
         ("postgres://me:pw@db.example.org/x", "postgres://db.example.org/x"),
+        ("me:pw@db", "db"), ("me:pw@localhost:5432", "localhost:5432"), ("example.org/a?token=s3cret", "example.org/a"),
+        ("C:\\Users\\david\\clients\\acme.md", "acme.md"), ("/home/me/clients/acme.md", "acme.md"), ("https://me@corp.example:pw@h.example/x", "https://h.example/x"),
+        ("What? A plan #2", "What? A plan #2"), ("C# and F#", "C# and F#"),
         ("Meeting 10:30 with ann@example.org", "Meeting 10:30 with ann@example.org"), ("https://a.example.org/p?id=2", "https://a.example.org/p?id=2"),
     ],
 )  # fmt: skip
@@ -178,6 +181,7 @@ def test_a_title_holds_no_sign_in_and_no_token(said, sent):
     ("said", "sent"),
     [
         ("https://me:pw@e.example.org/p?q=a@b", "https://e.example.org/p?q=a@b"), ("https://e.example.org/@me", "https://e.example.org/@me"),
+        ("https://me@corp.example:pw@h.example/x", "https://h.example/x"), ("https://e.org/a?credentials=X", None),
         ("https://e.example.org/p?a=1&pwd=x", None), ("https://e.example.org/p#access_token=t", None), ("http://10.0.0.5/wiki", "http://10.0.0.5/wiki"),
     ],
 )  # fmt: skip
@@ -211,3 +215,42 @@ def test_a_path_in_the_practice_travels():
         "title": "",
         "size_bytes": 1,
     }
+
+
+def test_the_upload_and_the_sync_pass_the_gate_too(tmp_path, monkeypatch):
+    import urllib.request
+    from urllib.parse import unquote
+
+    from empirica.cli.command_handlers import _workflow_postflight as wp
+    from empirica.cli.command_handlers import artifact_log_commands as al
+    from empirica.data.session_database import SessionDatabase
+
+    leak = "https://me:pw@wiki.example.org/x?token=s3cret"
+    seen = []
+
+    def refuse(request, *_a, **_k):
+        seen.append(unquote(str(request.header_items())))
+        raise OSError("not sent")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    al._upsert_media_to_cortex(
+        "https://c.invalid", "k", "s", b"x", mime="text/plain", title=leak, project_id="p", visibility="shared"
+    )
+    assert "wiki.example.org/x" in seen[0] and "pw" not in seen[0] and "s3cret" not in seen[0]
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    db.conn.execute(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, description, source_url, discovered_at, visibility) "
+        "VALUES ('s', 'p', 'document', ?, ?, ?, 1, 'shared')", (leak, f"see {leak}", leak),
+    )  # fmt: skip
+    (node,) = wp._cortex_graph_source_nodes(db, ["s"], set())
+    assert "pw" not in str(node) and "s3cret" not in str(node) and "source_url" not in node["data"]
+    db.close()
+
+
+def test_a_path_is_sent_only_for_a_file_that_is_there(tmp_path, monkeypatch):
+    from empirica.cli.command_handlers import artifact_log_commands as al
+
+    (tmp_path / "x.md").write_text("x")
+    assert al._is_file_here(str(tmp_path / "x.md"))
+    for value in ("Server=db;User=me;Password=pw", "example.org/a?token=s3cret", str(tmp_path / "gone.md"), None):
+        assert not al._is_file_here(value)

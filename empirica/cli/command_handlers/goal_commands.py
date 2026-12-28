@@ -2158,8 +2158,11 @@ def handle_sessions_resume_command(args):
         handle_cli_error(e, "Resume sessions", getattr(args, "verbose", False))
 
 
-def _goals_by_words(query: str, item_type: str | None, status: str | None, ai_id: str | None, limit: int) -> list[dict]:
-    """The practice's goals and tasks whose text has every word of the query, newest first, from the store itself."""
+def _goals_by_words(
+    query: str, item_type: str | None, status: str | None, ai_id: str | None, limit: int, project_id: str | None = None
+) -> list[dict]:
+    """The practice's goals and tasks whose text has every word of the query, newest first, from the store itself; of one project when
+    it was named."""
     from empirica.data.session_database import SessionDatabase
 
     words = [w for w in query.lower().split() if w]
@@ -2169,11 +2172,13 @@ def _goals_by_words(query: str, item_type: str | None, status: str | None, ai_id
     try:
         goals = db.conn.execute(
             "SELECT g.id, 'goal', g.objective, g.objective || ' ' || COALESCE(g.description, ''), g.status, s.ai_id, g.created_timestamp, "
-            "g.id FROM goals g LEFT JOIN sessions s ON s.session_id = g.session_id"
+            "g.id FROM goals g LEFT JOIN sessions s ON s.session_id = g.session_id WHERE ? IS NULL OR g.project_id = ?",
+            (project_id, project_id),
         ).fetchall()
         tasks = db.conn.execute(
             "SELECT t.id, 'subtask', t.description, t.description, t.status, s.ai_id, t.created_timestamp, t.goal_id FROM subtasks t "
-            "JOIN goals g ON g.id = t.goal_id LEFT JOIN sessions s ON s.session_id = g.session_id"
+            "JOIN goals g ON g.id = t.goal_id LEFT JOIN sessions s ON s.session_id = g.session_id WHERE ? IS NULL OR g.project_id = ?",
+            (project_id, project_id),
         ).fetchall()
     finally:
         db.close()
@@ -2185,7 +2190,16 @@ def _goals_by_words(query: str, item_type: str | None, status: str | None, ai_id
     found.sort(key=lambda r: r[6] or 0, reverse=True)
     names = ("id", "type", "objective", "text", "status", "ai_id", "timestamp", "goal_id")
     rows = [dict(zip(names, r, strict=True)) for r in found[:limit]]
-    return [{**r, "text": str(r["text"])[:300], "is_completed": r["status"] == "completed", "score": 1.0} for r in rows]
+    return [
+        {
+            **r,
+            "text": str(r["text"])[:300],
+            "description": r["objective"],
+            "is_completed": r["status"] == "completed",
+            "score": 1.0,
+        }
+        for r in rows
+    ]
 
 
 def handle_goals_search_command(args):
@@ -2199,7 +2213,7 @@ def handle_goals_search_command(args):
         from empirica.data.session_database import SessionDatabase
 
         query = args.query
-        project_id = getattr(args, "project_id", None)
+        project_id = asked_project = getattr(args, "project_id", None)
         item_type = getattr(args, "type", None)  # 'goal' or 'subtask'
         status = getattr(args, "status", None)
         ai_id = getattr(args, "ai_id", None)
@@ -2248,7 +2262,7 @@ def handle_goals_search_command(args):
         )
         searched = "meaning"
         if not results:  # nothing close, nothing indexed, or no index to ask: the answer looked the same
-            results, searched = _goals_by_words(query, item_type, status, ai_id, limit), "words"
+            results, searched = _goals_by_words(query, item_type, status, ai_id, limit, asked_project), "words"
 
         if output == "json":
             print(

@@ -1862,6 +1862,8 @@ def _cortex_graph_source_nodes(sdb, targets, seen_ids):
 
     Mutates seen_ids to include any source added (so callers can dedupe).
     """
+    from empirica.core.sources import outgoing
+
     nodes: list[dict] = []
     _unknown = [t for t in targets if t and t not in seen_ids]
     if not _unknown:
@@ -1884,15 +1886,17 @@ def _cortex_graph_source_nodes(sdb, targets, seen_ids):
             _s = dict(_raw) if hasattr(_raw, "keys") else dict(zip(_names, _raw, strict=False))
             if _s["id"] in seen_ids:
                 continue
-            _sd = {"title": _s["title"]}
+            _sd = {"title": outgoing.text(_s["title"])}
             if _s.get("source_type"):
                 _sd["source_type"] = _s["source_type"]
             if _s.get("description"):
-                _sd["description"] = _s["description"]
+                _sd["description"] = outgoing.text(_s["description"])
             # Cortex names a source node by its address or title; without these a registered source got a second
             # catalogue row per transaction (pass-1 audit). A web address only: a local path never leaves the machine.
             if str(_s.get("source_url") or "").startswith(("http://", "https://")):
-                _sd["source_url"] = _s["source_url"]
+                _address = outgoing.address(_s["source_url"])
+                if _address:
+                    _sd["source_url"] = _address
             if _s.get("visibility"):
                 _sd["visibility"] = _s["visibility"]
             if _s.get("cortex_uuid"):

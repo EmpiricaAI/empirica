@@ -143,7 +143,9 @@ def test_a_search_without_the_index_still_finds_what_is_there(lab):
     assert [r["id"] for r in say("goals-search", "crane twice")["results"]] == [made]
     assert [r["id"] for r in say("goals-search", "crane", "--type", "task")["results"]] == [task]
     assert say("goals-search", "crane", "--type", "goal", "--status", "completed")["results"] == []
-    assert "Repair the harbour crane" in run(*CLI, "goals-search", "crane").stdout
+    seen = run(*CLI, "goals-search", "crane").stdout
+    assert "Repair the harbour crane" in seen and "Order a new crane rope" in seen
+    assert say("goals-search", "crane", "--project-id", "00000000-0000-0000-0000-000000000000")["results"] == []
 
 
 def test_a_goal_is_claimed_by_the_first_characters_of_its_id(lab):

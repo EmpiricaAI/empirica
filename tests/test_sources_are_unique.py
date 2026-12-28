@@ -657,3 +657,10 @@ def test_a_source_a_former_default_marked_shared_shows_the_title_given_when_it_i
 
 def test_files_on_two_servers_are_two():
     assert not same("file://alpha/share/x.md", "file://beta/share/x.md")
+
+
+def test_files_on_two_servers_are_two_on_the_command_line(lab):
+    _practice, say, rows, tail, _ = lab
+    for server in ("alpha", "beta"):
+        say("source-add", "--title", server, "--url", f"file://{server}/share/x.md", "--noetic", *tail)
+    assert len(rows()) == 2

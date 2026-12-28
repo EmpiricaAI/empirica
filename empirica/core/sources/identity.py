@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 #: With // behind it, or one of the few that have none: ``RFC:12.md`` is the name of a file.
 _SCHEME = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]+://|(?:record|doi|urn):\S)")
+#: file://server/share/x: two servers can have the same path.
+_FILE_SERVER = re.compile(r"file://(?!localhost/)[^/]", re.IGNORECASE)
 _TIER = {"local": 0, "people": 1, "shared": 2, "public": 3}
 _COLUMNS = (
     "id", "project_id", "source_url", "canonical_path", "content_hash", "visibility", "cortex_uuid", "title", "description",
@@ -64,8 +66,6 @@ def place_of(address: str | None, root: Path | None) -> tuple[str, str] | None:
         return None
     if not is_path(address):
         return "uri", address.rstrip("/")
-    if re.match(r"file://(?!localhost/)[^/]", address, re.IGNORECASE):
-        return "uri", address.rstrip("/")  # on a file server: two servers can have the same path
     from empirica.core.source_view import _local_path
 
     path = Path(_local_path(address)).expanduser()
@@ -116,7 +116,7 @@ def typed_path(address: str) -> str:
 def is_path(address: str | None) -> bool:
     address = address or ""
     scheme = _SCHEME.match(address)
-    return bool(address) and (not scheme or address.lower().startswith("file://"))
+    return bool(address) and (not scheme or address.lower().startswith("file://")) and not _FILE_SERVER.match(address)
 
 
 def _live(conn, naming: str = "") -> list[dict]:
@@ -241,7 +241,11 @@ def _why_wait(rows: list[dict]) -> str | None:
     if len({row["visibility"] or "local" for row in rows}) > 1:
         return "they are shared differently. Give them one visibility (update-artifacts), then merge"
     # Before 1.20.9 a name typed in a subfolder was noted as the file of that name at the root. Two contents may be two files then.
-    short = [row for row in rows if row["source_url"] and row["source_url"] == row["canonical_path"]]
+    short = [
+        row
+        for row in rows
+        if row["source_url"] == row["canonical_path"] and not Path(row["canonical_path"] or "/").is_absolute()
+    ]
     if short and len({row["content_hash"] for row in rows if row["content_hash"]}) > 1:
         return "their content differs, and an older version may have noted another file of that name. Archive the copy yourself if not"
     return None

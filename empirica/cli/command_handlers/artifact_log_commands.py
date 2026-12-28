@@ -3301,6 +3301,8 @@ def _upsert_media_to_cortex(
     import urllib.error
     import urllib.request
 
+    from empirica.core.sources import outgoing
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": mime or "application/octet-stream",
@@ -3309,7 +3311,7 @@ def _upsert_media_to_cortex(
     # HTTP headers are latin-1, so the title is percent-encoded; cortex decodes it (d2aeeaf1). Before, a non-ASCII
     # title was dropped and the row became media-<hash> (pass-2 audit).
     if title:
-        headers["X-Source-Title"] = _title_header(title)
+        headers["X-Source-Title"] = _title_header(outgoing.text(title))
     if project_id:
         headers["X-Project-Id"] = project_id
 
@@ -3427,6 +3429,16 @@ def _places_of(url: str | None, identity: dict | None) -> list[str]:
         return []
 
 
+def _is_file_here(stored: str | None) -> bool:
+    from empirica.core.sources.canonical_path import resolve
+
+    try:
+        found = resolve(stored)
+        return bool(found and found.is_file())
+    except (OSError, ValueError):
+        return False
+
+
 def _register_source_in_cortex(
     cortex_url,
     api_key,
@@ -3483,6 +3495,8 @@ def _register_source_in_cortex(
         ("mime_type", "mime_type"),
     ):
         v = (identity or {}).get(col)
+        if k == "canonical_path" and not _is_file_here(v):
+            continue  # an address that was read as a path, or a file that is gone: nobody could open it by this
         if k == "canonical_path" and v is not None and Path(str(v)).is_absolute():
             continue  # an absolute path names this machine's folders; only a repo-relative path travels (sweep B2)
         if v is not None:

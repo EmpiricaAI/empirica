@@ -47,7 +47,7 @@ def _get(url: str, timeout: float) -> tuple[int, str, bytes, str]:
 
 #: Query keys that carry a credential: an address holding one is not public, whatever its host (1.18.2 sweep).
 _SECRET_KEYS = re.compile(
-    r"(?:^|[?&;])(?:[a-z0-9_-]*(?:token|secret|password|signature|api[-_]?key)|key|auth|sig|code|session|pwd|pass|jwt|rlkey|"
+    r"(?:^|[?&;])(?:[a-z0-9_-]*(?:token|secret|password|signature|credentials?|api[-_]?key)|key|auth|sig|code|session|pwd|pass|jwt|rlkey|"
     r"x-amz-[a-z-]+|x-goog-[a-z-]+)=",
     re.IGNORECASE,
 )  # third pass: refresh_token, client_secret, X-Api-Key, private_token, ';'-separated
