@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Registering the same thing again returns the source that is there, whichever command does it (`source-add`, `--cite`, a source node in `log-artifacts`): its id and citations stay, its content is brought up to date, and only `source-add --visibility` can share it further. A web page is the same by its address, a file by where it lies, a tracked one in every worktree. Nothing looked for an existing source before.
 - `sources-check --merge` lists the sources that are registered more than once. With `--apply` their citations move to the oldest and the others are archived, on Cortex too. Copies that are shared differently are left for a person to decide.
 
+### Added
+
+- A shared or public source tells Cortex its place: a web page by its address, a file by its repository's remotes and its path. With it Cortex can show one source where several practices registered the same one, to whoever may read them. Local sources tell nothing.
+
 ## [1.20.8] - 2026-12-27
 
 ### Highlights

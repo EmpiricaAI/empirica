@@ -105,6 +105,15 @@ class Places:
             return None
         return f"{shared}//{inside}" if inside in self._tracked[top] else None
 
+    def tracked(self, path: Path) -> tuple[list[str], str] | None:
+        """(the remotes of its repository, the path in it) of a tracked file, else None."""
+        found = self._folders.get(path.parent) if self._in_repository(path) else None
+        if not found:
+            return None
+        said = self._git(found[0], "config", "--get-regexp", r"^remote\..*\.url$") or ""
+        remotes = [line.split(" ", 1)[1] for line in said.splitlines() if " " in line]
+        return remotes, (path.parent.resolve() / path.name).relative_to(found[0]).as_posix()
+
     @staticmethod
     def _ask_git(folder: Path) -> tuple[Path, str] | None:
         if not folder.is_dir():

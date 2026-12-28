@@ -3394,6 +3394,17 @@ def _registered_uuid(result: dict, source_id: str) -> str:
     return str(result.get("uuid") or source_id)
 
 
+def _places_of(url: str | None, identity: dict | None) -> list[str]:
+    try:
+        from empirica.core.sources.canonical_path import resolve
+        from empirica.core.sources.place import places
+
+        return places(url, resolve((identity or {}).get("canonical_path")))
+    except Exception as e:  # the share itself matters more
+        logger.warning(f"place of a shared source not worked out ({type(e).__name__}: {e})")
+        return []
+
+
 def _register_source_in_cortex(
     cortex_url,
     api_key,
@@ -3435,6 +3446,9 @@ def _register_source_in_cortex(
         payload["url"] = url
     if description:
         payload["description"] = description
+    place = _places_of(url, identity)
+    if place:  # by which Cortex shows one source for the rows of several practices (goal e193e39b)
+        payload["place"] = place
     if ai_generated:  # output the AI produced (source-add --praxic); David 2026-12-21, cortex 1c72a7101
         payload["ai_generated"] = True
     for k, col in (
