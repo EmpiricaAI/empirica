@@ -205,6 +205,19 @@ def _source_judgements(conn, source_id: str) -> dict:
             "last_reviewed_at": row[3], "review_verdict": row[4]}  # fmt: skip
 
 
+def _source_place(conn, source_id: str) -> dict:
+    """Where the file lies in the practice and what it held, for the note; empty on an older store. source_url holds what was typed:
+    without this a source rebuilt from its note is not known again when it is registered."""
+    names = ("canonical_path", "content_hash", "size_bytes", "mime_type")
+    try:
+        row = conn.execute(f"SELECT {', '.join(names)} FROM epistemic_sources WHERE id = ?", (source_id,)).fetchone()
+    except Exception:
+        return {}
+    from empirica.core.canonical.empirica_git.source_store import note_place
+
+    return note_place(dict(zip(names, row, strict=True))) if row else {}
+
+
 def restamp_source(conn, source_id: str) -> bool:
     """Rewrite a source's note with its lifecycle: archived or not, why, what replaced it, when, and its current URL.
     Source notes recorded only the state at creation, so a rebuild could not tell an archived source from a live one
@@ -214,8 +227,8 @@ def restamp_source(conn, source_id: str) -> bool:
         from empirica.core.canonical.empirica_git.source_store import GitSourceStore
 
         row = conn.execute(
-            "SELECT archived, archive_reason, archive_target_id, archived_at, source_url, description, confidence, "
-            "canonical_path, content_hash, size_bytes, mime_type FROM epistemic_sources WHERE id = ?",
+            "SELECT archived, archive_reason, archive_target_id, archived_at, source_url, description, confidence "
+            "FROM epistemic_sources WHERE id = ?",
             (source_id,),
         ).fetchone()
         if row is None:
@@ -232,8 +245,7 @@ def restamp_source(conn, source_id: str) -> bool:
         keep.update(
             {"archived": bool(row[0]), "archive_reason": row[1], "archive_target_id": row[2], "archived_at": row[3]}
         )
-        # Where the file lies in the practice: source_url holds what was typed. Without it a rebuilt source is not known again.
-        keep.update(dict(zip(("canonical_path", "content_hash", "size_bytes", "mime_type"), row[7:], strict=True)))
+        keep.update(_source_place(conn, source_id))
         keep.update(judged)  # a person's importance and a practitioner's review survive a rebuild (1.18.2 sweep)
         return bool(
             store.store_source(

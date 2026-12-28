@@ -2711,7 +2711,7 @@ def _source_persist_git_and_qdrant(
 
     git_stored = False
     try:
-        from empirica.core.canonical.empirica_git.source_store import GitSourceStore
+        from empirica.core.canonical.empirica_git.source_store import GitSourceStore, note_place
 
         git_stored = GitSourceStore().store_source(
             source_id=source_id,
@@ -2724,7 +2724,7 @@ def _source_persist_git_and_qdrant(
             description=description,
             confidence=confidence,
             direction=direction,
-            extra={k: (place or {}).get(k) for k in ("canonical_path", "content_hash", "size_bytes", "mime_type")},
+            extra=note_place(place or {}),
         )
     except Exception as e:
         logger.debug(f"Source git notes failed (non-fatal): {e}")
@@ -3125,7 +3125,13 @@ def _source_registered_again(
     from empirica.core.sources.identity import register_again
 
     source_id = known["id"]
-    changed = register_again(db.conn, known, identity=identity, share_as=visibility, session_id=session_id)
+    said = {k: getattr(args, k, None) for k in ("title", "description")}
+    said |= {"source_url": getattr(args, "url", None), "praxic": bool(getattr(args, "praxic", False))}
+    changed = register_again(db.conn, known, identity=identity, share_as=visibility, said=said, session_id=session_id)
+    known["title"] = changed.pop("title")
+    if getattr(args, "importance", None) and not known["importance"]:
+        _record_predicted_importance(db, source_id, args)
+        changed["added"] = [*changed["added"], "importance"]
     told = None
     if changed["widened_to"]:
         _mark_if_shared(db.conn, source_id, visibility)
@@ -3166,11 +3172,15 @@ def _source_registered_again(
             url=address if address.startswith(("http://", "https://")) else None,
         )  # fmt: skip
     failed = _media_upload_failed(media_path, media_push)
-    said = "This is registered already: it is the same source, so its id and citations stay"
+    message = "This is registered already: it is the same source, so its id and citations stay"
     if changed["content_changed"]:
-        said += "; its content changed since and was recorded"
+        message += "; its content changed since and was recorded"
     if changed["widened_to"]:
-        said += f"; it is now {changed['widened_to']}"
+        message += f"; it is now {changed['widened_to']}"
+    if changed["added"]:
+        message += f"; new: {', '.join(changed['added'])}"
+    if said["title"] and said["title"] != known["title"]:
+        message += f'; its title stays "{known["title"]}"'
     if output_format == "json":
         answer = {
             "ok": not failed,
@@ -3186,11 +3196,11 @@ def _source_registered_again(
             "cortex_register": register,
             "cortex_visibility": told,
             "error": (media_push or {}).get("error") if failed else None,
-            "message": said,
+            "message": message,
         }
         print(json.dumps(answer, indent=2))
     else:
-        print(f"📎 {said}")
+        print(f"📎 {message}")
         print(f"   Source ID: {source_id[:12]}...")
         print(f"   Title: {known['title']}")
         print(f"   Visibility: {row[1]}")

@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from empirica.core.sources.identity import Places
+from empirica.core.sources.identity import place_of
 from tests.practice_box import ROOT, _preflight, box  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
 # ruff: noqa: F811 (a test takes the fixture it imports by name)
@@ -42,7 +42,7 @@ def repo(tmp_path, monkeypatch):
 
 
 def same(a, b, root=None, other=None):
-    first, second = Places(root).of(a), Places(other or root).of(b)
+    first, second = place_of(a, root), place_of(b, other or root)
     assert first and second
     return first == second
 
@@ -51,7 +51,7 @@ def same(a, b, root=None, other=None):
     "other",
     [
         "http://Example.org/a/",
-        "https://example.org:443/a#part",
+        "https://example.org:443/a#:~:text=part",
         "https://me:secret@example.org/a",
         " https://example.org/a ",
     ],
@@ -69,6 +69,7 @@ def test_spellings_of_one_web_page_are_one(other):
         "https://example.org:8443/a",
         "https://example.org/A",
         "https://example.org/a#/doc/1",
+        "https://example.org/a#111",
     ],
 )
 def test_other_pages_are_other_sources(other):
@@ -81,11 +82,11 @@ def test_a_record_is_known_by_its_address():
     assert same("crm://contact/42", "crm://contact/42/") and not same("crm://contact/42", "crm://contact/43")
 
 
-def test_a_file_is_the_same_by_every_path_to_it_and_in_a_worktree(repo, tmp_path):
-    git(repo, "worktree", "add", "-q", str(tmp_path / "tree"), "-b", "side")
+def test_a_file_is_the_same_by_every_path_to_it(repo, tmp_path):
+    (tmp_path / "link").symlink_to(repo / "docs")
     assert same("docs/guide.md", "guide.md", repo, repo / "docs")
     assert same("docs/guide.md", f"file://{repo}/docs/../docs/guide.md", repo)
-    assert same("docs/guide.md", str(tmp_path / "tree" / "docs" / "guide.md"), repo)
+    assert same("docs/guide.md", str(tmp_path / "link" / "guide.md"), repo)
     assert not same("docs/guide.md", "guide.md", repo)
 
 
@@ -152,7 +153,7 @@ def test_every_way_of_naming_a_place_finds_it(lab):
     source = say("source-add", "--title", "Page", "--url", page, "--noetic", *tail)["source_id"]
     say("finding-log", "--finding", "f", "--cite", "The page", "--cite-url", page + "/", *tail)
     nodes = [
-        {"ref": "s", "type": "source", "data": {"title": "p", "url": page + "#x"}},
+        {"ref": "s", "type": "source", "data": {"title": "p", "url": page + "#:~:text=x"}},
         {"ref": "f", "type": "finding", "data": {"finding": "g"}},
     ]
     graph = {"session_id": session, "nodes": nodes, "edges": [{"from": "f", "to": "s", "relation": "sourced_from"}]}
@@ -273,7 +274,7 @@ def test_a_cited_page_is_its_address_and_not_the_snapshot_of_it(lab):
         )["source_id"]
         store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
         store.execute(
-            "UPDATE epistemic_sources SET canonical_path = '.empirica/snapshots/x.txt', content_hash = 'sha256:1' WHERE id = ?",
+            "UPDATE epistemic_sources SET canonical_path = '.empirica/sources/web/x.txt', content_hash = 'sha256:1' WHERE id = ?",
             (source,),
         )
         store.commit()
@@ -370,10 +371,12 @@ def test_two_files_with_one_address_beside_them_stay_two(lab):
     assert say("sources-check", "--merge", "--output", "json")["sources"] == 0
 
 
-def test_untracked_files_two_agents_wrote_in_their_worktrees_stay_two(repo, tmp_path):
+def test_reports_two_agents_wrote_in_their_worktrees_stay_two(repo, tmp_path):
     git(repo, "worktree", "add", "-q", str(tmp_path / "tree"), "-b", "side")
     for folder in (repo, tmp_path / "tree"):
         (folder / "REPORT.md").write_text(str(folder))
+        git(folder, "add", "REPORT.md")
+        git(folder, "commit", "-q", "-m", "report")
     assert not same("REPORT.md", str(tmp_path / "tree" / "REPORT.md"), repo)
 
 
@@ -411,20 +414,142 @@ def test_a_merge_keeps_what_cortex_already_has(lab, monkeypatch):
 
     practice, say, rows, tail, _ = lab
     first = say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
-    store = _copy(practice, first, cortex_uuid="on-cortex", last_reviewed_at="2026-12-01", review_verdict="ok")
+    store = _copy(
+        practice,
+        first,
+        cortex_uuid="on-cortex",
+        source_metadata='{"auto_body": 1}',
+        last_reviewed_at="2026-12-01",
+        review_verdict="ok",
+    )
     monkeypatch.setattr(graph_note_export, "mark_edges_dirty", lambda *a: None)
     (group,) = identity.copies(store, practice)
     identity.move_references(store, group["copies"][0], group["keep"])
     kept = next(r for r in rows() if r["id"] == first)
     assert (kept["cortex_uuid"], kept["review_verdict"]) == ("on-cortex", "ok")
+    assert json.loads(kept["source_metadata"])["auto_body"] == 1
 
 
-def test_a_source_rebuilt_from_the_notes_is_known_again(lab):
+@pytest.mark.parametrize("beside", [(), ("--url", "https://book.example.invalid")])
+def test_a_source_rebuilt_from_the_notes_is_known_again(lab, beside):
     practice, say, rows, tail, _ = lab
-    first = say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
+    add = ("source-add", "--title", "Guide", "--path", "docs/guide.md", *beside, "--noetic", *tail)
+    first = say(*add)["source_id"]
     store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
     store.execute("DELETE FROM epistemic_sources")
     store.commit()
     say("rebuild", "--output", "json")
     assert [r["canonical_path"] for r in rows()] == ["docs/guide.md"]
-    assert say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"] == first
+    assert say(*add)["source_id"] == first
+
+
+def test_sharing_shows_what_was_written_for_others_and_not_the_private_note(lab):
+    _practice, say, rows, tail, _ = lab
+    page = "https://vendor.example.invalid/pricing"
+    say(
+        "source-add",
+        "--title",
+        "Client X shortlist",
+        "--description",
+        "they want to undercut",
+        "--url",
+        page,
+        "--noetic",
+        *tail,
+    )
+    done = say("source-add", "--title", "Vendor pricing", "--url", page, "--noetic", "--visibility", "shared", *tail)
+    (row,) = rows()
+    assert (row["title"], row["description"], done["title"]) == ("Vendor pricing", None, "Vendor pricing")
+    assert "Client X" in row["lifecycle_audit_log"]
+
+
+def test_what_a_source_lacked_is_added_and_a_title_that_stays_is_said(lab):
+    from empirica.core.source_prompt import registered
+
+    practice, say, rows, tail, _ = lab
+    say("source-add", "--title", "R", "--path", "docs/guide.md", "--noetic", *tail)
+    link = "https://claude.ai/artifact/77"
+    done = say(
+        "source-add",
+        "--title",
+        "Report",
+        "--path",
+        "docs/guide.md",
+        "--url",
+        link,
+        "--description",
+        "d",
+        "--importance",
+        "core",
+        "--praxic",
+        *tail,
+    )
+    (row,) = rows()
+    assert (row["title"], row["source_url"], row["description"], row["importance"], row["epistemic_layer"]) == (
+        "R",
+        link,
+        "d",
+        "core",
+        "praxic",
+    )
+    assert (
+        set(done["added"]) == {"source_url", "description", "epistemic_layer", "importance"}
+        and 'title stays "R"' in done["message"]
+    )
+    assert registered(sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db"), link)
+    assert say("source-add", "--title", "R", "--path", "docs/guide.md", "--noetic", *tail)["source_id"] == row["id"]
+
+
+def test_a_file_pointed_at_a_page_is_that_page(lab):
+    practice, say, _rows, tail, _ = lab
+    first = say("source-add", "--title", "G", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("UPDATE epistemic_sources SET source_url = 'https://e.example.invalid/g', canonical_path = NULL")
+    store.commit()
+    assert (
+        say("source-add", "--title", "G", "--url", "https://e.example.invalid/g/", "--noetic", *tail)["source_id"]
+        == first
+    )
+
+
+def test_a_path_outside_the_practice_stays_on_this_machine(lab):
+    from empirica.core.canonical.empirica_git.due_note import restamp_source
+    from empirica.core.canonical.empirica_git.source_store import GitSourceStore
+
+    practice, say, _rows, tail, _ = lab
+    (practice.parent / "private.md").write_text("x")
+    source = say("source-add", "--title", "P", "--path", "../private.md", "--noetic", *tail)["source_id"]
+    restamp_source(sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db"), source)
+    assert str(practice.parent) not in json.dumps(GitSourceStore(workspace_root=str(practice)).load_source(source))
+
+
+def test_a_source_from_a_note_of_an_older_version_is_known_again(lab):
+    from empirica.core.canonical.empirica_git.source_store import GitSourceStore
+
+    practice, say, rows, tail, _ = lab
+    first = say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
+    notes = GitSourceStore(workspace_root=str(practice))
+    note = notes.load_source(first) or {}
+    kept = (
+        "source_id",
+        "project_id",
+        "session_id",
+        "title",
+        "source_type",
+        "source_url",
+        "doc_path",
+        "description",
+        "confidence",
+        "direction",
+        "ai_id",
+        "created_at",
+    )
+    assert notes.store_source(**{k: note[k] for k in kept})
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("DELETE FROM epistemic_sources")
+    store.commit()
+    say("rebuild", "--output", "json")
+    assert (
+        say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"] == first
+        and len(rows()) == 1
+    )

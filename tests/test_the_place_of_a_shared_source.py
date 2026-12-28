@@ -31,7 +31,7 @@ def test_a_folder_is_no_remote(remote):
 @pytest.mark.parametrize(
     ("address", "place"),
     [
-        ("https://me:secret@Example.org/a/#top", "web:example.org/a"),
+        ("https://me:secret@Example.org/a/", "web:example.org/a"),
         ("record:org-1/contact/c-42", "record:org-1/contact/c-42"),
         ("practice://owner/1/", "practice://owner/1"),
         ("docs/guide.md", None), ("/home/me/guide.md", None), ("file:///home/me/guide.md", None), ("C:/me/guide.md", None), ("", None), (None, None),
@@ -84,9 +84,9 @@ def test_what_has_no_place_gets_none(clone, tmp_path):
 
 
 def test_a_page_with_a_snapshot_is_its_address(clone):
-    assert places("https://e.example/p", clone("a", "https://h.example/o/r") / ".empirica" / "snap" / "1.txt") == [
-        "web:e.example/p"
-    ]
+    assert places(
+        "https://e.example/p", clone("a", "https://h.example/o/r") / ".empirica" / "sources" / "web" / "1.txt"
+    ) == ["web:e.example/p"]
 
 
 @pytest.mark.parametrize("visibility", ["local", "shared"])
@@ -120,7 +120,7 @@ def test_only_a_shared_source_tells_cortex_its_place(monkeypatch, visibility):
     )
     if visibility == "shared":
         al._register_source_in_cortex(
-            "https://c.invalid", "k", "s", "p", "t", "document", visibility, {}, url="https://e.example/p#x"
+            "https://c.invalid", "k", "s", "p", "t", "document", visibility, {}, url="https://e.example/p"
         )
         assert sent[0]["place"] == ["web:e.example/p"]
     else:

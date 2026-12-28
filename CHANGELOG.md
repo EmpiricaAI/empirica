@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Registering the same thing again returns the source that is there, whichever command does it (`source-add`, `--cite`, a source node in `log-artifacts`): its id and citations stay, its content is brought up to date, and only `source-add --visibility` can share it further. A web page is the same by its address, a file by where it lies, a tracked one in every worktree. Nothing looked for an existing source before.
-- `sources-check --merge` lists the sources that are registered more than once. With `--apply` their citations move to the oldest and the others are archived, on Cortex too. Copies that are shared differently are left for a person to decide.
+- Registering the same thing again returns the source that is there, whichever command does it (`source-add`, `--cite`, a source node in `log-artifacts`): its id, title and citations stay, its content is brought up to date, what it lacked is added, and only `source-add --visibility` can share it further. A web page is the same by its address, a file by where it lies. Nothing looked for an existing source before.
+- `sources-check --merge` lists the sources that are registered more than once under one address or file. With `--apply` their citations move to the oldest and the others are archived; what Cortex holds stays with the one kept. Copies that are shared differently are left for a person to decide.
 
 ### Added
 

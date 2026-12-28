@@ -181,8 +181,8 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
     cur = conn.execute(
         "INSERT OR IGNORE INTO epistemic_sources (id, project_id, session_id, source_type, source_url, title, "
         "description, confidence, epistemic_layer, discovered_by_ai, discovered_at, archived, archive_reason, "
-        "archive_target_id, archived_at, source_metadata, visibility) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')",
+        "archive_target_id, archived_at, visibility) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')",
         (
             sid,
             note.get("project_id"),
@@ -199,7 +199,6 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
             note.get("archive_reason") if archived else None,
             note.get("archive_target_id") if archived else None,
             note.get("archived_at") if archived else None,
-            json.dumps({"doc_path": note["doc_path"]}) if note.get("doc_path") else None,
         ),
     )
     if cur.rowcount:
@@ -209,16 +208,51 @@ def insert_source_from_note(conn, note: dict, created_ts: float) -> int:
     return cur.rowcount
 
 
+def note_place(row: dict) -> dict:
+    """What a source's note says of its file. A path outside the practice names folders of one machine and helps nobody else: it stays
+    here, and so does everything about it."""
+    names = ("canonical_path", "content_hash", "size_bytes", "mime_type")
+    path = row.get("canonical_path")
+    return {k: row.get(k) for k in names} if path and _inside(path) else {}
+
+
+def _inside(path) -> bool:
+    return (
+        isinstance(path, str)
+        and bool(path)
+        and not path.startswith(("/", "~", "\\"))
+        and ":" not in path[:3]
+        and ".." not in path.split("/")
+    )
+
+
+def _place_of_older_note(conn, note: dict) -> str | None:
+    """A note from before 1.20.9 holds the path as it was typed. Read from the practice, as those versions read it, when it is there."""
+    from pathlib import Path
+
+    from empirica.core.source_prompt import _db_practice_root
+
+    typed, root = note.get("doc_path"), _db_practice_root(conn)
+    if not isinstance(typed, str) or root is None:
+        return None
+    try:
+        path = Path(typed)
+        inside = path.relative_to(root).as_posix() if path.is_absolute() else path.as_posix()
+        return inside if _inside(inside) and (Path(root) / inside).is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
 def _restore_place(conn, sid: str, note: dict) -> None:
-    """Where the file lies and what it held, from a note that says so (since 1.20.9). An absolute path is another machine's."""
-    path = note.get("canonical_path")
-    if (
-        not isinstance(path, str)
-        or not path
-        or path.startswith(("/", "~"))
-        or ":" in path[:3]
-        or ".." in path.split("/")
-    ):
+    """Where the file lies and what it held."""
+    if note.get("doc_path"):  # registered as a file: it is that file, whatever address stands beside it
+        try:
+            meta = json.dumps({"doc_path": note["doc_path"]})
+            conn.execute("UPDATE epistemic_sources SET source_metadata = ? WHERE id = ?", (meta, sid))
+        except Exception as e:  # a store older than the column
+            logger.debug("source %s: how it was registered was not restored: %s", sid[:8], e)
+    path = note.get("canonical_path") or _place_of_older_note(conn, note)
+    if not _inside(path):
         return
     values = [
         note.get(k) if isinstance(note.get(k), (str, int)) else None

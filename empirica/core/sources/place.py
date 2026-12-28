@@ -4,7 +4,7 @@ Two people with clones of one repository, or two practices that share a page, ea
 rights of each, and shows rows of one organisation with the same place as one source to whoever may read them. It imports this module, so
 both sides make the same strings:
 
-    web:<host>/<path>?<query>                       a web page (identity.web_page: no scheme, sign-in, default port or page anchor)
+    web:<host>/<path>?<query>#<part>                a web page (identity.web_page: no scheme, sign-in, default port)
     repo:<host>/<owner>/<name>:<path in it>         a tracked file, one string for each remote
     record:<org_id>/<type>/<id>                     a Records row, as given; and any other address with a scheme, as it is
 
@@ -16,10 +16,11 @@ tell that it exists.
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from empirica.core.sources.identity import Places, web_page
+from empirica.core.sources.identity import is_snapshot, web_page
 
 #: git@host:owner/name, the short form of an ssh address. A Windows path (C:\\...) has one letter before the colon.
 _SCP = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]{2,}):(?!//)(.+)$")
@@ -64,14 +65,25 @@ def of_file(remotes: list[str], inside: str) -> list[str]:
     return [f"repo:{name}:{inside}" for name in sorted(names)[:_MOST]]
 
 
-def places(url: str | None, path: str | Path | None, git: Places | None = None) -> list[str]:
-    """Every place of one source, from its address and its absolute path. A page keeps a snapshot under .empirica: there the address
+def _git(folder: Path, *args: str) -> str:
+    try:
+        said = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return said.stdout if said.returncode == 0 else ""
+
+
+def places(url: str | None, path: str | Path | None) -> list[str]:
+    """Every place of one source, from its address and its absolute path. A page keeps a snapshot of what it said: there the address
     counts. Otherwise a source with a file is that file, whatever address stands beside it."""
     file = Path(path) if path else None
-    if file and ".empirica" not in file.parts and file.is_absolute():
-        found = (git or Places(None)).tracked(file)
-        if found:
-            return of_file(*found)
+    if file is None or is_snapshot(file.as_posix()):
+        place = of_address(url)
+        return [place] if place else []
+    if not (file.is_absolute() and file.parent.is_dir()):
         return []
-    place = of_address(url)
-    return [place] if place else []
+    inside = _git(file.parent, "ls-files", "--full-name", "-z", "--", file.name).split("\0")[0]
+    if not inside:
+        return []
+    said = _git(file.parent, "config", "--get-regexp", r"^remote\..*\.url$")
+    return of_file([line.split(" ", 1)[1] for line in said.splitlines() if " " in line], inside)

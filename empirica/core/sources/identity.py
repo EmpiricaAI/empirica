@@ -3,14 +3,13 @@
 A source is a place; its content is a version of it. Nothing looked for an existing one when a source was registered, so the same page or
 file became another source each time: 83 of 709 in seven practices on one machine (2026-12-27).
 
-* a web page: its address, without scheme, sign-in, default port, trailing slash and an anchor in the page (one with a slash is kept,
-  ``#/route`` or ``#inbox/id``: there it names the page);
-* any other address with a scheme (``crm://...``): that address;
-* a file: where it lies. A tracked one is the same in every worktree of its repository; two agents that each write an untracked
-  ``REPORT.md`` in their own worktree have two. Registered with an address on the web beside it, it is still the file.
+* a web page: its address, without scheme, sign-in, default port and trailing slash. What follows # stays: it can name the message or the
+  document in an app, and nothing tells that from a heading;
+* any other address with a scheme (``record:org/contact/42``): that address;
+* a file: where it lies on this machine, symbolic links followed. Registered with an address on the web beside it, it is still the file.
 
 Two things taken for one are worse than one thing registered twice: a citation would point at the wrong document. So nothing else counts.
-Not the content: two files from one template are two. Not the repository's first commit, which every project made from a template shares.
+Not the content: two files from one template are two. Not the same path in another worktree: two agents each commit their own REPORT.md.
 The place is worked out from the address a source has now, never stored: a stored one went stale when a source was pointed elsewhere.
 
 The store is the practice, whatever project id a row carries: ids drift over a practice's life.
@@ -22,7 +21,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
@@ -30,11 +28,12 @@ from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
-_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]+://")
+#: Two letters or more before the colon: C:\\\\ and C:/ are paths.
+_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]+:(?=\S)")
 _TIER = {"local": 0, "people": 1, "shared": 2, "public": 3}
 _COLUMNS = (
     "id", "project_id", "source_url", "canonical_path", "content_hash", "visibility", "cortex_uuid", "title", "description",
-    "discovered_at", "importance", "importance_confirmed", "importance_at", "last_reviewed_at", "review_verdict", "source_metadata",
+    "discovered_at", "importance", "importance_confirmed", "importance_at", "last_reviewed_at", "review_verdict", "source_metadata", "epistemic_layer",
 )  # fmt: skip
 
 
@@ -48,87 +47,46 @@ def web_page(address: str) -> str | None:
         port = f":{parts.port}" if parts.port and parts.port not in (80, 443) else ""
     except ValueError:
         return None
-    route = f"#{parts.fragment}" if "/" in parts.fragment or parts.fragment.startswith("!") else ""
+    inside = (
+        f"#{parts.fragment}" if parts.fragment and not parts.fragment.startswith(":~:") else ""
+    )  # :~: marks a passage
     query = f"?{parts.query}" if parts.query else ""
-    return (parts.hostname or "").lower() + port + parts.path.rstrip("/") + query + route
+    return (parts.hostname or "").lower() + port + parts.path.rstrip("/") + query + inside
 
 
-class Places:
-    """Works out places for one operation, asking git once for each folder; a daemon lives longer than those answers."""
+def place_of(address: str | None, root: Path | None) -> tuple[str, str] | None:
+    """What this address names: ("web", page), ("uri", address) or ("file", path); None when it cannot be told."""
+    address = (address or "").strip()
+    page = web_page(address)
+    if page:
+        return "web", page
+    if not address:
+        return None
+    if not is_path(address):
+        return "uri", address.rstrip("/")
+    from empirica.core.source_view import _local_path
 
-    def __init__(self, root: Path | None) -> None:
-        self._root = root
-        self._folders: dict[Path, tuple[Path, str] | None] = {}
-        self._tracked: dict[Path, frozenset[str]] = {}
+    path = Path(_local_path(address)).expanduser()
+    if not path.is_absolute() and root is None:
+        return None
+    return "file", os.path.realpath(path if path.is_absolute() or root is None else root / path)
 
-    def of(self, address: str | None) -> tuple[str, str] | None:
-        """What this address names: ("web", page), ("uri", address) or ("file", place); None when it cannot be told."""
-        address = (address or "").strip()
-        page = web_page(address)
-        if page:
-            return "web", page
-        if _SCHEME.match(address) and not address.lower().startswith("file://"):
-            return "uri", address.rstrip("/")
-        from empirica.core.source_view import _local_path
 
-        path = Path(_local_path(address)).expanduser() if address else None
-        if path is None or not (path.is_absolute() or self._root):
-            return None
-        whole = Path(os.path.normpath(path if path.is_absolute() else self._root / path))  # type: ignore[operator]
-        return "file", self._in_repository(whole) or str(whole)
+def place_of_source(row: dict, root: Path | None) -> tuple[str, str] | None:
+    """The place of a registered source. A cited page keeps a snapshot in canonical_path, so its address counts, unless the source was
+    registered as a file. A relative path a person typed says nothing without the folder it was typed in; canonical_path is relative
+    to the practice."""
+    url, path = row["source_url"] or "", row["canonical_path"]
+    if url and not is_path(url) and not _registered_as_file(row):
+        return place_of(url, root)
+    if path:
+        return place_of(path, root)
+    return place_of(url, root) if url and (Path(url).is_absolute() or url.lower().startswith("file://")) else None
 
-    def of_source(self, row: dict) -> tuple[str, str] | None:
-        """The place of a registered source. A cited page keeps a snapshot in canonical_path, so its address counts, unless the source
-        was registered as a file. A relative path a person typed says nothing without the folder it was typed in; canonical_path is
-        relative to the practice."""
-        url = row["source_url"] or ""
-        if _SCHEME.match(url) and not url.lower().startswith("file://") and not _registered_as_file(row):
-            return self.of(url)
-        if row["canonical_path"]:
-            return self.of(row["canonical_path"])
-        return self.of(url) if url and (Path(url).is_absolute() or url.lower().startswith("file://")) else None
 
-    def _in_repository(self, path: Path) -> str | None:
-        """The path in its repository, the same in every worktree: they share one git folder."""
-        folder = path.parent
-        if folder not in self._folders:
-            self._folders[folder] = self._ask_git(folder)
-        found = self._folders[folder]
-        if not found:
-            return None
-        top, shared = found
-        if top not in self._tracked:
-            self._tracked[top] = frozenset((self._git(top, "ls-files", "-z") or "").split("\0"))
-        try:
-            inside = (folder.resolve() / path.name).relative_to(top).as_posix()
-        except (OSError, ValueError):
-            return None
-        return f"{shared}//{inside}" if inside in self._tracked[top] else None
-
-    def tracked(self, path: Path) -> tuple[list[str], str] | None:
-        """(the remotes of its repository, the path in it) of a tracked file, else None."""
-        found = self._folders.get(path.parent) if self._in_repository(path) else None
-        if not found:
-            return None
-        said = self._git(found[0], "config", "--get-regexp", r"^remote\..*\.url$") or ""
-        remotes = [line.split(" ", 1)[1] for line in said.splitlines() if " " in line]
-        return remotes, (path.parent.resolve() / path.name).relative_to(found[0]).as_posix()
-
-    @staticmethod
-    def _ask_git(folder: Path) -> tuple[Path, str] | None:
-        if not folder.is_dir():
-            return None
-        said = Places._git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
-        lines = (said or "").splitlines()
-        return (Path(lines[0]).resolve(), str(Path(lines[1]).resolve())) if len(lines) == 2 else None
-
-    @staticmethod
-    def _git(folder: Path, *args: str) -> str | None:
-        try:
-            said = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, timeout=10)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return said.stdout if said.returncode == 0 else None
+def is_snapshot(path: str | None) -> bool:
+    """Whether a stored path is the copy core keeps of a web page (core/web_snapshot.py)."""
+    return "/.empirica/sources/web/" in f"/{path or ''}"
 
 
 def _registered_as_file(row: dict) -> bool:
@@ -136,11 +94,11 @@ def _registered_as_file(row: dict) -> bool:
         said = json.loads(row["source_metadata"] or "{}")
     except (TypeError, ValueError):
         return False
-    return isinstance(said, dict) and bool(said.get("doc_path"))
-
-
-def _file_name(row: dict) -> str:
-    return (row["canonical_path"] or row["source_url"] or "").replace("\\", "/").rpartition("/")[2]
+    return (
+        isinstance(said, dict)
+        and bool(said.get("doc_path") and row["canonical_path"])
+        and not is_snapshot(row["canonical_path"])
+    )
 
 
 def typed_path(address: str) -> str:
@@ -154,7 +112,9 @@ def typed_path(address: str) -> str:
 
 
 def is_path(address: str | None) -> bool:
-    return bool(address) and (not _SCHEME.match(address or "") or (address or "").lower().startswith("file://"))
+    address = address or ""
+    scheme = _SCHEME.match(address)
+    return bool(address) and (not scheme or address.lower().startswith("file:"))
 
 
 def _live(conn) -> list[dict]:
@@ -174,25 +134,46 @@ def _age(row: dict) -> tuple[float, str]:
 
 def find_source(conn, address: str | None, root: Path | None) -> dict | None:
     """The live source this practice already has for what this address names; the oldest when there are copies."""
-    places = Places(root)
-    wanted = places.of(address)
+    wanted = place_of(address, root)
     if not wanted:
         return None
-    rows = _live(conn)
-    if (
-        wanted[0] == "file"
-    ):  # git is asked about each file, so only about those that can be it: a rename changes its name too
-        name = wanted[1].rpartition("/")[2]
-        rows = [row for row in rows if _file_name(row) == name]
-    return min((row for row in rows if places.of_source(row) == wanted), key=_age, default=None)
+    return min((row for row in _live(conn) if place_of_source(row, root) == wanted), key=_age, default=None)
 
 
 def register_again(
-    conn, source: dict, *, identity: dict | None = None, share_as: str | None = None, session_id=None
+    conn,
+    source: dict,
+    *,
+    identity: dict | None = None,
+    share_as: str | None = None,
+    said: dict | None = None,
+    session_id=None,
 ) -> dict:
     """The place is registered already: keep the source, take the content it has now, and share it further only when a person asked for
-    that (``share_as``); never less. ``{"content_changed", "widened_to"}``."""
-    out: dict = {"content_changed": False, "widened_to": None}
+    that (``share_as``); never less. ``said``: title, description, source_url and praxic as given this time. What the source lacks is
+    added; its title and description stay, except when it is shared now: then others see what was written for them, not what was noted
+    in private. ``{"content_changed", "widened_to", "title", "added"}``."""
+    out: dict = {"content_changed": False, "widened_to": None, "title": source["title"], "added": []}
+    wider = _TIER.get(share_as or "local", 0) > _TIER.get(source["visibility"] or "local", 0)
+    said = said or {}
+    new: dict = {}
+    if said.get("title") and wider:
+        new["title"] = out["title"] = said["title"]
+    if said.get("description") and (wider or not source["description"]):
+        new["description"] = said["description"]
+    if wider and source["description"] and not said.get("description"):
+        new["description"] = None
+    if web_page(said.get("source_url") or "") and is_path(source["source_url"]) and source["canonical_path"]:
+        new["source_url"] = said["source_url"]
+        new["source_metadata"] = _as_file(source)
+    if said.get("praxic") and source["epistemic_layer"] != "praxic":
+        new["epistemic_layer"] = "praxic"
+    if new:
+        conn.execute(
+            f"UPDATE epistemic_sources SET {', '.join(f'{k} = ?' for k in new)} WHERE id = ?",
+            (*new.values(), source["id"]),
+        )
+        out["added"] = sorted(k for k in new if k != "source_metadata")
     event: dict = {"event": "registered_again", "session_id": session_id}
     new_hash, old_hash = (identity or {}).get("content_hash"), source["content_hash"]
     if new_hash and new_hash != old_hash:
@@ -202,12 +183,23 @@ def register_again(
             "UPDATE epistemic_sources SET content_hash = ?, size_bytes = ?, mime_type = ? WHERE id = ?",
             (new_hash, (identity or {}).get("size_bytes"), (identity or {}).get("mime_type"), source["id"]),
         )
-    if _TIER.get(share_as or "local", 0) > _TIER.get(source["visibility"] or "local", 0):
+    if new.keys() & {"title", "description"}:
+        event |= {"old_title": source["title"], "old_description": source["description"]}
+    if wider:
         conn.execute("UPDATE epistemic_sources SET visibility = ? WHERE id = ?", (share_as, source["id"]))
         out["widened_to"] = event["widened_to"] = share_as
     log_event(conn, source["id"], event)
     conn.commit()
     return out
+
+
+def _as_file(source: dict) -> str:
+    """Its metadata, saying that it was registered as a file: an address stands beside it now."""
+    try:
+        said = json.loads(source["source_metadata"] or "{}")
+    except (TypeError, ValueError):
+        said = {}
+    return json.dumps({**(said if isinstance(said, dict) else {}), "doc_path": source["canonical_path"]})
 
 
 def log_event(conn, source_id: str, event: dict) -> None:
@@ -225,9 +217,8 @@ def copies(conn, root: Path | None) -> list[dict]:
     machines that both merge keep the same one. Where the copies are shared differently a person decides first: merging would share
     one further or take it back."""
     groups: dict[tuple[str, str], list[dict]] = {}
-    places = Places(root)
     for row in _live(conn):
-        place = places.of_source(row)
+        place = place_of_source(row, root)
         if place:
             groups.setdefault(place, []).append(row)
     cited = dict(conn.execute("SELECT to_id, COUNT(*) FROM artifact_edges GROUP BY to_id").fetchall())
@@ -285,6 +276,14 @@ def move_references(conn, copy: dict, keep: dict) -> int:
         ):  # Cortex has it as the copy: that row stays, and is the kept one's now
             cursor.execute("UPDATE epistemic_sources SET cortex_uuid = ? WHERE id = ?", (copy["cortex_uuid"], new))
             keep["cortex_uuid"] = copy["cortex_uuid"]
+            if json.loads(copy["source_metadata"] or "{}").get(
+                "auto_body"
+            ):  # a failed upload of its text is still to be repeated
+                cursor.execute(
+                    "UPDATE epistemic_sources SET source_metadata = json_set(COALESCE(source_metadata, '{}'), '$.auto_body', "
+                    "json_extract(?, '$.auto_body')) WHERE id = ?",
+                    (copy["source_metadata"], new),
+                )
         log_event(
             conn, new, {"event": "merged", "copy": old, "title": copy["title"], "content_hash": copy["content_hash"]}
         )
