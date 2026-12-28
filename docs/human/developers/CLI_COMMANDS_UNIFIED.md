@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.8
-**Generated:** 2026-12-27 19:57:42 UTC
+**Framework version:** 1.20.9
+**Generated:** 2026-12-28 09:23:08 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -466,8 +466,6 @@ Start working on a goal: link it to the BEADS issue, optionally run PREFLIGHT, a
   Create and check out epistemic/reasoning/goal-<id> (moves HEAD; default: off)
 - `--no-branch` — optional · flag · default=`True`
   Do not touch git (the default; kept for scripts)
-- `--run-preflight` — optional · flag
-  Run PREFLIGHT after claiming
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 - `--verbose` — optional · flag
@@ -1235,6 +1233,8 @@ Probe the http(s) URLs in this project's epistemic sources and surface link-rot 
   Only re-probe sources older than N days (fresh ones presumed live); 0 probes everything. Default: the practice's hygiene_policy source_staleness_days (30).
 - `--apply` — optional · flag
   Fix what can be fixed safely, through source-update: re-point each missing local source whose file moved (a rename git recorded, or the same name with the same content), keeping its id and links; and refresh the recorded content of each source whose file changed (a shared source whose body Cortex holds gets the new body). Without it both are only listed. A file matched by name alone is never re-pointed automatically.
+- `--merge` — optional · flag
+  List the sources that are registered more than once (the same web page, the same file of a repository). With --apply their citations move to the oldest and the others are archived, on Cortex too; nothing is deleted, and copies that are shared differently are left alone.
 - `--output` — optional · type=`choice` · choices={human, json} · default=`human`
   Output format
 
