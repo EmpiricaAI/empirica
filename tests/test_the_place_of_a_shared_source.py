@@ -254,3 +254,45 @@ def test_a_path_is_sent_only_for_a_file_that_is_there(tmp_path, monkeypatch):
     assert al._is_file_here(str(tmp_path / "x.md"))
     for value in ("Server=db;User=me;Password=pw", "example.org/a?token=s3cret", str(tmp_path / "gone.md"), None):
         assert not al._is_file_here(value)
+
+
+@pytest.mark.parametrize(
+    ("said", "sent"),
+    [
+        ("https://david:ghp_TOK@github.com/a/notes", "https://github.com/a/notes"), ("https://ghp_TOK@github.com/a/notes.git", "https://github.com/a/notes.git"),
+        ("ssh://git@github.com/a/notes", "ssh://git@github.com/a/notes"), ("git@github.com:a/notes.git", "git@github.com:a/notes.git"), (None, None),
+    ],
+)  # fmt: skip
+def test_a_remote_leaves_without_its_token(said, sent):
+    assert outgoing.remote(said) == sent
+
+
+def test_every_registration_of_a_practice_leaves_the_token_here(clone, tmp_path):
+    from empirica.api.daemon_project import _read_git_remote
+    from empirica.cli.command_handlers import projects_commands as pc
+    from empirica.core import mesh_connect
+    from empirica.data.session_database import SessionDatabase
+
+    leak = "https://david:ghp_TOK@github.com/a/notes.git"
+    root = clone("a")
+    subprocess.run(["git", "remote", "add", "origin", leak], cwd=root, check=True)
+    read = [
+        _read_git_remote(root),
+        pc._git_remote_for_path(root),
+        pc._read_git_remote_raw(root),
+        pc._normalize_remote_url(leak),
+    ]
+    assert all(said and "github.com/a/notes" in said and "TOK" not in said for said in read), read
+    bodies = [
+        pc._register_payload({"name": "n", "repo_url": leak}, False),
+        pc._single_register_payload("p", "n", leak, False, None),
+    ]
+    assert "TOK" not in str(bodies) and all("github.com/a/notes" in b["repo_url"] for b in bodies)
+    db = SessionDatabase(db_path=str(tmp_path / "s.db"))
+    db.conn.execute(
+        "INSERT INTO epistemic_sources (id, project_id, source_type, title, source_url, discovered_at, visibility) "
+        "VALUES ('s', 'p', 'document', ?, ?, 1, 'shared')", ("https://me:pw@w.example.org/x", "https://me:pw@w.example.org/x"),
+    )  # fmt: skip
+    (node,) = mesh_connect._source_nodes(db.conn, "p")
+    assert "pw" not in str(node) and node["data"]["source_url"] == "https://w.example.org/x"
+    db.close()

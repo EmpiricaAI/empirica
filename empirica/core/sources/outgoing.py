@@ -44,6 +44,11 @@ def address(value: str | None) -> str | None:
     return None if _holds_a_token(clean) else clean
 
 
+def remote(value: str | None) -> str | None:
+    """The address of a git remote without the token or password some people keep in it. ``git@`` stays: it is everybody's."""
+    return re.sub(r"(://)(?!git@)[^/\s]*@", r"\1", value) if value else value
+
+
 def path(value) -> str | None:
     """The path of a file in the practice, or None for anything that names this machine or is no path at all."""
     value = str(value or "")

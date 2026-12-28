@@ -25,6 +25,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from empirica.core.sources import outgoing
+
 #: Cortex's import cap per request.
 BATCH_SIZE = 500
 #: Cortex's accepted link relations; others stay local and are counted.
@@ -164,6 +166,10 @@ def _source_nodes(conn: sqlite3.Connection, project_id: str) -> list[dict]:
         if not str(data.get("source_url", "")).lower().startswith(("http://", "https://")):
             # source_url also holds local paths (file:///home/..., /home/...): an address on this machine stays here.
             data.pop("source_url", None)
+        for name, clean in (("title", outgoing.text), ("description", outgoing.text), ("source_url", outgoing.address)):
+            said = clean(data.pop(name, None))
+            if said:
+                data[name] = said
         raw_visibility = (values.get("visibility") or "local").lower()
         data["visibility"] = VISIBILITY.get(raw_visibility, "project")
         out.append(
@@ -353,5 +359,5 @@ def practice_of(root: str) -> dict[str, Any] | None:
         "name": name,
         "project_id": project_id,
         "path": root,
-        **({"repo_url": data["repo_url"]} if data.get("repo_url") else {}),
+        **({"repo_url": outgoing.remote(data["repo_url"])} if data.get("repo_url") else {}),
     }

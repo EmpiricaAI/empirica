@@ -87,7 +87,9 @@ def _read_git_remote(project_path: Path) -> str | None:
         return None
     if result.returncode != 0:
         return None
-    raw = result.stdout.strip()
+    from empirica.core.sources import outgoing
+
+    raw = outgoing.remote(result.stdout.strip())
     if not raw:
         return None
     # Normalize ssh-form to https-form (mirrors projects_commands._normalize_remote_url)

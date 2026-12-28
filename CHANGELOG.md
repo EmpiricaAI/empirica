@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- What core tells Cortex about a source or a practice carries no sign-in any more. An address like `https://name:password@host` in a shared source's address, title or description, a token in its query, and the token some people keep in the address of a git remote were sent as they stood, also by earlier versions. If you use such an address, change that password or token. An access key that is part of the path, as in a webhook address, is not recognised: do not share such a source.
+
 ### Added
 
 - A shared or public source tells Cortex its place: a web page by its address, a file by its repository's remotes and its path. With it Cortex can show one source where several practices registered the same one, to whoever may read them. Local sources tell nothing.

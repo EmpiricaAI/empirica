@@ -153,8 +153,13 @@ def _upload(args, item: dict, cortex_url: str, bearer: str, *, notify: bool = Tr
         return None, {"ok": False, "error": body, "hint": _MISSING_TEXT.get(body, body)}
     data, mime, title = body
     from empirica.cli.command_handlers.sources_reconcile_commands import _upload_timeout
+    from empirica.core.sources import outgoing
 
-    headers = {"Content-Type": mime, "X-Show-Title": quote(title, safe=""), "X-Show-Local-Id": item["id"]}
+    headers = {
+        "Content-Type": mime,
+        "X-Show-Title": quote(outgoing.text(title) or "", safe=""),
+        "X-Show-Local-Id": item["id"],
+    }
     if not notify:
         headers["X-Show-Notify"] = "0"
     if getattr(args, "practice", None):

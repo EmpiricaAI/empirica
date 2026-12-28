@@ -28,6 +28,7 @@ import yaml
 
 from empirica.cli.cli_utils import handle_cli_error
 from empirica.core.cortex_capability import annotate_unavailable
+from empirica.core.sources import outgoing
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +174,7 @@ def _normalize_remote_url(raw: str) -> str | None:
         return f"https://{host}/{path}"
     m = _HTTPS_REMOTE_RE.match(raw)
     if m:
-        return m.group(1)
+        return outgoing.remote(m.group(1))
     return None
 
 
@@ -197,8 +198,7 @@ def _read_git_remote_raw(project_path: Path) -> str | None:
         return None
     if result.returncode != 0:
         return None
-    raw = result.stdout.strip()
-    return raw or None
+    return outgoing.remote(result.stdout.strip()) or None
 
 
 # ── Manifest building ───────────────────────────────────────────────────
@@ -1323,7 +1323,7 @@ def _single_register_payload(
         "display_name": name,
     }
     if repo_url:
-        payload["repo_url"] = repo_url
+        payload["repo_url"] = outgoing.remote(repo_url)
     if force_metadata_update:
         payload["force_metadata_update"] = True
     if provides_domains is not None:
@@ -1347,7 +1347,7 @@ def _register_payload(project: dict[str, Any], force_metadata_update: bool) -> d
         # a later single register of the same practice met its own minted id as a 409 slug_taken (1.16.0 sweep).
         payload["project_id"] = own_id
     if project.get("repo_url"):
-        payload["repo_url"] = project["repo_url"]
+        payload["repo_url"] = outgoing.remote(project["repo_url"])
     if project.get("name"):
         payload["display_name"] = project["name"]
     if force_metadata_update:
@@ -2723,7 +2723,7 @@ def _git_remote_for_path(project_path: Path) -> str | None:
             timeout=5,
         )
         url = result.stdout.strip()
-        return url if (result.returncode == 0 and url) else None
+        return outgoing.remote(url) if (result.returncode == 0 and url) else None
     except Exception:
         return None
 

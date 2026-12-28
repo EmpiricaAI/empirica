@@ -1313,6 +1313,8 @@ def _propose_matches(
 ) -> list[dict]:
     """Pair local rows with catalogue rows by content_hash. Rows whose id
     already equals the catalogue id are reconciled — skip."""
+    from empirica.core.sources import outgoing
+
     proposed = []
     for row in rows:
         cand = candidates.get(row["content_hash"] or "")
@@ -1323,7 +1325,7 @@ def _propose_matches(
                 "local_uuid": row["id"],
                 "cortex_uuid": cand["id"],
                 "content_hash": row["content_hash"],
-                "canonical_path": row["canonical_path"],
+                "canonical_path": outgoing.path(row["canonical_path"]),
             }
         )
     return proposed

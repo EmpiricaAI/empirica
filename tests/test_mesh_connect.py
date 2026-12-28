@@ -334,7 +334,7 @@ def test_a_local_path_never_leaves_as_a_source_address(store):
     nodes, _ = mc.export_nodes(db.conn, PROJECT["project_id"], include_local=True)
     addresses = {n["data"]["title"]: n["data"].get("source_url") for n in nodes if n["type"] == "source"}
     assert addresses["https://example.test/paper"] == "https://example.test/paper"
-    assert addresses["file:///home/u/notes.md"] is None and addresses["/home/u/private/plan.pdf"] is None
+    assert addresses["notes.md"] is None and addresses["plan.pdf"] is None and "/home/u" not in str(nodes)
 
 
 def test_an_artifact_missing_a_field_cortex_requires_stays_local_instead_of_refusing_the_batch(store):

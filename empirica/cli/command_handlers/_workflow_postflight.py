@@ -2168,7 +2168,9 @@ def _run_postflight_cortex_sync(session_id, reasoning, resolved_project_path):
         if _meta.get("name"):
             _body["name"] = _meta["name"]
         if _meta.get("repo_url"):
-            _body["repo_url"] = _meta["repo_url"]
+            from empirica.core.sources import outgoing
+
+            _body["repo_url"] = outgoing.remote(_meta["repo_url"])
         _payload = json.dumps(_body).encode("utf-8")
 
         _req = urllib.request.Request(
