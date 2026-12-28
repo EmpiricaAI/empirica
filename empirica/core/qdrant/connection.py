@@ -554,6 +554,21 @@ def qdrant_search_client(project_id: str | None = None):
     return RestQdrant(local) if local else None
 
 
+def open_client(**where):
+    """A client for a vector server, without the library's own version check.
+
+    The check runs in a daemon thread on every connection and may print a warning. A command that ended while it held the output
+    crashed on the way out, after its work was done and answered (once in some hundred runs, 2026-12-28). It also asked the server
+    something at every command that nobody reads.
+    """
+    import inspect
+
+    QdrantClient, _, _, _ = _get_qdrant_imports()
+    if "check_compatibility" in inspect.signature(QdrantClient.__init__).parameters:  # older versions have neither
+        where.setdefault("check_compatibility", False)
+    return QdrantClient(**where)
+
+
 def _get_qdrant_client(
     qdrant_url: str | None = None,
     *,
@@ -582,11 +597,10 @@ def _get_qdrant_client(
     removed (#45) because it creates incompatible storage formats, causes
     lock conflicts with concurrent processes, and uses CWD-relative paths.
     """
-    QdrantClient, _, _, _ = _get_qdrant_imports()
 
     # Priority 1: Per-request URL (cortex per-org routing, explicit)
     if qdrant_url:
-        return QdrantClient(url=qdrant_url)
+        return open_client(url=qdrant_url)
 
     # Priority 2: Resolver hook (per-org routing via project_id lookup).
     # Cortex on startup installs ``resolve_qdrant_url`` from
@@ -602,17 +616,17 @@ def _get_qdrant_client(
             )
             resolved = None
         if resolved:
-            return QdrantClient(url=resolved)
+            return open_client(url=resolved)
 
     # Priority 3: Module default from env
     url = os.getenv("EMPIRICA_QDRANT_URL")
     if url:
-        return QdrantClient(url=url)
+        return open_client(url=url)
 
     # Priority 4: Check if Qdrant server is running on localhost:6333 (unless this process's vectors belong to the local
     # server's store: its provider chose that model, goal 5b9aa623)
     if _pin.get("vectors"):
-        return QdrantClient(url=_pin["vectors"])
+        return open_client(url=_pin["vectors"])
     default_url = "http://localhost:6333"
     try:
         import urllib.request
@@ -620,14 +634,14 @@ def _get_qdrant_client(
         req = urllib.request.Request(f"{default_url}/collections", method="GET")
         with urllib.request.urlopen(req, timeout=1) as resp:
             if resp.status == 200:
-                return QdrantClient(url=default_url)
+                return open_client(url=default_url)
     except Exception:
         pass  # Server not available
 
     # Priority 5: the local server's embedded store, on a machine with no Cortex (goal db2cf3fa)
     local = local_server_service("vectors")
     if local:
-        return QdrantClient(url=local)
+        return open_client(url=local)
 
     # No Qdrant server available — skip gracefully
     logger.debug("Qdrant server not available. Start with: qdrant")

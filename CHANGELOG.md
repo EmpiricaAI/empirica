@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A command no longer crashes, very rarely, after it has done its work and answered: the vector library checked its server's version in the background, also when the command was already ending. Every command that uses the search index asks the server one thing less.
 - A source that is cited with `--cite` or named in `log-artifacts` survives a rebuild from the notes. Only `source-add` wrote a note for it.
 
 ## [1.20.9] - 2026-12-28

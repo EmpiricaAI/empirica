@@ -30,7 +30,6 @@ import logging
 from hashlib import sha256
 from typing import Any, ClassVar
 
-from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from empirica.core.persona.signing_persona import SigningPersona
@@ -118,7 +117,9 @@ class PersonaRegistry:
             if client is not None:
                 self.client = client
             elif qdrant_host:
-                self.client = QdrantClient(host=qdrant_host, port=qdrant_port, prefer_grpc=prefer_grpc)
+                from empirica.core.qdrant.connection import open_client
+
+                self.client = open_client(host=qdrant_host, port=qdrant_port, prefer_grpc=prefer_grpc)
             else:
                 from empirica.core.qdrant import connection
 
