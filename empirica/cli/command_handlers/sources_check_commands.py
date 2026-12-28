@@ -933,12 +933,12 @@ def _merge_copies(apply: bool, output_format: str) -> int:
         report, failed = [], []
         shown = ("id", "title", "visibility", "citations")
         for group in groups:
-            keep, ready = group["keep"], apply and not group["sharing_differs"]
+            keep, ready = group["keep"], apply and not group["wait"]
             entry = {
                 "address": keep["source_url"] or keep["canonical_path"],
                 "keep": {k: keep[k] for k in shown},
                 "copies": [{k: r[k] for k in shown} for r in group["copies"]],
-                "sharing_differs": group["sharing_differs"],
+                "wait": group["wait"],
                 "merged": ready,
             }
             report.append(entry)
@@ -982,10 +982,8 @@ def _merge_copies(apply: bool, output_format: str) -> int:
             print(
                 f"    {word:7} {row['id'][:8]}  {row['visibility'] or 'local'}, cited {row['citations']}x, {row['title'][:60]}"
             )
-        if entry["sharing_differs"]:
-            print(
-                "    not merged: they are shared differently. Give them one visibility (update-artifacts), then merge."
-            )
+        if entry["wait"]:
+            print(f"    not merged: {entry['wait']}.")
     for line in failed:
         print(f"  not merged: {line}")
     if not apply:

@@ -188,7 +188,9 @@ def test_an_archived_source_is_not_brought_back(lab):
 
 def test_copies_are_merged_with_their_citations_and_nothing_is_deleted(lab):
     practice, say, rows, tail, _ = lab
-    keep = say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
+    keep = say("source-add", "--title", "Guide", "--path", str(practice / "docs" / "guide.md"), "--noetic", *tail)[
+        "source_id"
+    ]
     store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
     names = [r[1] for r in store.execute("PRAGMA table_info(epistemic_sources)")]
     both = say("finding-log", "--finding", "cites both", "--source", keep, *tail)["finding_id"]
@@ -242,7 +244,11 @@ def test_copies_shared_differently_wait_for_a_person(lab):
     first = say("source-add", "--title", "Guide", "--path", "docs/guide.md", "--noetic", *tail)["source_id"]
     _copy(practice, first, visibility="shared")
     seen = say("sources-check", "--merge", "--apply", "--output", "json")
-    assert (seen["groups"][0]["sharing_differs"], seen["groups"][0]["merged"], len(rows())) == (True, False, 2)
+    assert ("shared differently" in seen["groups"][0]["wait"], seen["groups"][0]["merged"], len(rows())) == (
+        True,
+        False,
+        2,
+    )
 
 
 def test_the_oldest_is_kept_with_what_was_said_only_about_the_copy(lab):
@@ -526,6 +532,7 @@ def test_a_path_outside_the_practice_stays_on_this_machine(lab):
 
 
 def test_a_source_from_a_note_of_an_older_version_is_known_again(lab):
+    from empirica.core.canonical.empirica_git import graph_note_export
     from empirica.core.canonical.empirica_git.source_store import GitSourceStore
 
     practice, say, rows, tail, _ = lab
@@ -548,7 +555,8 @@ def test_a_source_from_a_note_of_an_older_version_is_known_again(lab):
         "ai_id",
         "created_at",
     )
-    assert notes.store_source(**{k: note[k] for k in kept})
+    older = {k: note[k] for k in kept} | {"doc_path": str(practice / "docs" / "guide.md")}
+    assert graph_note_export._write_note(str(practice), f"empirica/sources/{first}", older)
     store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
     store.execute("DELETE FROM epistemic_sources")
     store.commit()
@@ -613,3 +621,39 @@ def test_looking_for_many_documents_takes_no_time(tmp_path):
         assert find_source(db.conn, f"new{n}.md", tmp_path) is None
     assert time.perf_counter() - began < 2
     db.close()
+
+
+def test_copies_an_older_version_may_have_mixed_up_wait_for_a_person(lab):
+    """Before 1.20.9 plan.md typed in docs/ was noted as the one at the root."""
+    practice, say, rows, tail, _ = lab
+    (practice / "plan.md").write_text("root")
+    first = say("source-add", "--title", "Root plan", "--path", "plan.md", "--noetic", *tail)["source_id"]
+    _copy(practice, first, title="Docs plan", content_hash="sha256:other")
+    (group,) = say("sources-check", "--merge", "--apply", "--output", "json")["groups"]
+    assert "content differs" in group["wait"] and not group["merged"] and len(rows()) == 2
+
+
+def test_what_is_added_without_asking_to_share_stays_out_of_a_shared_source(lab):
+    _practice, say, rows, tail, _ = lab
+    path = ("--path", "docs/guide.md", "--noetic")
+    say("source-add", "--title", "Guide", *path, "--visibility", "shared", *tail)
+    done = say(
+        "source-add", "--title", "Guide", *path, "--description", "private", "--url", "https://e.example.org/p", *tail
+    )
+    (row,) = rows()
+    assert (row["description"], row["source_url"]) == (None, "docs/guide.md") and "not added" in done["message"]
+
+
+def test_a_source_a_former_default_marked_shared_shows_the_title_given_when_it_is_first_shared(lab):
+    practice, say, rows, tail, _ = lab
+    path = ("--path", "docs/guide.md", "--noetic")
+    say("source-add", "--title", "Client Y shortlist", *path, *tail)
+    store = sqlite3.connect(practice / ".empirica" / "sessions" / "sessions.db")
+    store.execute("UPDATE epistemic_sources SET visibility = 'shared'")
+    store.commit()
+    say("source-add", "--title", "Vendor list", *path, "--visibility", "shared", *tail)
+    assert [r["title"] for r in rows()] == ["Vendor list"]
+
+
+def test_files_on_two_servers_are_two():
+    assert not same("file://alpha/share/x.md", "file://beta/share/x.md")

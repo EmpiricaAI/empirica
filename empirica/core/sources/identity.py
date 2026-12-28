@@ -64,6 +64,8 @@ def place_of(address: str | None, root: Path | None) -> tuple[str, str] | None:
         return None
     if not is_path(address):
         return "uri", address.rstrip("/")
+    if re.match(r"file://(?!localhost/)[^/]", address, re.IGNORECASE):
+        return "uri", address.rstrip("/")  # on a file server: two servers can have the same path
     from empirica.core.source_view import _local_path
 
     path = Path(_local_path(address)).expanduser()
@@ -165,16 +167,28 @@ def register_again(
     added; its title and description stay, except when it is shared now: then others see what was written for them, not what was noted
     in private. ``{"content_changed", "widened_to", "title", "added"}``."""
     out: dict = {"content_changed": False, "widened_to": None, "title": source["title"], "added": []}
-    wider = _TIER.get(share_as or "local", 0) > _TIER.get(source["visibility"] or "local", 0)
+    asked, now = _TIER.get(share_as or "local", 0), _TIER.get(source["visibility"] or "local", 0)
+    wider = asked > now
+    # The first time others see it, also when a former default marked it as shared and Cortex never got it.
+    shown = wider or bool(asked and not source["cortex_uuid"])
+    # Text and address given without asking to share are private: on a source others see they are not added.
+    may_add = bool(asked) or not now
     said = said or {}
     new: dict = {}
-    if said.get("title") and wider:
+    if said.get("title") and shown:
         new["title"] = out["title"] = said["title"]
-    if said.get("description") and (wider or not source["description"]):
+    if said.get("description") and may_add and (shown or not source["description"]):
         new["description"] = said["description"]
-    if wider and source["description"] and not said.get("description"):
+    if shown and source["description"] and not said.get("description"):
         new["description"] = None
-    if web_page(said.get("source_url") or "") and is_path(source["source_url"]) and source["canonical_path"]:
+    if not may_add and (said.get("description") or web_page(said.get("source_url") or "")):
+        out["kept_out"] = "it is shared already: what is new was not added. With --visibility it is"
+    if (
+        may_add
+        and web_page(said.get("source_url") or "")
+        and is_path(source["source_url"])
+        and source["canonical_path"]
+    ):
         new["source_url"] = said["source_url"]
         new["source_metadata"] = _as_file(source)
     if said.get("praxic") and source["epistemic_layer"] != "praxic":
@@ -223,10 +237,19 @@ def log_event(conn, source_id: str, event: dict) -> None:
     conn.execute("UPDATE epistemic_sources SET lifecycle_audit_log = ? WHERE id = ?", (json.dumps(log), source_id))
 
 
+def _why_wait(rows: list[dict]) -> str | None:
+    if len({row["visibility"] or "local" for row in rows}) > 1:
+        return "they are shared differently. Give them one visibility (update-artifacts), then merge"
+    # Before 1.20.9 a name typed in a subfolder was noted as the file of that name at the root. Two contents may be two files then.
+    short = [row for row in rows if row["source_url"] and row["source_url"] == row["canonical_path"]]
+    if short and len({row["content_hash"] for row in rows if row["content_hash"]}) > 1:
+        return "their content differs, and an older version may have noted another file of that name. Archive the copy yourself if not"
+    return None
+
+
 def copies(conn, root: Path | None) -> list[dict]:
-    """The sources registered more than once: ``{"keep": row, "copies": [rows], "sharing_differs": bool}``. The oldest is kept, so two
-    machines that both merge keep the same one. Where the copies are shared differently a person decides first: merging would share
-    one further or take it back."""
+    """The sources registered more than once: ``{"keep": row, "copies": [rows], "wait": reason or None}``. The oldest is kept, so two
+    machines that both merge keep the same one. With a reason to ``wait`` a person decides first."""
     groups: dict[tuple[str, str], list[dict]] = {}
     for row in _live(conn):
         place = place_of_source(row, root)
@@ -240,8 +263,7 @@ def copies(conn, root: Path | None) -> list[dict]:
         rows.sort(key=_age)
         for row in rows:
             row["citations"] = cited.get(row["id"], 0)
-        differs = len({row["visibility"] or "local" for row in rows}) > 1
-        out.append({"keep": rows[0], "copies": rows[1:], "sharing_differs": differs})
+        out.append({"keep": rows[0], "copies": rows[1:], "wait": _why_wait(rows)})
     return out
 
 

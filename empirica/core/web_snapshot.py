@@ -47,7 +47,7 @@ def _get(url: str, timeout: float) -> tuple[int, str, bytes, str]:
 
 #: Query keys that carry a credential: an address holding one is not public, whatever its host (1.18.2 sweep).
 _SECRET_KEYS = re.compile(
-    r"(?:^|[?&;])(?:[a-z0-9_-]*(?:token|secret|password|signature|api[-_]?key)|key|auth|sig|code|session|"
+    r"(?:^|[?&;])(?:[a-z0-9_-]*(?:token|secret|password|signature|api[-_]?key)|key|auth|sig|code|session|pwd|pass|jwt|rlkey|"
     r"x-amz-[a-z-]+|x-goog-[a-z-]+)=",
     re.IGNORECASE,
 )  # third pass: refresh_token, client_secret, X-Api-Key, private_token, ';'-separated
@@ -92,7 +92,9 @@ def is_public_url(url: str) -> bool:
         return ip.is_global  # covers loopback, private, link-local and carrier-grade NAT (100.64/10)
     return not (
         "." not in host
-        or host.rsplit(".", 1)[-1] in ("local", "internal", "lan", "corp", "home", "localhost", "intranet")
+        or host.rsplit(".", 1)[-1]
+        in ("local", "internal", "lan", "corp", "home", "localhost", "intranet", "localdomain", "test")
+        or host.endswith(("fritz.box", "home.arpa"))
     )
 
 

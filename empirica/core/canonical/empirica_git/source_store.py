@@ -90,8 +90,8 @@ class GitSourceStore:
                 "created_at": created_at or datetime.now(timezone.utc).isoformat(),
                 "title": title,
                 "source_type": source_type,
-                "source_url": source_url,
-                "doc_path": doc_path,
+                "source_url": note_path(source_url, self.workspace_root),
+                "doc_path": note_path(doc_path, self.workspace_root),
                 "description": description,
                 "confidence": confidence,
                 "direction": direction,
@@ -214,6 +214,20 @@ def note_place(row: dict) -> dict:
     names = ("canonical_path", "content_hash", "size_bytes", "mime_type")
     path = row.get("canonical_path")
     return {k: row.get(k) for k in names} if path and _inside(path) else {}
+
+
+def note_path(typed: str | None, root) -> str | None:
+    """A path for the note: one inside the practice from its top folder, so that it says nothing of the folders above."""
+    from pathlib import Path
+
+    try:
+        return (
+            Path(str(typed)).relative_to(root).as_posix()
+            if typed and root and Path(str(typed)).is_absolute()
+            else typed
+        )
+    except ValueError:
+        return typed
 
 
 def _inside(path) -> bool:

@@ -3179,6 +3179,8 @@ def _source_registered_again(
         message += f"; it is now {changed['widened_to']}"
     if changed["added"]:
         message += f"; new: {', '.join(changed['added'])}"
+    if changed.get("kept_out"):
+        message += f"; {changed['kept_out']}"
     if said["title"] and said["title"] != known["title"]:
         message += f'; its title stays "{known["title"]}"'
     if output_format == "json":
@@ -3414,11 +3416,6 @@ def _registered_uuid(result: dict, source_id: str) -> str:
     return str(result.get("uuid") or source_id)
 
 
-def _without_sign_in(url: str) -> str:
-    """A web address without ``user:password@``, which is this person's and nobody else's."""
-    return re.sub(r"^([a-zA-Z][a-zA-Z0-9+.\-]*://)[^/?#]*@", r"\1", url)
-
-
 def _places_of(url: str | None, identity: dict | None) -> list[str]:
     try:
         from empirica.core.sources.canonical_path import resolve
@@ -3459,6 +3456,8 @@ def _register_source_in_cortex(
     import urllib.error
     import urllib.request
 
+    from empirica.core.sources import outgoing
+
     payload = {
         "posted_uuid": source_id,
         "project_id": project_id,
@@ -3469,7 +3468,7 @@ def _register_source_in_cortex(
     # The address and description (audit 2026-12-04): without them a URL source never opened on the phone and Cortex's
     # same-address match never fired. Cortex ignores fields it does not read, so these are safe to send.
     if url:
-        payload["url"] = _without_sign_in(url)
+        payload["url"] = url
     if description:
         payload["description"] = description
     place = _places_of(address or url, identity)
@@ -3490,7 +3489,7 @@ def _register_source_in_cortex(
             payload[k] = v
     req = urllib.request.Request(
         f"{cortex_url}/v1/sources/register",
-        data=json.dumps(payload).encode("utf-8"),
+        data=json.dumps(outgoing.registration(payload)).encode("utf-8"),
         method="POST",
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
     )

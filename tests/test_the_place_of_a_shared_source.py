@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from empirica.core.sources import outgoing
 from empirica.core.sources.place import of_address, places, repository
 
 
@@ -28,6 +29,8 @@ def test_every_spelling_of_a_remote_is_one_repository(remote):
         "gcrypt::rsync://me:s3cret@backup.example.org/lab", "nas:/home/david/repos/lab.git", "nas.example.org:/home/david/lab.git",
         "ssh://nas.example.org/home/david/repos/lab.git", "me@nas.example.org:home/david/lab.git", "me@nas.example.org:~/lab.git",
         "http://localhost:3000/david/notes.git", "http://192.168.1.4/david/notes", "git@forge.local:o/r.git", "https://h.example.org/o/r?token=1",
+        "ssh://me@nas.example.org/volume2/david/clients.git", "me@nas.example.org:david/clients.git", "ssh://git@forge.example.org:2222/o/r",
+        "git@github.com-acme:o/r.git", "http://nas.fritz.box/o/r", "https://h.localdomain/o/r",
         "ext::sh -c x", "https://h.example.org/../o/r",
     ],
 )  # fmt: skip
@@ -155,8 +158,56 @@ def test_a_name_with_brackets_is_that_file(clone):
     assert places(None, root / "Notes [v2].md") == ["repo:github.com/o/r:Notes [v2].md"]
 
 
-def test_the_address_sent_beside_it_has_no_sign_in():
-    from empirica.cli.command_handlers.artifact_log_commands import _without_sign_in
+# --- the gate everything to Cortex's register passes (an independent review saw each of these leave the machine)
 
-    assert _without_sign_in("https://me:pw@e.example.org/p?q=a@b") == "https://e.example.org/p?q=a@b"
-    assert _without_sign_in("https://e.example.org/@me") == "https://e.example.org/@me"
+
+@pytest.mark.parametrize(
+    ("said", "sent"),
+    [
+        ("https://me:pw@wiki.example.org/x?token=s3cret", "https://wiki.example.org/x"), ("me:pw@db2.example.org", "db2.example.org"),
+        ("Pricing (https://a.example.org/p?jwt=abc) of June", "Pricing (https://a.example.org/p) of June"),
+        ("postgres://me:pw@db.example.org/x", "postgres://db.example.org/x"),
+        ("Meeting 10:30 with ann@example.org", "Meeting 10:30 with ann@example.org"), ("https://a.example.org/p?id=2", "https://a.example.org/p?id=2"),
+    ],
+)  # fmt: skip
+def test_a_title_holds_no_sign_in_and_no_token(said, sent):
+    assert outgoing.text(said) == sent
+
+
+@pytest.mark.parametrize(
+    ("said", "sent"),
+    [
+        ("https://me:pw@e.example.org/p?q=a@b", "https://e.example.org/p?q=a@b"), ("https://e.example.org/@me", "https://e.example.org/@me"),
+        ("https://e.example.org/p?a=1&pwd=x", None), ("https://e.example.org/p#access_token=t", None), ("http://10.0.0.5/wiki", "http://10.0.0.5/wiki"),
+    ],
+)  # fmt: skip
+def test_an_address_holds_no_sign_in_and_with_a_token_it_stays(said, sent):
+    assert outgoing.address(said) == sent
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "/home/me/x.md",
+        "~/x.md",
+        "C:\\\\Users\\\\me\\\\x.md",
+        "C:/Users/me/x.md",
+        "../x.md",
+        "postgres:/me:pw@db.example/x",
+        "jdbc:postgresql:/me:pw@db/x",
+        "me:pw@db.example/x",
+        "file:/home/me/x.md",
+        "",
+    ],
+)
+def test_only_a_path_in_the_practice_travels(value):
+    assert outgoing.path(value) is None
+
+
+def test_a_path_in_the_practice_travels():
+    for value in ("docs/guide.md", "RFC:12.md", "a b/[v2].md", "docs/@scope/x.md"):
+        assert outgoing.path(value) == value
+    assert outgoing.registration({"title": "", "canonical_path": "/x", "size_bytes": 1}) == {
+        "title": "",
+        "size_bytes": 1,
+    }

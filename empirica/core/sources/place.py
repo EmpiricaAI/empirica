@@ -24,7 +24,9 @@ from empirica.core.sources.identity import is_snapshot, web_page
 from empirica.core.web_snapshot import is_public_url
 
 #: git@host:owner/name, the short form of an ssh address.
-_SHORT = re.compile(r"^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+):([^/:~\\\s][^:\s]*)$")
+_SHORT = re.compile(r"^(?:git@)?([A-Za-z0-9.-]+):([^/:~\\\s][^:\s]*)$")
+#: Ends in a name of the internet. ``github.com-work`` is an alias from somebody's ssh settings.
+_HOST = re.compile(r"\.[A-Za-z]{2,}$")
 _OWNER_AND_NAME = re.compile(r"^[\w.-]+(/[\w.-]+){1,5}$")
 #: First folders of a path on a server's disk, as ``ssh://nas.example/home/me/x.git`` has one.
 _DISK = {"home", "users", "root", "srv", "var", "mnt", "media", "opt", "tmp", "volume1", "volumes", "data"}
@@ -44,7 +46,11 @@ def repository(remote: str) -> str | None:
         web = remote.lower().startswith("http")
         if parts.query or parts.fragment:
             return None
-        named = f"{host}:{port}" if web and port not in (None, 80, 443) else host  # two servers on one host are two
+        if not web and (parts.username not in (None, "git") or port not in (None, 22, 9418)):
+            return (
+                None  # a person's own account is a disk; another port is another server, which the name could not say
+            )
+        named = f"{host}:{port}" if web and port not in (None, 80, 443) else host
         disk = not web
     else:
         short = _SHORT.match(remote)
@@ -53,7 +59,12 @@ def repository(remote: str) -> str | None:
         host, path = short.groups()
         named, disk = host, True
     path = path.rstrip("/").removesuffix(".git").rstrip("/")
-    if not _OWNER_AND_NAME.match(path) or ".." in path.split("/") or not is_public_url(f"https://{host}/"):
+    if (
+        not _OWNER_AND_NAME.match(path)
+        or ".." in path.split("/")
+        or not _HOST.search(host)
+        or not is_public_url(f"https://{host}/")
+    ):
         return None
     if disk and path.split("/")[0].lower() in _DISK:
         return None
