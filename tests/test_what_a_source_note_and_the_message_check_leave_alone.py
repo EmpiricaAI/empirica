@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import time
 
 import pytest
@@ -25,6 +26,8 @@ KEY = "abcd1234" * 5
         "mid:CAF123@mail.gmail.com",
         "record:ann@corp.org",
         "docs/q;code=7.md, R&D; C# and AT&T;",
+        "npm:react@10.5/hooks and user:group@host/path",
+        "the ?code= parameter, GET /cb?code=<code>&state=x",
         "why a? and b; c & d # e",
         "see https://h.org/doc?id=43&page=2 and ssh://git@h.org/a/b",
     ],
@@ -38,7 +41,7 @@ def test_two_pages_stay_two_when_a_token_is_left_out():
     assert (a, b) == ("https://h.org/doc?id=43", "https://h.org/doc?id=44")
 
 
-@pytest.mark.parametrize("start", ["https://", "ftp://", "git+https://", ""])
+@pytest.mark.parametrize("start", ["https://", "git+https://", ""])
 def test_no_address_in_a_note_holds_a_password(start):
     assert outgoing.note_address(f"{start}me:pw12345@h.org/x") == f"{start}h.org/x"
     assert "s3cret" not in (outgoing.note_address(f"{start}h.org/x?token=s3cret") or "")
@@ -121,6 +124,12 @@ def test_an_address_without_a_secret_stays_letter_for_letter(address):
         ("https://h.org/go?next=https%3A%2F%2Fme%3As3cret%40h2.org", "https://h.org/go"),
         ("https://s3cret@h.org/a", "https://h.org/a"),
         ("y?token=s3cret", "y"),
+        ("ftp://ann@corp.org:s3cret@h.org/x", "ftp://ann@corp.org@h.org/x"),
+        ("ftp://bob:s3cret@h.org/x", "ftp://bob@h.org/x"),
+        ("git+https://s3cret@h.org/x", "git+https://h.org/x"),
+        ("https://h.org/l?filter[a]=1&key=s3cret", "https://h.org/l?filter[a]=1"),
+        ("https://h.org/l?f=(a)&sig=s3cret", "https://h.org/l?f=(a)"),
+        ("me:s3cret@h.org/x", "h.org/x"),
         ("p;token=s3cret", "p"),
     ],
 )
@@ -135,3 +144,48 @@ def test_cleaning_a_long_text_stays_fast(unit):
     began = time.perf_counter()
     outgoing.note_text(text)
     assert time.perf_counter() - began < 5
+
+
+def _an_address(r: random.Random, secret: str = "") -> str:
+    """After the reviewer's generator of 2026-12-29: an address of any kind, with the secret in one of four places."""
+
+    def word() -> str:
+        return "".join(r.choice("abcxyz019-_.~") for _ in range(r.randint(1, 6)))
+
+    scheme = r.choice(["https", "http", "HTTPS", "ftp", "ssh", "abfss", "git+https", "redis", "postgres", "wss"])
+    web = scheme.lower().endswith(("http", "https"))
+    who = "" if web or r.random() < 0.6 else word().replace(".", "") + "@"
+    host = r.choice(["h.org", "h2.org:8443", "10.0.0.4", "[2001:db8::1]", "localhost"])
+    path = "".join(
+        "/" + r.choice([word(), "@" + word(), f"{word()}:{word()}", f"{word()}@{word()}", ""])
+        for _ in range(r.randint(0, 3))
+    )
+    names = ["id", "page", "q", "f[a]", "x-y", "lang", "tokens", "keyboard", "author"]
+    parts = [
+        r.choice(names) + r.choice(["", "=", f"={word()}", f"={word()}/{word()}", "=(a)"])
+        for _ in range(r.randint(0, 3))
+    ]
+    fragment = r.choice(["", "", "#part", "#/doc/4", "#a=b"])
+    where = r.choice(["name", "token", "parameter", "fragment"]) if secret else ""
+    if where == "name" or (where == "token" and web):
+        who = (r.choice(["me", "ann@corp.org", "", "x.y"]) + ":" if where == "name" else "") + secret + "@"
+    elif where in ("token", "parameter"):
+        name = r.choice(["token", "key", "sig", "access_token", "api_key", "password", "X-Amz-Signature", "code"])
+        parts.insert(r.randint(0, len(parts)), f"{name}={secret}")
+    elif where == "fragment":
+        fragment = "#" + r.choice(["access_token", "token", "/r?key", "x=1&sig"]) + "=" + secret
+    query = "?" + r.choice("&&;").join(parts) if parts else ""
+    return f"{scheme}://{who}{host}{path}{query}{fragment}"
+
+
+def test_random_addresses_lose_their_secret_and_nothing_else():
+    r, secret = random.Random(7), "Zq9SECRETx"  # noqa: S311 - a repeatable test, no key
+    frames = ["see {} today", "({})", "[a]({}), b", "{}.", "`{}`", "'{}';", "url={}", "**{}**"]
+    for _ in range(8_000):
+        plain, frame = _an_address(r), r.choice(frames)
+        assert outgoing.note_address(plain) == plain
+        assert outgoing.note_text(frame.format(plain)) == frame.format(plain)
+        told = _an_address(r, secret)
+        clean = outgoing.note_address(told) or ""
+        assert secret not in clean and outgoing.note_address(clean) == clean, told
+        assert secret not in (outgoing.note_text(frame.format(told)) or ""), frame.format(told)

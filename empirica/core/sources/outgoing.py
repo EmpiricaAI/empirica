@@ -44,16 +44,18 @@ def address(value: str | None) -> str | None:
     return None if _holds_a_token(clean) else clean
 
 
-#: ``name:password@`` in an address of any kind; a name alone (a user, a container) stays, and so does an image before its digest.
-_NAME_AND_PASSWORD = re.compile(r"(://)[^/?#\s:@]*:[^/?#\s]*@(?!sha\d+:)")
+#: The password in ``name:password@``; the name stays (a user, a container, an e-mail address), and so does an image before its digest.
+_PASSWORD = re.compile(r"(://[^/?#\s:]*):[^/?#\s\\]*(@)(?!sha\d+:)")
 #: In a web address whatever stands before the @ signs somebody in.
-_WEB_SIGN_IN = re.compile(r"^(https?://)[^/?#\s]*@", re.IGNORECASE)
-#: Without a scheme only where a host and a path follow: ``record:ann@corp.org`` and ``C:\\Users\\ann@corp`` sign nobody in.
-_BARE_SIGN_IN = re.compile(r"^(?!mailto:)[^\s/@:\\]+:[^\s/@\\]+@(?=[\w.-]+(?::\d+)?/)")
+_WEB_SIGN_IN = re.compile(r"(https?://)[^/?#\s]*@", re.IGNORECASE)
+#: Without a scheme only where a host and a path follow: ``record:ann@corp.org``, ``npm:react@10.5/hooks`` and ``C:\\Users\\ann@corp`` sign nobody in.
+_BARE_SIGN_IN = re.compile(
+    r"^(?!mailto:)[^\s/@:\\]+:[^\s/@\\]+@(?=(?:(?:[\w-]+\.)+[a-zA-Z]{2,}|\d+(?:\.\d+){3})(?::\d+)?/)"
+)
 _PLAINLY_A_TOKEN = re.compile(
     r"[#;&][\w-]*(?:token|secret|password|signature|credentials?|api[-_]?key)=", re.IGNORECASE
 )
-_WORD = re.compile(r"[^\s\"'<>()\[\]]+")
+_WORD = re.compile(r"[^\s\"'<>()]+")
 
 
 def note_text(value: str | None) -> str | None:
@@ -64,7 +66,7 @@ def note_text(value: str | None) -> str | None:
 
     def word(found: re.Match) -> str:
         whole = found.group()
-        if "://" not in whole and not set("?#;&") & set(whole):
+        if "://" not in whole and not set("?#;&@") & set(whole):
             return whole
         end = len(whole.rstrip(".,;:!"))
         return (note_address(whole[:end]) or "") + whole[end:]
@@ -80,10 +82,11 @@ def note_address(value: str | None) -> str | None:
     if not value:
         return value
     if "://" in value:
-        value = _WEB_SIGN_IN.sub(r"\1", _NAME_AND_PASSWORD.sub(r"\1", value))
+        value = _PASSWORD.sub(r"\1\2", _WEB_SIGN_IN.sub(r"\1", value))
     else:
         value = _BARE_SIGN_IN.sub("", value)
-        if "?" not in value and not _PLAINLY_A_TOKEN.search(value):  # a file may be called ``q;code=7.md``
+        # A file may be called ``q;code=7.md``; what begins with a mark is the rest of an address with a bracket in it.
+        if "?" not in value and value[:1] not in set("#;&") and not _PLAINLY_A_TOKEN.search(value):
             return value
     base, *rest = re.split(r"([?#;&])", value)
     out, opened = base, ""  # opened: a ? or # whose first parameter was left out; the next one takes its place
@@ -100,10 +103,10 @@ def _token_in(piece: str) -> bool:
     """Whether a parameter is a token, or an address that holds one, however often it was encoded."""
     from urllib.parse import unquote
 
+    if not piece.partition("=")[2].strip("*`|,.:!"):  # ``?code=`` is a word about a parameter
+        return False
     for _ in range(3):
-        if any(_SECRET_KEYS.search(f"?{part}") for part in re.split(r"[?#;&]", piece)) or _NAME_AND_PASSWORD.search(
-            piece
-        ):
+        if any(_SECRET_KEYS.search(f"?{part}") for part in re.split(r"[?#;&]", piece)) or _PASSWORD.search(piece):
             return True
         piece = unquote(piece)
     return False
