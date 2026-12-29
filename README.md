@@ -452,7 +452,7 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 ## What's New in 1.20.10
 
 - **No usage data is collected through a library we load.** `onnxruntime` collected a device id, your hardware and the path of the program, with your user name in it, at every command that uses the search index. Empirica switches that off.
-- **A key inside an address is refused in messages.** A message to another practice with `https://name:key@host` in it is stopped before it is sent, as one with a Cortex key always was.
+- **A key inside an address is refused in messages.** A message to another practice with `https://name:key@host` in it is refused by a server that runs this version, as one with a Cortex key always was.
 - **Sources you cite survive a rebuild, and finished commands end cleanly.** A cited source gets its note at once, and a rare crash after a command had done its work is gone.
 
 All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).

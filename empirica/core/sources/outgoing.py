@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from empirica.core.web_snapshot import _SECRET_KEYS
+from empirica.core.web_snapshot import _SECRET_KEYS, strip_secrets
 
 #: ``user:password@`` in an address, whatever stands in it (a user name can be an e-mail address), and at the start of a word.
 _SIGN_IN = re.compile(r"(://)[^/?#\s]*@|(?<![^\s\"'(<])[^\s/@:]+:[^\s/@]+@(?=[\w.-]+)")
@@ -42,6 +42,33 @@ def address(value: str | None) -> str | None:
         return None
     clean = _SIGN_IN.sub(lambda m: m.group(1) or "", value)
     return None if _holds_a_token(clean) else clean
+
+
+def note_text(value: str | None) -> str | None:
+    """A title or description for the practice's own notes: as it was written, except for what signs somebody in inside an address.
+
+    A rebuild writes the note back into the store, so what is cut here is lost: paths, image digests and mail addresses stay.
+    """
+    if not value or "://" not in value:
+        return value
+    return re.sub(r"[a-zA-Z][a-zA-Z0-9+.\-]{0,30}://[^\s\"'<>()]+", lambda m: note_address(m.group()) or "", value)
+
+
+def note_address(value: str | None) -> str | None:
+    """An address for the practice's own notes: without its sign-in and without the parameters that hold a token.
+
+    The other parameters stay, or two pages would become one source after a rebuild.
+    """
+    if not value:
+        return value
+    if "://" not in value:
+        clean = re.sub(r"^(?!mailto:)[^\s/@:]+:[^\s/@]+@(?!sha\d+:)", "", value)
+        return re.split(r"[?#;]", clean)[0] if _holds_a_token(clean) else clean
+    clean = re.sub(r"(://)(?!git@)[^/?#\s]*@", r"\1", value)
+    try:
+        return strip_secrets(clean) if _holds_a_token(clean) else clean
+    except ValueError:  # an address nobody can take apart: cut before the token
+        return re.split(r"[?#;]", clean)[0]
 
 
 def remote(value: str | None) -> str | None:

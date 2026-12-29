@@ -132,12 +132,14 @@ def test_redaction_reads_the_shared_table_and_scrubs_what_it_scrubbed_before():
         "cortex_api_key": r"\bctx_[A-Za-z0-9_\-]{8,}",
         "ntfy_token": r"\btk_[A-Za-z0-9]{20,}",
         "jwt": r"\beyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+",
-        "address_sign_in": r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/\s:@]+):([^/\s@]{4,})@",  # moved 2026-12-28
+        "address_sign_in": r"(://)([^/\s:@]+):([^/\s@]{4,})@",  # without the scheme since 2026-12-29: it took quadratic time
     }
     assert {name: rx.pattern for name, rx in leak_guard.LOOSE.items()} == before
     in_redaction = [rx for rx, _ in redaction._SHAPE_PATTERNS]
     for rx in leak_guard.LOOSE.values():
         assert any(r is rx for r in in_redaction), rx.pattern
+    for scheme in ("https", "git+https", "a" * 40):
+        assert redaction.redact_secrets(f"see {scheme}://me:hunter22@h.org") == f"see {scheme}://me:<redacted>@h.org"
     text = f"key {KEY} token {NTFY} jwt {JWT}"
     clean = redaction.redact_secrets(text)
     assert KEY not in clean and NTFY not in clean and JWT not in clean

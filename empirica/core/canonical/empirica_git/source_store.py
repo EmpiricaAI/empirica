@@ -91,14 +91,14 @@ class GitSourceStore:
                 "session_id": session_id,
                 "ai_id": ai_id,
                 "created_at": created_at or datetime.now(timezone.utc).isoformat(),
-                "title": outgoing.text(title),
+                "title": outgoing.note_text(title),
                 "source_type": source_type,
                 # The notes go to the git remote with a sync: no sign-in and no token in an address.
-                "source_url": outgoing.text(source_url)
-                if web_page(source_url or "")
+                "source_url": outgoing.note_address(source_url)
+                if web_page(source_url or "") or outgoing.note_address(source_url) != source_url
                 else note_path(source_url, self.workspace_root),
                 "doc_path": note_path(doc_path, self.workspace_root),
-                "description": outgoing.text(description),
+                "description": outgoing.note_text(description),
                 "confidence": confidence,
                 "direction": direction,
             }

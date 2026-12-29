@@ -48,15 +48,20 @@ SHAPES: dict[str, tuple[re.Pattern[str], re.Pattern[str]]] = {
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
         re.compile(r"\beyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+"),
     ),
+    # The scheme's length is bounded: unbounded, a long run of dotted text took time with the square of its length (100 KB, 34 s).
     "address_sign_in": (
         re.compile(
-            r"\b[a-zA-Z][a-zA-Z0-9+.\-]*://"
+            r"\b[a-zA-Z][a-zA-Z0-9+.\-]{0,30}://"
             r"(?:[^/\s:@<>${}*]*:(?=[^/\s@]*\d)(?=[^/\s@]*[A-Za-z])[A-Za-z0-9._~+%!\-]{8,}"
-            r"|(?=[^/\s:@]*\d)(?=[^/\s:@]*[A-Za-z])[A-Za-z0-9_\-]{20,})"
-            r"@(?!(?:localhost|127\.|\[::1\]|(?:[a-z0-9.\-]+\.)?(?:example(?:\.[a-z]+)?|invalid|test|localhost)(?=[:/\s\"'`)>,;]|$)))"
+            # A token in the place of the name, with nothing or GitHub's fixed word as its password. Only in a web address: a long
+            # name is a user in ssh:// and a container in abfss://.
+            r"|(?<=http://|ttps://)(?=[^/\s:@]*\d)(?=[^/\s:@]*[A-Za-z])[A-Za-z0-9_\-]{20,}(?::(?:x-oauth-basic)?)?)"
+            r"@(?!sha(?:256|512):)"  # the digest of a container image
+            r"(?!(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|(?:[a-z0-9.\-]+\.)?(?:example(?:\.[a-z]+)?|invalid|test|localhost))"
+            r"(?=[:/\s\"'`)>,;?#\]}\\]|\.(?![a-zA-Z0-9])|$))"
             r"(?=[a-zA-Z0-9\[])"
         ),
-        re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/\s:@]+):([^/\s@]{4,})@"),
+        re.compile(r"(://)([^/\s:@]+):([^/\s@]{4,})@"),
     ),
 }
 

@@ -209,6 +209,7 @@ Nothing to run by hand. Visible changes:
 
 - **Usage data that `onnxruntime` stored** before stays until you remove it: delete `~/.cache/Microsoft/DeveloperTools/.onnxruntime`. Nothing in Empirica needs that folder. Other programs of yours that load `onnxruntime` go on collecting unless you set `ORT_DISABLE_TELEMETRY=1` for them too.
 - **A message is refused for a sign-in in an address**: take the key out and send it again. Placeholders such as `name:password`, example hosts and local hosts pass.
-- **Sources cited inline before this version** have no note. They are in the database, and a rebuild that starts from the notes alone does not bring them back.
+- **Sources cited inline before this version** have no note. They are in the database, and a rebuild that starts from the notes alone does not bring them back. The same holds for a source cited before the repository's first commit.
+- **Notes of sources hold no sign-in**: a password in an address and the parameters that hold a token are left out of the note. The database keeps the address as you gave it.
 
 Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.10.
