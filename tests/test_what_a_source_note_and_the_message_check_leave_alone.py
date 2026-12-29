@@ -19,6 +19,13 @@ KEY = "abcd1234" * 5
         "/etc/hosts entries and why a/b tests matter",
         "node:20-alpine@sha256:abcd",
         "mailto:ann@corp.org",
+        "docker://node:20-alpine@sha256:abcd",
+        "abfss://raw@acct.dfs.core.windows.net/x",
+        "ssh://alice@h.org/a",
+        "mid:CAF123@mail.gmail.com",
+        "record:ann@corp.org",
+        "docs/q;code=7.md, R&D; C# and AT&T;",
+        "why a? and b; c & d # e",
         "see https://h.org/doc?id=43&page=2 and ssh://git@h.org/a/b",
     ],
 )
@@ -74,6 +81,9 @@ def test_harmless_addresses_pass(text):
         f"https://{KEY}:@github.com/a/b",
         f"https://{KEY}:x-oauth-basic@github.com/a/b",
         f"git+https://{KEY}@github.com/a/b",
+        f"HTTPS://{KEY}@h.org",
+        f"wss://{KEY}@h.org",
+        f"redis://{KEY}@h.org",
         "1.https://me:abcd1234@host.org",
         "https://me:abcd1234@localhost.evil.org",
         "https://me:abcd1234@127.corp.org",
@@ -82,3 +92,46 @@ def test_harmless_addresses_pass(text):
 )
 def test_sign_ins_are_found(text):
     assert [kind for kind, _ in find_secrets(text)] == ["address_sign_in"]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "abfss://curated@acct.dfs.core.windows.net/x",
+        "docs/q;code=7.md",
+        "C:\\\\Users\\\\ann@corp\\\\lab\\\\plan.md",
+        "https://h.org/a?q=a%20b/c&x=#part",
+        "https://h.org/#/doc/43",
+        "record:ann@corp.org",
+    ],
+)
+def test_an_address_without_a_secret_stays_letter_for_letter(address):
+    assert outgoing.note_address(address) == address
+
+
+@pytest.mark.parametrize(
+    ("address", "kept"),
+    [
+        ("https://h.org/p;token=s3cret", "https://h.org/p"),
+        ("https://h.org/#/doc/43?key=s3cret", "https://h.org/#/doc/43"),
+        ("https://h.org/a?token=s3cret&q=a%20b&id=1#part", "https://h.org/a?q=a%20b&id=1#part"),
+        ("https://h.org/a?id=1&sig=s3cret#part", "https://h.org/a?id=1#part"),
+        ("https://h.org/go?next=https://h2.org/y?token=s3cret", "https://h.org/go?next=https://h2.org/y"),
+        ("https://h.org/go?id=1&next=https%3A%2F%2Fh2.org%2Fy%3Ftoken%3Ds3cret", "https://h.org/go?id=1"),
+        ("https://h.org/go?next=https%3A%2F%2Fme%3As3cret%40h2.org", "https://h.org/go"),
+        ("https://s3cret@h.org/a", "https://h.org/a"),
+        ("y?token=s3cret", "y"),
+        ("p;token=s3cret", "p"),
+    ],
+)
+def test_only_the_secret_leaves_an_address(address, kept):
+    assert outgoing.note_address(address) == kept
+    assert outgoing.note_text(f"from {address}, today") == f"from {kept}, today"
+
+
+@pytest.mark.parametrize("unit", ["a?", "a;", "a-", "a://", "x=1&", "%25", "a:b@", "?token=", "https://a:b@"])
+def test_cleaning_a_long_text_stays_fast(unit):
+    text = unit * (200_000 // len(unit))
+    began = time.perf_counter()
+    outgoing.note_text(text)
+    assert time.perf_counter() - began < 5

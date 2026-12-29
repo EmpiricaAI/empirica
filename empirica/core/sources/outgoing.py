@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from empirica.core.web_snapshot import _SECRET_KEYS, strip_secrets
+from empirica.core.web_snapshot import _SECRET_KEYS
 
 #: ``user:password@`` in an address, whatever stands in it (a user name can be an e-mail address), and at the start of a word.
 _SIGN_IN = re.compile(r"(://)[^/?#\s]*@|(?<![^\s\"'(<])[^\s/@:]+:[^\s/@]+@(?=[\w.-]+)")
@@ -44,31 +44,69 @@ def address(value: str | None) -> str | None:
     return None if _holds_a_token(clean) else clean
 
 
+#: ``name:password@`` in an address of any kind; a name alone (a user, a container) stays, and so does an image before its digest.
+_NAME_AND_PASSWORD = re.compile(r"(://)[^/?#\s:@]*:[^/?#\s]*@(?!sha\d+:)")
+#: In a web address whatever stands before the @ signs somebody in.
+_WEB_SIGN_IN = re.compile(r"^(https?://)[^/?#\s]*@", re.IGNORECASE)
+#: Without a scheme only where a host and a path follow: ``record:ann@corp.org`` and ``C:\\Users\\ann@corp`` sign nobody in.
+_BARE_SIGN_IN = re.compile(r"^(?!mailto:)[^\s/@:\\]+:[^\s/@\\]+@(?=[\w.-]+(?::\d+)?/)")
+_PLAINLY_A_TOKEN = re.compile(
+    r"[#;&][\w-]*(?:token|secret|password|signature|credentials?|api[-_]?key)=", re.IGNORECASE
+)
+_WORD = re.compile(r"[^\s\"'<>()\[\]]+")
+
+
 def note_text(value: str | None) -> str | None:
     """A title or description for the practice's own notes: as it was written, except for what signs somebody in inside an address.
 
     A rebuild writes the note back into the store, so what is cut here is lost: paths, image digests and mail addresses stay.
     """
-    if not value or "://" not in value:
-        return value
-    return re.sub(r"[a-zA-Z][a-zA-Z0-9+.\-]{0,30}://[^\s\"'<>()]+", lambda m: note_address(m.group()) or "", value)
+
+    def word(found: re.Match) -> str:
+        whole = found.group()
+        if "://" not in whole and not set("?#;&") & set(whole):
+            return whole
+        end = len(whole.rstrip(".,;:!"))
+        return (note_address(whole[:end]) or "") + whole[end:]
+
+    return _WORD.sub(word, value) if value else value
 
 
 def note_address(value: str | None) -> str | None:
     """An address for the practice's own notes: without its sign-in and without the parameters that hold a token.
 
-    The other parameters stay, or two pages would become one source after a rebuild.
+    Everything else stays letter for letter, or two pages would become one source after a rebuild.
     """
     if not value:
         return value
-    if "://" not in value:
-        clean = re.sub(r"^(?!mailto:)[^\s/@:]+:[^\s/@]+@(?!sha\d+:)", "", value)
-        return re.split(r"[?#;]", clean)[0] if _holds_a_token(clean) else clean
-    clean = re.sub(r"(://)(?!git@)[^/?#\s]*@", r"\1", value)
-    try:
-        return strip_secrets(clean) if _holds_a_token(clean) else clean
-    except ValueError:  # an address nobody can take apart: cut before the token
-        return re.split(r"[?#;]", clean)[0]
+    if "://" in value:
+        value = _WEB_SIGN_IN.sub(r"\1", _NAME_AND_PASSWORD.sub(r"\1", value))
+    else:
+        value = _BARE_SIGN_IN.sub("", value)
+        if "?" not in value and not _PLAINLY_A_TOKEN.search(value):  # a file may be called ``q;code=7.md``
+            return value
+    base, *rest = re.split(r"([?#;&])", value)
+    out, opened = base, ""  # opened: a ? or # whose first parameter was left out; the next one takes its place
+    for mark, piece in zip(rest[::2], rest[1::2]):
+        if _token_in(piece):
+            opened = opened or (mark if mark in "?#" else "")
+            continue
+        out += (opened if opened and mark in "&;" else mark) + piece
+        opened = ""
+    return out
+
+
+def _token_in(piece: str) -> bool:
+    """Whether a parameter is a token, or an address that holds one, however often it was encoded."""
+    from urllib.parse import unquote
+
+    for _ in range(3):
+        if any(_SECRET_KEYS.search(f"?{part}") for part in re.split(r"[?#;&]", piece)) or _NAME_AND_PASSWORD.search(
+            piece
+        ):
+            return True
+        piece = unquote(piece)
+    return False
 
 
 def remote(value: str | None) -> str | None:
