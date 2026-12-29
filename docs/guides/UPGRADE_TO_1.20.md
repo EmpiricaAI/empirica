@@ -203,4 +203,12 @@ Nothing to run by hand. Visible changes:
 - **`goals-claim --run-preflight`** is gone. It never worked: run `preflight-submit` yourself.
 - **`goals-create` and `goals-add-task`** refuse `--constraints`, `--metadata` and `--dependencies` that are no JSON. A script that relied on them being dropped has to be corrected.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.9.
+---
+
+## In 1.20.10
+
+- **Usage data that `onnxruntime` stored** before stays until you remove it: delete `~/.cache/Microsoft/DeveloperTools/.onnxruntime`. Nothing in Empirica needs that folder. Other programs of yours that load `onnxruntime` go on collecting unless you set `ORT_DISABLE_TELEMETRY=1` for them too.
+- **A message is refused for a sign-in in an address**: take the key out and send it again. Placeholders such as `name:password`, example hosts and local hosts pass.
+- **Sources cited inline before this version** have no note. They are in the database, and a rebuild that starts from the notes alone does not bring them back.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.10.

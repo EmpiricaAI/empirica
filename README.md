@@ -449,18 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.9
+## What's New in 1.20.10
 
-- **Sign-ins are taken out of addresses before Cortex gets them.** Core sent the address of a shared source and of a practice's git remote as it stood, with a password or token some people keep in it. If you do, change it.
-- **A source is registered once.** Registering the same page or file again returns the source that is there, with its citations. `sources-check --merge` finds the copies made before and merges them when you say so.
-- **The goal commands say what they did.** `goals-search` finds goals without the search index, and dependencies or options that cannot be read are refused instead of dropped.
+- **No usage data is collected through a library we load.** `onnxruntime` collected a device id, your hardware and the path of the program, with your user name in it, at every command that uses the search index. Empirica switches that off.
+- **A key inside an address is refused in messages.** A message to another practice with `https://name:key@host` in it is stopped before it is sent, as one with a Cortex key always was.
+- **Sources you cite survive a rebuild, and finished commands end cleanly.** A cited source gets its note at once, and a rare crash after a command had done its work is gone.
 
-All 9 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.9** — Sign-ins are taken out of addresses before Cortex gets them. Core sent the address of a shared source and of a practice's git remote as it stood, with a pa…
 - **1.20.8** — Nothing you say is lost in a rebuild. Descriptions, impact, subjects, and why and when something was closed now travel with the notes, also between machine…
-- **1.20.7** — Your sign-in stays with Cortex. When a server redirects a request to another server, the sign-in no longer goes along, and neither do keys, cookies, source…
 
 ## What's Coming
 
