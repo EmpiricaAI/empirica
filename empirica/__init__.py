@@ -12,7 +12,7 @@ Key Features:
 - Session database (SQLite) with breadcrumb tracking
 - Drift detection and signaling
 
-Version: 1.20.9
+Version: 1.20.10
 """
 
 import os as _os
@@ -23,7 +23,7 @@ import os as _os
 _os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 
-__version__ = "1.20.9"
+__version__ = "1.20.10"
 __author__ = "Empirica Project"
 
 # Lazy imports — heavy modules (git, cryptography, jsonschema) are only

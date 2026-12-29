@@ -5,7 +5,13 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.10] - 2026-12-29
+
+### Highlights
+
+- **No usage data goes out through a library we load.** `onnxruntime` collected a device id, your hardware and the path of the program, with your user name in it, at every command that uses the search index. Empirica switches that off.
+- **A key inside an address is refused in messages.** A message to another practice with `https://name:key@host` in it is stopped before it is sent, as one with a Cortex key always was.
+- **Sources you cite survive a rebuild, and finished commands end cleanly.** A cited source gets its note at once, and a rare crash after a command had done its work is gone.
 
 ### Security
 
