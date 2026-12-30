@@ -5,6 +5,18 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- A message with a credential in it is refused before it is sent: `mailbox send` and `mailbox reply` check title, text and payload on your machine. Until now the server refused it, after it had left.
+- A token in the place of the name in an address (`https://TOKEN@host`) is masked in stored text, as a password there always was.
+- The check for one kind of token (JWT) no longer takes time with the square of a text's length.
+
+### Fixed
+
+- `source-add` writes a source's note into the repository of the practice it stores the source in, also when it runs from another folder. The note went to that folder's repository, and a rebuild of the practice did not bring the source back.
+
 ## [1.20.10] - 2026-12-29
 
 ### Highlights

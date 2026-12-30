@@ -31,6 +31,7 @@ Moved from Cortex (src/cortex/leak_guard.py) on David's ruling of 2026-11-06.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 
@@ -45,8 +46,9 @@ SHAPES: dict[str, tuple[re.Pattern[str], re.Pattern[str]]] = {
         re.compile(r"\btk_[A-Za-z0-9]{20,}"),
     ),
     "jwt": (
-        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
-        re.compile(r"\beyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+"),
+        # The first part is bounded, or a long run of eyJ...-eyJ... takes time with the square of its length (200 KB, 13 s).
+        re.compile(r"\beyJ[A-Za-z0-9_-]{8,2048}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+        re.compile(r"\beyJ[A-Za-z0-9_\-]{6,2048}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+"),
     ),
     # The scheme's length is bounded: unbounded, a long run of dotted text took time with the square of its length (100 KB, 34 s).
     "address_sign_in": (
@@ -92,6 +94,19 @@ def first_secret(*texts: str | None) -> tuple[int, str] | None:
         if found:
             return i, found[0][0]
     return None
+
+
+def refusal(title: str | None, summary: str | None, payload: dict | None) -> str | None:
+    """Why a message with this text may not be sent, or None. The server asks it on arrival and the command line before sending: a
+    credential that was sent has left the machine, whatever the server answers."""
+    hit = first_secret(title, summary, json.dumps(payload, default=str) if payload else "")
+    if hit is None:
+        return None
+    return (
+        f"the {('title', 'summary', 'payload')[hit[0]]} contains what looks like a credential ({hit[1]}). A proposal is "
+        "stored, searchable and read back into other sessions, so credentials never "
+        "ride in one: remove it and hand the credential over out of band."
+    )
 
 
 def redact(text: str | None) -> str | None:

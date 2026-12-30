@@ -2708,15 +2708,17 @@ def _source_persist_git_and_qdrant(
     confidence,
     direction,
     place=None,
+    root=None,
 ):
-    """Persist source to git notes and Qdrant (both non-fatal)."""
+    """Persist source to git notes and Qdrant (both non-fatal). ``root`` is the practice the source was stored in: its repository
+    holds the note, wherever the command ran. Without one (the seat's own store) there is no note."""
     import time
 
     git_stored = False
     try:
         from empirica.core.canonical.empirica_git.source_store import GitSourceStore, note_place
 
-        git_stored = GitSourceStore().store_source(
+        git_stored = bool(root) and GitSourceStore(workspace_root=root).store_source(
             source_id=source_id,
             project_id=project_id,
             session_id=session_id,
@@ -2997,6 +2999,9 @@ def handle_source_add_command(args):
         # too, which made this a double-insert (one row with the user's
         # source_type, one duplicate with source_type='pointer'). Drop it.
 
+        from empirica.core.canonical.empirica_git.goal_note_state import _project_root
+
+        practice_root = _project_root(db.conn)
         db.close()
 
         git_stored, embedded = _source_persist_git_and_qdrant(
@@ -3011,6 +3016,7 @@ def handle_source_add_command(args):
             confidence,
             direction,
             identity,
+            practice_root,
         )
 
         # Producer half of media-bearing sources: when --media is given, push

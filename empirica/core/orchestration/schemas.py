@@ -1006,22 +1006,11 @@ class Proposal:
         # A credential in a proposal is stored, indexed and read back into other sessions'
         # context for as long as the row exists. Refuse loudly; the author can resend without it
         # (hand credentials over out-of-band, never through the mesh).
-        import json as _json
+        from empirica.core.orchestration.leak_guard import refusal
 
-        from empirica.core.orchestration.leak_guard import first_secret
-
-        hit = first_secret(
-            self.title,
-            self.summary,
-            _json.dumps(self.payload, default=str) if self.payload else "",
-        )
-        if hit is not None:
-            where = ("title", "summary", "payload")[hit[0]]
-            return (
-                f"the {where} contains what looks like a credential ({hit[1]}). A proposal is "
-                "stored, searchable and read back into other sessions, so credentials never "
-                "ride in one: remove it and hand the credential over out of band."
-            )
+        refused = refusal(self.title, self.summary, self.payload)
+        if refused:
+            return refused
         if not self.source_claude:
             return "source_claude is required"
         if not self.target_claudes:

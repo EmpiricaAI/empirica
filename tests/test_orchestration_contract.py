@@ -131,7 +131,7 @@ def test_redaction_reads_the_shared_table_and_scrubs_what_it_scrubbed_before():
     before = {
         "cortex_api_key": r"\bctx_[A-Za-z0-9_\-]{8,}",
         "ntfy_token": r"\btk_[A-Za-z0-9]{20,}",
-        "jwt": r"\beyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+",
+        "jwt": r"\beyJ[A-Za-z0-9_\-]{6,2048}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+",  # bounded: quadratic time
         "address_sign_in": r"(://)([^/\s:@]+):([^/\s@]{4,})@",  # without the scheme since 2026-12-29: it took quadratic time
     }
     assert {name: rx.pattern for name, rx in leak_guard.LOOSE.items()} == before

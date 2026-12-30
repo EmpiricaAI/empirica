@@ -101,7 +101,9 @@ _SHAPE_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
     # Credentials embedded in a URL — `https://user:token@host`. Found while
     # verifying cortex's header report: this is how a git remote carries a forgejo
     # token, so it lands in any captured `git remote add` / `git push` command.
-    # Scheme and username survive (both diagnostic); the secret does not.
+    # Scheme and username survive (both diagnostic); the secret does not. A long name without a password, or with GitHub's fixed
+    # word as one, is itself the token.
+    (re.compile(r"(?i)(https?://)[A-Za-z0-9_\-]{20,}(?::(?:x-oauth-basic)?)?@"), rf"\1{REDACTED}@"),
     (
         _LOOSE["address_sign_in"],
         rf"\1\2:{REDACTED}@",

@@ -27,6 +27,7 @@ from pathlib import Path
 
 from empirica.core.cortex_capability import annotate_unavailable, unavailable_from_error
 from empirica.core.mesh_endpoint import acting_as, acting_as_seat, auth_headers
+from empirica.core.orchestration.leak_guard import refusal
 
 
 def _default_resolve_cortex_creds() -> tuple[str | None, str | None]:
@@ -506,6 +507,10 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
         payload = json.loads(payload_arg) if payload_arg else {}
     except json.JSONDecodeError as e:
         sys.stderr.write(f"mailbox reply: --payload is not valid JSON: {e}\n")
+        return 1
+    refused = refusal(title, summary, payload)
+    if refused:
+        sys.stderr.write(f"mailbox reply: nothing was sent: {refused}\n")
         return 1
 
     # Step 1: cortex_propose
@@ -1366,6 +1371,15 @@ def handle_mailbox_send_command(
     title, summary = (getattr(args, "title", None) or "").strip(), (getattr(args, "summary", None) or "").strip()
     if not targets or not title or not summary:
         return _send_failed(output, "mailbox send: --to, --title and --summary are required\n")
+    try:
+        payload = json.loads(getattr(args, "payload", None) or "{}")
+    except json.JSONDecodeError as e:
+        return _send_failed(output, f"mailbox send: --payload is not valid JSON: {e}\n")
+    if not isinstance(payload, dict):
+        return _send_failed(output, "mailbox send: --payload must be a JSON object\n")
+    refused = refusal(title, summary, payload)
+    if refused:
+        return _send_failed(output, f"mailbox send: nothing was sent: {refused}\n")
     bare = [t for t in targets if t.count(".") < 2]
     if bare:
         return _send_failed(
@@ -1384,12 +1398,6 @@ def handle_mailbox_send_command(
             output, "mailbox send: source unresolved: set --source-claude or add ai_id to .empirica/project.yaml\n"
         )
     proposal_type = getattr(args, "type", None) or "collab_brief"
-    try:
-        payload = json.loads(getattr(args, "payload", None) or "{}")
-    except json.JSONDecodeError as e:
-        return _send_failed(output, f"mailbox send: --payload is not valid JSON: {e}\n")
-    if not isinstance(payload, dict):
-        return _send_failed(output, "mailbox send: --payload must be a JSON object\n")
     import hashlib as _hl
 
     from empirica.core.mesh_content import idempotency_key
