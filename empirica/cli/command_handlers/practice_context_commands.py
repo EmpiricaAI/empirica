@@ -218,6 +218,9 @@ def _project_roster_to_addressbook(
     for tenant in org.get("tenants", []) or []:
         tenant_slug = tenant.get("tenant_slug") or "unknown"
         is_self_tenant = tenant_slug == self_tenant_slug
+        # The one of a person's practices to address when nothing else decides (David 2026-12-30); a roster may not name one.
+        default = tenant.get("default_practice")
+        default_mesh = default.get("ai_id_mesh") if isinstance(default, dict) else None
         for proj in tenant.get("projects", []) or []:
             ai_id = proj.get("ai_id_short") or proj.get("slug") or "?"
             substrate = proj.get("substrate") or "cortex"
@@ -236,6 +239,7 @@ def _project_roster_to_addressbook(
                     # it before addressing a peer. None when the practice declares nothing.
                     "profile": proj.get("profile") if isinstance(proj.get("profile"), dict) else None,
                     "footprint": proj.get("footprint") if isinstance(proj.get("footprint"), dict) else None,
+                    **({"default_for_person": True} if default_mesh and proj.get("ai_id_mesh") == default_mesh else {}),
                 }
             )
 
@@ -283,6 +287,7 @@ def _cross_org_rows(roster: dict[str, Any], self_ai_id: str | None, seen: set) -
                     "ai_id_mesh": mesh,
                     "project_id": practice.get("project_id"),
                     "org": party.get("org_slug") or (parts[0] if len(parts) == 3 else "unknown"),
+                    **({"default_for_person": True} if practice.get("is_default") is True else {}),
                 }
             )
     return out
@@ -295,7 +300,15 @@ def _render_human(rows: list[dict[str, Any]]) -> None:
         return
 
     headers = ["ai_id", "tenant", "substrate", "role", "domain"]
-    rows = [{**r, "domain": ((r.get("profile") or {}).get("domain") or "")[:40]} for r in rows]
+    marked = any(r.get("default_for_person") for r in rows)
+    rows = [
+        {
+            **r,
+            "ai_id": f"{r.get('ai_id')} *" if r.get("default_for_person") else r.get("ai_id"),
+            "domain": ((r.get("profile") or {}).get("domain") or "")[:40],
+        }
+        for r in rows
+    ]
     widths = {h: max(len(h), max(len(str(r.get(h, ""))) for r in rows)) for h in headers}
 
     sep_line = "  ".join("-" * widths[h] for h in headers)
@@ -304,4 +317,6 @@ def _render_human(rows: list[dict[str, Any]]) -> None:
     print(sep_line)
     for r in rows:
         print("  ".join(str(r.get(h, "")).ljust(widths[h]) for h in headers))
+    if marked:
+        print("\n* the default practice of that person: address this one when nothing else decides")
     print(f"\n{len(rows)} persistent agent(s)")

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `practice-context` marks the practice to address for each person in your organisation (`*` in the table, `default_for_person` in JSON). Cortex names it: where the person's outside messages arrive, else the practice they chose, else their only one. It names none rather than guess.
+
 ### Security
 
 - A message with a credential in it is refused before it is sent: `mailbox send` and `mailbox reply` check title, text and payload on your machine. Until now the server refused it, after it had left.
