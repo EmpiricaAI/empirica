@@ -105,7 +105,7 @@ Run this after 'brew install empirica' or 'pip install empirica'.
     setup_cc_parser.add_argument(
         "--skip-credentials",
         action="store_true",
-        help="Skip the credentials validation + wizard (use env vars or pre-populated credentials.yaml)",
+        help="No effect any more: setup asks no questions since 1.20.11. Sign in to Cortex with `empirica auth login`",
     )
     setup_cc_parser.add_argument(
         "--skip-listener-service",

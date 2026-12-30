@@ -1930,166 +1930,64 @@ def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, 
     )
 
 
-def _check_semantic_layer():
-    """Check Ollama and Qdrant status. Returns (ollama_ok, embedding_ok, qdrant_ok)."""
-    ollama_ok = False
-    embedding_ok = False
-    try:
-        result = subprocess.run(["ollama", "list"], capture_output=True, text=True, timeout=5)
-        if result.returncode == 0:
-            ollama_ok = True
-            if "qwen3-embedding:8b" in result.stdout:
-                embedding_ok = True
-                print("⚠ Ollama: qwen3-embedding:8b detected (4096d) — this may cause dimension mismatches")
-                print("    Empirica expects 1024d. Pull the default tag instead:")
-                print("    ollama pull qwen3-embedding")
-            elif "qwen3-embedding" in result.stdout:
-                embedding_ok = True
-                print("✓ Ollama: installed, qwen3-embedding available (1024d)")
-            elif "nomic-embed-text" in result.stdout:
-                embedding_ok = True
-                print("✓ Ollama: installed, nomic-embed-text available (768d)")
-                # A dimension change is the one case where recreating IS needed —
-                # a collection at 1024d cannot accept 768d vectors. But say what
-                # the rebuild leaves behind: it recreates only the three
-                # collections it can refill, and the rest keep the OLD dimensions
-                # and will reject new writes until handled deliberately.
-                print("    If Qdrant collections were created at 1024d, switch models and run:")
-                print("    empirica rebuild --qdrant-only   # recreates docs/memory/eidetic at the new dims")
-                print("    Goals, decisions, assumptions, episodic and calibration are PRESERVED,")
-                print("    which means they keep the old dimensions and will reject new vectors.")
-                print("    They have no re-embed path, so recreating them empty loses them for good.")
-            else:
-                print("⚠ Ollama: installed, but no embedding model pulled")
-                print("    Fix: ollama pull qwen3-embedding")
-        else:
-            print("⚠ Ollama: installed but not running")
-            print("    Fix: ollama serve")
-    except FileNotFoundError:
-        print("✗ Ollama: not installed")
-        print("    Install: curl -fsSL https://ollama.com/install.sh | sh")
-        print("    Then: ollama pull qwen3-embedding")
-    except Exception:
-        print("⚠ Ollama: could not check status")
-
-    qdrant_ok = False
-    from empirica.core.qdrant.connection import store_url
-
-    qdrant_url = store_url()  # env, a server on 6333, or the local server's store (goal 6f1e9bb6)
-    try:
-        import urllib.request
-
-        urllib.request.urlopen(f"{qdrant_url}/collections", timeout=2)
-        qdrant_ok = True
-        print(f"✓ Qdrant: running at {qdrant_url}")
-    except Exception:
-        print(f"✗ Qdrant: not running at {qdrant_url}")
-        print("    Docker: docker run -d -p 6333:6333 -v ~/.qdrant:/qdrant/storage qdrant/qdrant")
-        print("    Binary: https://github.com/qdrant/qdrant/releases")
-
-    return ollama_ok, embedding_ok, qdrant_ok
+_RULE = "━" * 60
 
 
 def _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir):
-    """Print the human-readable setup summary including semantic layer check."""
-    print("\n" + "━" * 60)
-    print(f"✅ {PLUGIN_NAME} v{PLUGIN_VERSION} configured successfully!")
-    print("━" * 60)
-    print()
-    print(f"📍 Plugin:           {plugin_dir}")
-    print("📝 Empirica prompt:  ~/.claude/empirica-system-prompt.md (refreshed)")
-    print("📝 CLAUDE.md:        ~/.claude/CLAUDE.md (preserved; include line added if missing)")
-    print("⚙️  Settings:         ~/.claude/settings.json")
+    """What setup did, whether search by meaning works here, and what to do next. It says only what holds on this machine."""
+    print(f"\n{_RULE}\n✅ Empirica v{PLUGIN_VERSION} is set up for Claude Code\n{_RULE}")
+    print(f"   Plugin:    {plugin_dir}")
+    print(f"   Settings:  {settings_file}")
+    if skip_claude_md:
+        print("   Prompt:    not installed (--skip-claude-md)")
+    else:
+        print(f"   Prompt:    {claude_dir / 'empirica-system-prompt.md'}, included from {claude_dir / 'CLAUDE.md'}")
     print()
     print("Empirica is now active in every Claude Code session on this machine.")
     print("For one repository only, run inside it instead: empirica setup --scope project")
-    print()
-    print("━" * 60)
-    print("WHAT'S CONFIGURED:")
-    print("━" * 60)
-    print()
-    print("🛡️  Sentinel Gate (Noetic Firewall)")
-    print("    - Noetic tools (Read, Grep, etc.) always allowed")
-    print("    - Praxic tools (Edit, Write, Bash) require CHECK")
-    print()
-    print("📋 CASCADE Workflow (Pre/Post Compact)")
-    print("    - Auto-saves epistemic state before compact")
-    print("    - Auto-loads context after compact")
-    print()
-    print("📊 StatusLine")
-    print("    - Shows session ID, phase, know/uncertainty vectors")
-    print()
-    print("🎯 Skills")
-    print("    - /empirica - Full command reference")
-    print()
+    _print_search_summary()
 
-    # Semantic layer check
-    print("━" * 60)
-    print("SEMANTIC LAYER (for pattern injection & memory):")
-    print("━" * 60)
-    print()
 
-    ollama_ok, embedding_ok, qdrant_ok = _check_semantic_layer()
+def _print_search_summary() -> None:
+    """Search by meaning: ready, or why not and how to turn it on. Asks what search itself asks, whatever the provider."""
+    print(f"\n{_RULE}\nSEARCH BY MEANING (optional: finds earlier findings and lessons that use other words)\n{_RULE}")
+    try:
+        import contextlib
+        import io
 
-    print()
-    if ollama_ok and embedding_ok and qdrant_ok:
-        print("✓ Semantic layer ready — PREFLIGHT will inject patterns,")
-        print("  findings, dead-ends, and calibration from prior sessions")
-    else:
-        print("⚠ Without the semantic layer, Empirica works but:")
-        print("  - No pattern/anti-pattern injection in PREFLIGHT")
-        print("  - No cross-session memory (findings, dead-ends)")
-        print("  - No project-search or project-embed")
-        print("  - No eidetic/episodic memory across compactions")
-    print()
+        from empirica.core.qdrant.connection import semantic_layer_status
 
-    print("━" * 60)
-    print("NEXT STEPS:")
-    print("━" * 60)
-    print()
-    print("1. Restart Claude Code to load the plugin")
-    print()
-    print("2. Verify with: /plugin")
-    print(f"   Should show: {PLUGIN_NAME}@local")
-    if not (ollama_ok and embedding_ok and qdrant_ok):
-        print()
-        print("3. Set up semantic layer (recommended):")
-        if not ollama_ok:
-            print("   curl -fsSL https://ollama.com/install.sh | sh")
-        if ollama_ok and not embedding_ok:
-            print("   ollama pull qwen3-embedding")
-        if not qdrant_ok:
-            print("   docker run -d -p 6333:6333 -v ~/.qdrant:/qdrant/storage qdrant/qdrant")
-    print()
-    print("To disable sentinel gating temporarily:")
-    print("  export EMPIRICA_SENTINEL_LOOPING=false")
-    print()
-    print("🧠 Happy epistemic coding!")
+        with contextlib.redirect_stderr(io.StringIO()):  # the embedder's own note says the same in other words
+            status = semantic_layer_status()
+    except Exception as e:
+        status = {"semantic": False, "reason": f"could not be checked ({type(e).__name__})"}
+    if status.get("semantic"):
+        print(f"   ✓ ready ({status.get('embeddings')}, vectors at {status.get('qdrant_url')})")
+        return
+    print(f"   – {status.get('reason') or 'off'}")
+    print("   Everything else works without it. To turn it on, on this machine and with nothing else to install:")
+    print('     pip install "empirica[api]"')
+    print("     empirica serve-service install     (Linux, WSL2, macOS; elsewhere: empirica serve)")
+    print("   A Qdrant server, Ollama or Cortex is used instead when you have one.")
 
 
 def _print_credentials_summary(state: dict) -> None:
-    """One-block credentials section for the human summary.
+    """Cortex: signed in, not connected (which is fine), or half set up, each with the one command that changes it."""
+    print(f"\n{_RULE}\nCORTEX (optional: teams, several machines, a review step for messages)\n{_RULE}")
+    if state["cortex_ok"]:
+        print(f"   ✓ signed in ({state['cortex_url']})")
+    elif not state["cortex_url"]:
+        print("   – not connected. Empirica works without it. To connect: empirica auth login")
+    for issue in state["issues"]:
+        print(f"   ⚠ {issue}")
 
-    Shows status per credential type + actionable next-step lines when
-    something is missing. Quiet when both are green.
-    """
-    print()
-    print("━" * 60)
-    print("🔑 CREDENTIALS")
-    print("━" * 60)
-    cortex_glyph = "✓" if state["cortex_ok"] else "⚠"
-    ntfy_glyph = "✓" if state["ntfy_ok"] else "⚠"
-    print(f"   {cortex_glyph} cortex  ({state['cortex_url'] or 'not set'})")
-    print(f"   {ntfy_glyph} ntfy    ({state['ntfy_url'] or 'not set'})")
-    if state["issues"]:
-        print()
-        print("   To fix:")
-        for issue in state["issues"]:
-            print(f"     • {issue}")
-        print()
-        print("   Edit ~/.empirica/credentials.yaml directly, OR re-run")
-        print("   setup-claude-code in an interactive terminal for the wizard.")
-        print("   Skip this prompt next time: --skip-credentials")
+
+def _print_next_steps() -> None:
+    print(f"\n{_RULE}\nNEXT\n{_RULE}")
+    print("   1. Restart Claude Code, so that it loads the plugin")
+    print("   2. In each project you want to use it in: empirica project-init")
+    print("   3. Something not working? empirica diagnose")
+    print("   To pause it for a while: empirica off (and empirica on)")
 
 
 def _resolve_tenant_overrides(args) -> dict:
@@ -2502,7 +2400,7 @@ def _check_credentials_state() -> dict:
         "ntfy_ok": bool,            # url + topic + (token OR user+pw) present
         "cortex_url": str | None,
         "ntfy_url": str | None,
-        "issues": list[str],        # human-readable missing-piece messages
+        "issues": list[str],        # what is half set up; no Cortex at all is not an issue
       }
     """
     try:
@@ -2529,28 +2427,19 @@ def _check_credentials_state() -> dict:
     from empirica.core.auth.cortex_oauth import cortex_configured
 
     cortex_ok = cortex_configured(loader)
-    if not cortex_ok:
-        missing = []
-        if not cortex.get("url"):
-            missing.append("url")
-        if not cortex.get("api_key"):
-            missing.append("an `empirica auth login` session")
-        issues.append(f"cortex: missing {', '.join(missing)}")
-
-    ntfy_url_ok = bool(ntfy.get("url"))
-    ntfy_auth_ok = bool(ntfy.get("token") or (ntfy.get("user") and ntfy.get("password")))
-    # `topic` is no longer required in credentials.yaml — the listener
-    # resolves the per-tenant canonical from cortex's channels endpoint
-    # at startup. Per SER ser_dd1955ae07e04949a28bd5bc the wizard
-    # never seeds it, so absence is the new normal.
-    ntfy_ok = ntfy_url_ok and ntfy_auth_ok
-    if not ntfy_ok:
-        missing = []
-        if not ntfy_url_ok:
-            missing.append("url")
-        if not ntfy_auth_ok:
-            missing.append("token (or user+password)")
-        issues.append(f"ntfy: missing {', '.join(missing)}")
+    # `topic` is not needed: the listener asks Cortex for it at startup (ser_dd1955ae07e04949a28bd5bc).
+    ntfy_ok = bool(ntfy.get("url") and (ntfy.get("token") or (ntfy.get("user") and ntfy.get("password"))))
+    if cortex.get("url") and not cortex_ok:
+        # The setup before 1.20.11 saved the address when somebody pressed Enter to skip it.
+        issues.append(
+            f"cortex: the address {cortex['url']} is saved and nobody is signed in. While it is there, practices on this "
+            "machine cannot message each other through the local server. Sign in with `empirica auth login`, or take the "
+            "`cortex:` block out of ~/.empirica/credentials.yaml"
+        )
+    if cortex_ok and not ntfy_ok:
+        issues.append(
+            "ntfy: no credentials for the listeners, so messages do not wake a session: run `empirica auth login`"
+        )
 
     return {
         "cortex_ok": cortex_ok,
@@ -2559,102 +2448,6 @@ def _check_credentials_state() -> dict:
         "ntfy_url": ntfy.get("url"),
         "issues": issues,
     }
-
-
-def _run_credentials_wizard(state: dict, output_format: str) -> dict:
-    """Interactive prompts to fill missing credentials.
-
-    Returns updated state after the wizard runs. No-ops when:
-      - output_format == 'json' (machine mode — don't block on stdin)
-      - stdin isn't a TTY (piped / non-interactive shells)
-      - both cortex and ntfy already OK
-
-    User can hit Enter at any prompt to skip that field — partial fills
-    are honored (the loader's env-var precedence means env-set values
-    still win for fields the user skips).
-
-    Writes via CredentialsLoader.save_cortex_config / save_ntfy_config —
-    atomic merge, preserves other top-level keys.
-    """
-    import sys as _sys
-
-    if state["cortex_ok"] and state["ntfy_ok"]:
-        return state
-    if output_format == "json":
-        return state
-    if not _sys.stdin.isatty():
-        return state
-
-    print()
-    print("━" * 60)
-    print("🔑 Credentials wizard — fill missing pieces")
-    print("━" * 60)
-    print("Press Enter at any prompt to skip that field.")
-    print("Existing credentials.yaml values are preserved.")
-    print()
-
-    try:
-        from empirica.config.credentials_loader import get_credentials_loader
-
-        loader = get_credentials_loader()
-    except Exception as e:
-        print(f"⚠️  Could not load credentials helper: {e}")
-        return state
-
-    cortex_changed = False
-    if not state["cortex_ok"]:
-        print("→ Cortex (orchestration API)")
-        default_url = state["cortex_url"] or "https://cortex.getempirica.com"
-        url_in = input(f"   URL [{default_url}]: ").strip() or default_url
-        # No api_key prompt: core carries only OAuth tokens (goal 739e47b2); `empirica auth login` signs this seat in.
-        if url_in:
-            try:
-                loader.save_cortex_config(url=url_in)
-                cortex_changed = True
-                print("   ✓ cortex block written")
-            except Exception as e:
-                print(f"   ⚠️  Failed to write cortex block: {e}")
-        print()
-
-    ntfy_changed = False
-    if not state["ntfy_ok"]:
-        print("→ ntfy (push wake bridge — listener subscribes here)")
-        default_url = state["ntfy_url"] or "https://ntfy.getempirica.com"
-        url_in = input(f"   URL [{default_url}]: ").strip() or default_url
-        # NOTE: we intentionally don't prompt for `topic`. The listener
-        # resolves the per-tenant canonical topic from cortex's
-        # /v1/users/me/notification-channels endpoint at startup
-        # (see notification_channels.resolve_orchestration_events_topic).
-        # Seeding a default here used to write the retired bare
-        # `orchestration-events` topic into every new credentials.yaml,
-        # which has no ACL grant → 403 storm on every poll. Closing
-        # SER ser_dd1955ae07e04949a28bd5bc empirica-side: per-tenant
-        # canonical channels + per-AI tag, never per-practice topics
-        # seeded by the client.
-        print("   Auth: token (preferred) OR user+password")
-        token_in = input("   Access token (starts with tk_, leave blank to use basic auth): ").strip()
-        user_in = pw_in = ""
-        if not token_in:
-            user_in = input("   Username: ").strip()
-            pw_in = input("   Password: ").strip()
-        if url_in or token_in or (user_in and pw_in):
-            try:
-                loader.save_ntfy_config(
-                    url=url_in or None,
-                    token=token_in or None,
-                    user=user_in or None,
-                    password=pw_in or None,
-                )
-                ntfy_changed = True
-                print("   ✓ ntfy block written (topic will be resolved from cortex at listener startup)")
-            except Exception as e:
-                print(f"   ⚠️  Failed to write ntfy block: {e}")
-        print()
-
-    if cortex_changed or ntfy_changed:
-        # Re-check after writes
-        return _check_credentials_state()
-    return state
 
 
 def _migrate_legacy_project_identity(force, output_format):
@@ -2897,7 +2690,8 @@ def handle_setup_claude_code_command(args):
             return handled
         force = getattr(args, "force", False)
         skip_claude_md = getattr(args, "skip_claude_md", False)
-        skip_credentials = getattr(args, "skip_credentials", False)
+        if getattr(args, "skip_credentials", False):
+            print("note: --skip-credentials has no effect any more: setup asks no questions", file=sys.stderr)
 
         # Find bundled plugins
         source_dir = _get_plugin_source_dir()
@@ -2947,13 +2741,10 @@ def handle_setup_claude_code_command(args):
         # Stage 5: Marketplace registration
         _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, plugin_key, output_format)
 
-        # Stage 6.5: Credentials check + wizard. Fresh installs hit listener-
-        # exit-code-2 the moment they toggle Events because no ntfy creds were
-        # set (David, 2026-05-17). Run a state check; if interactive + missing,
-        # prompt for the gap. Always reflect the result in the summary.
+        # Stage 6.5: Credentials, for the summary. Nothing is asked: `empirica auth login` saves the address and the ntfy
+        # credentials after a sign-in that worked. The questions asked here until 1.20.10 saved both addresses when
+        # somebody pressed Enter to skip them, and a machine without Cortex then lost its local mesh (2026-12-30).
         creds_state = _check_credentials_state()
-        if not skip_credentials:
-            creds_state = _run_credentials_wizard(creds_state, output_format)
 
         # Stage 6.6: Tenant metadata resolution (cortex Phase 1 mesh — prop_jc5f4h5).
         # Fetch org_id/tenant_slug/mesh_id_prefix from /v1/users/me and merge
@@ -3047,6 +2838,7 @@ def handle_setup_claude_code_command(args):
         else:
             _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir)
             _print_credentials_summary(creds_state)
+            _print_next_steps()
 
         return None
 

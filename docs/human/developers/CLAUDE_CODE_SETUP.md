@@ -140,21 +140,16 @@ empirica sentinel status
 
 ---
 
-## Wizard Flow
+## Cortex and Credentials
 
-After plugin install, `setup-claude-code` runs the **credentials wizard**
-(skip with `--skip-credentials`):
+Setup asks no questions. `empirica auth login` connects the machine to a Cortex:
+after the sign-in it saves the address and the ntfy credentials to
+`~/.empirica/credentials.yaml` (atomic merge, other keys stay). `--skip-credentials`
+is still accepted and says that it has no effect.
 
-1. **Cortex** (orchestration API) — URL only. The wizard no longer asks for a key: the seat signs in with `empirica auth login`
-2. **ntfy** (push wake bridge) — URL + topic + auth token
-3. **Tenant resolution** — once the seat is signed in, fetches your tenant metadata
-   and persists `{org_id, tenant_slug, mesh_id_prefix}` to your
-   project.yaml. Skip with `--org-id <X>` / `--tenant-slug <Y>` /
-   `--mesh-id-prefix <Z>` flags if you want explicit values.
-
-Credentials land in `~/.empirica/credentials.yaml` (atomic merge,
-preserves other keys). The wizard skips fields you already have set in
-env vars.
+**Tenant metadata:** once the seat is signed in, setup fetches
+`{org_id, tenant_slug, mesh_id_prefix}` and writes them to your project.yaml.
+`--org-id <X>` / `--tenant-slug <Y>` / `--mesh-id-prefix <Z>` set them by hand.
 
 ---
 

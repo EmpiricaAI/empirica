@@ -17,7 +17,7 @@ empirica setup --force  # reinstall or update; keeps other plugins' hooks
 1. Copies this plugin to `~/.claude/plugins/local/empirica/`.
 2. Writes the lean core prompt to `~/.claude/empirica-system-prompt.md` and adds an `@~/.claude/empirica-system-prompt.md` include to `~/.claude/CLAUDE.md`.
 3. Registers the hooks and the statusline in `~/.claude/settings.json` and pre-authorizes the `mcp__cortex__*` tools.
-4. Offers a credentials wizard and installs the persistent listener service. `--skip-credentials` and `--skip-listener-service` skip those; `--uninstall` removes the install.
+4. Installs the persistent listener service for the practice it runs in, if the folder is one. `--skip-listener-service` skips it; `--uninstall` removes the install. Setup asks no questions: `empirica auth login` connects to a Cortex.
 
 `--force` removes only Empirica's own hook entries and statusline before re-registering, so hooks from Railway, Superpowers and others survive. A plain re-run keeps existing registrations but repoints their interpreter at the one running setup.
 

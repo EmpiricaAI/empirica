@@ -417,9 +417,7 @@ class CredentialsLoader:
         Atomic write: tempfile + rename. Resets cache.
         Returns the path written to.
 
-        Driver: setup-claude-code's first-run credentials wizard
-        (David, 2026-05-17) — fresh installs hit the listener-exit-code-2
-        wall without ntfy creds. Mirrors save_cortex_config.
+        Driver: ``empirica auth login``, which fetches the listeners' credentials. Mirrors save_cortex_config.
         """
         if all(v is None for v in (url, topic, token, user, password)):
             raise ValueError("save_ntfy_config: at least one field required")

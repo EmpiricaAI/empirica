@@ -83,28 +83,32 @@ plugin goes to `~/.claude/plugins/local/empirica/`, one import line is added to
 beside any you already have. To keep it to one repository instead, run
 `empirica setup --scope project` inside it: the hooks go into that
 repository's `.claude/settings.local.json` and nothing under `~/.claude`
-changes (the credentials wizard below is not part of that path). See
+changes. See
 [Installation](02_INSTALLATION.md) for both.
 
-It also runs an **interactive credentials wizard** if you don't already
-have `~/.empirica/credentials.yaml`. The wizard prompts for:
-- **Cortex** (orchestration API) — URL only — **optional**; you then sign the seat in with `empirica auth login` (no key is asked for)
-- **ntfy** (push wake bridge) — URL + topic + auth token — **optional**
+Setup asks no questions. At the end it says whether search by meaning works on
+this machine and whether the machine is connected to a Cortex, each with the
+command that changes it.
 
-**Both creds are optional.** Empirica core (artifacts, goals,
-calibration, project-search, sentinel gating) works fully without them.
-You only need cortex+ntfy if you're opting into the cross-AI mesh layer
-(peer-AI coordination, push-wake on inbox events, the browser
-extension's ECO triage). If you skip the wizard, mesh features stay
-inert; everything local still works. You can always re-run
-`empirica setup --force` later to add the creds when you
-want them.
+**Cortex is optional.** Artifacts, goals, calibration, search and the Sentinel
+work without it, and practices on one machine message each other through the
+[local server](02_INSTALLATION.md#several-practices-on-one-machine-no-cortex).
+You need Cortex for a team, several machines, the browser extension or a review
+step for messages. To connect, at any time:
 
-Once the seat is signed in with `empirica auth login`, setup fetches
-your tenant metadata from cortex and persists `{org_id, tenant_slug, mesh_id_prefix}` to
-your project.yaml so your AI gets fully-qualified mesh addressing on
-first run. Skip the wizard with `--skip-credentials` if your Cortex
-URL and ntfy settings are already in env vars or files — or to stay fully local.
+```bash
+empirica auth login
+```
+
+It saves the address and the push credentials after the sign-in succeeded. The
+next `empirica setup` then fetches your tenant metadata from Cortex and writes
+`{org_id, tenant_slug, mesh_id_prefix}` to your project.yaml, so your AI has a
+full mesh address.
+
+**Did an earlier setup save an address you never signed in to?** Up to 1.20.10
+setup asked for one, and pressing Enter saved it. Practices on that machine then
+cannot use the local server. Setup says so; sign in, or take the `cortex:` block
+out of `~/.empirica/credentials.yaml`.
 
 ### 4. Diagnose
 

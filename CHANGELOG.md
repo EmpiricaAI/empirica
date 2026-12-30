@@ -17,8 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A token in the place of the name in an address (`https://TOKEN@host`) is masked in stored text, as a password there always was.
 - The check for one kind of token (JWT) no longer takes time with the square of a text's length.
 
+### Changed
+
+- `setup` asks no questions any more. `empirica auth login` connects a machine to a Cortex and saves the address and the push credentials after the sign-in. `--skip-credentials` is still accepted and says that it has no effect.
+- What `setup` prints at the end is shorter and holds for your machine: whether search by meaning works and how to turn it on without Docker or Ollama, whether you are signed in to Cortex, and what to do next.
+
 ### Fixed
 
+- Pressing Enter to skip the questions `setup` asked saved the addresses of Cortex and ntfy. On a machine without Cortex, practices then could not message each other through the local server. If that happened to you, `setup` now says so and how to undo it.
 - `source-add` writes a source's note into the repository of the practice it stores the source in, also when it runs from another folder. The note went to that folder's repository, and a rebuild of the practice did not bring the source back.
 
 ## [1.20.10] - 2026-12-29
