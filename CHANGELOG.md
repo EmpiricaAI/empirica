@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Highlights
 
 - **Setup asks nothing and tells you what works.** Pressing Enter to skip its questions saved an address for Cortex, and practices on a machine without Cortex could no longer message each other. Setup says so if it happened to you.
-- **A key never leaves with a message.** Messages to other practices are checked on your machine before they are sent, wherever in the text or the attached data the key stands.
+- **A message with a key in it is stopped on your machine.** `mailbox send` and `mailbox reply` look for the keys and tokens Empirica knows, in the text and in the attached data, before anything is sent. Messages sent through the Cortex tools are checked by Cortex.
 - **See which practice to write to.** `practice-context` marks each person's default practice in your organisation.
 
 ### Added

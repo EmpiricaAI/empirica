@@ -212,4 +212,13 @@ Nothing to run by hand. Visible changes:
 - **Sources cited inline before this version** have no note. They are in the database, and a rebuild that starts from the notes alone does not bring them back. The same holds for a source cited before the repository's first commit.
 - **Notes of sources hold no sign-in**: a password in an address and the parameters that hold a token are left out of the note. The database keeps the address as you gave it.
 
-Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.10.
+---
+
+## In 1.20.11
+
+- **No Cortex, and practices on your machine cannot message each other?** Run `empirica setup` once. If an earlier setup saved an address nobody signed in to, it says so: sign in with `empirica auth login`, or take the `cortex:` block out of `~/.empirica/credentials.yaml`.
+- **Scripts that call setup** need no change: `--skip-credentials` is accepted and says that it has no effect, and the JSON output has the same keys. `credentials.issues` is empty now on a machine without Cortex.
+- **A refused message** names where the key stands: the title, the summary or the payload. Take it out and send again.
+- **Your default practice** is visible to your organisation: where messages from outside reach you, else the one you chose, else your only one.
+
+Full detail: [CHANGELOG](../../CHANGELOG.md), sections 1.20.0 to 1.20.11.

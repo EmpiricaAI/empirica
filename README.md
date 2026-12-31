@@ -449,18 +449,18 @@ The open-source projects are free for everyone. What the Foundation adds is a **
 
 ---
 
-## What's New in 1.20.10
+## What's New in 1.20.11
 
-- **No usage data is collected through a library we load.** `onnxruntime` collected a device id, your hardware and the path of the program, with your user name in it, at every command that uses the search index. Empirica switches that off.
-- **A key inside an address is refused in messages.** A message to another practice with `https://name:key@host` in it is refused by a server that runs this version, as one with a Cortex key always was.
-- **Sources you cite survive a rebuild, and finished commands end cleanly.** A cited source gets its note at once, and a rare crash after a command had done its work is gone.
+- **Setup asks nothing and tells you what works.** Pressing Enter to skip its questions saved an address for Cortex, and practices on a machine without Cortex could no longer message each other. Setup says so if it happened to you.
+- **A message with a key in it is stopped on your machine.** `mailbox send` and `mailbox reply` look for the keys and tokens Empirica knows, in the text and in the attached data, before anything is sent. Messages sent through the Cortex tools are checked by Cortex.
+- **See which practice to write to.** `practice-context` marks each person's default practice in your organisation.
 
-All 4 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
+All 8 entries for this release, with the measurements behind each highlight, are in the [CHANGELOG](CHANGELOG.md).
 
 **Earlier releases**
 
+- **1.20.10** — No usage data is collected through a library we load. `onnxruntime` collected a device id, your hardware and the path of the program, with your user name i…
 - **1.20.9** — Sign-ins are taken out of addresses before Cortex gets them. Core sent the address of a shared source and of a practice's git remote as it stood, with a pa…
-- **1.20.8** — Nothing you say is lost in a rebuild. Descriptions, impact, subjects, and why and when something was closed now travel with the notes, also between machine…
 
 ## What's Coming
 

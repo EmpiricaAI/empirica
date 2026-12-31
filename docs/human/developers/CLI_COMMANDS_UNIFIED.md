@@ -22,8 +22,8 @@
 > `empirica/cli/cli_core.py` — adding a new category means editing that
 > dictionary, then running this script.
 
-**Framework version:** 1.20.10
-**Generated:** 2026-12-29 13:18:49 UTC
+**Framework version:** 1.20.11
+**Generated:** 2026-12-31 14:56:24 UTC
 **Total commands:** 237 (across 23 categories)
 
 For the most up-to-date detail on any single command, prefer
@@ -4608,7 +4608,7 @@ Configure harness integration (hooks, system prompt)
 - `--ai-id` — optional
   The practice this deploy is performed FOR, when the caller knows it (a single-practice box, or a script that was told). Recorded in the plugin's writer stamp. Left off on a multi-practice box: a fleet deploy is run by an operator, not by a practice, and a guessed name there is worse than none — the stamp records user@host either way.
 - `--skip-credentials` — optional · flag
-  Skip the credentials validation + wizard (use env vars or pre-populated credentials.yaml)
+  No effect any more: setup asks no questions since 1.20.11. Sign in to Cortex with `empirica auth login`
 - `--skip-listener-service` — optional · flag
   Skip installing the persistent listener service (systemd-user / launchd). Use when you want session-only Monitor.
 - `--org-id` — optional
