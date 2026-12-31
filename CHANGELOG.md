@@ -5,7 +5,13 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.11] - 2026-12-31
+
+### Highlights
+
+- **Setup asks nothing and tells you what works.** Pressing Enter to skip its questions saved an address for Cortex, and practices on a machine without Cortex could no longer message each other. Setup says so if it happened to you.
+- **A key never leaves with a message.** Messages to other practices are checked on your machine before they are sent, wherever in the text or the attached data the key stands.
+- **See which practice to write to.** `practice-context` marks each person's default practice in your organisation.
 
 ### Added
 
