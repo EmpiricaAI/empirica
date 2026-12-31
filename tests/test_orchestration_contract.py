@@ -128,10 +128,13 @@ def test_the_gate_uses_the_exact_tier_and_redaction_the_loose_one():
 
 def test_redaction_reads_the_shared_table_and_scrubs_what_it_scrubbed_before():
     """The patterns redaction.py held as literals until the move, character for character."""
+    start = (
+        r"(?:(?<![A-Za-z0-9_])|(?<=\\[nrt]))"  # was \b, which missed a key after a written \n and next to Japanese text
+    )
     before = {
-        "cortex_api_key": r"\bctx_[A-Za-z0-9_\-]{8,}",
-        "ntfy_token": r"\btk_[A-Za-z0-9]{20,}",
-        "jwt": r"\beyJ[A-Za-z0-9_\-]{6,2048}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+",  # bounded: quadratic time
+        "cortex_api_key": start + r"ctx_[A-Za-z0-9_\-]{8,}",
+        "ntfy_token": start + r"tk_[A-Za-z0-9]{20,}",
+        "jwt": start + r"eyJ[A-Za-z0-9_\-]{6,2048}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+",  # bounded: quadratic time
         "address_sign_in": r"(://)([^/\s:@]+):([^/\s@]{4,})@",  # without the scheme since 2026-12-29: it took quadratic time
     }
     assert {name: rx.pattern for name, rx in leak_guard.LOOSE.items()} == before

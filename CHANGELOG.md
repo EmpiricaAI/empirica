@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- A message with a credential in it is refused before it is sent: `mailbox send` and `mailbox reply` check title, text and payload on your machine. Until now the server refused it, after it had left.
+- A message with a credential in it is refused before it is sent: `mailbox send` and `mailbox reply` check title, text and payload on your machine. Until now only the server did, after the message had left, and it missed a key at the start of a line in the payload. An archive's reason and a reply's commit, which nothing checked, are checked too.
 - A token in the place of the name in an address (`https://TOKEN@host`) is masked in stored text, as a password there always was.
 - The check for one kind of token (JWT) no longer takes time with the square of a text's length.
 

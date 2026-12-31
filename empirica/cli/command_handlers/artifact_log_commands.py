@@ -2711,14 +2711,14 @@ def _source_persist_git_and_qdrant(
     root=None,
 ):
     """Persist source to git notes and Qdrant (both non-fatal). ``root`` is the practice the source was stored in: its repository
-    holds the note, wherever the command ran. Without one (the seat's own store) there is no note."""
+    holds the note, wherever the command ran. A store outside a practice names none; then the current folder's does, as before."""
     import time
 
     git_stored = False
     try:
         from empirica.core.canonical.empirica_git.source_store import GitSourceStore, note_place
 
-        git_stored = bool(root) and GitSourceStore(workspace_root=root).store_source(
+        git_stored = GitSourceStore(workspace_root=root).store_source(
             source_id=source_id,
             project_id=project_id,
             session_id=session_id,

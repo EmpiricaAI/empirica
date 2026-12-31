@@ -27,7 +27,7 @@ from pathlib import Path
 
 from empirica.core.cortex_capability import annotate_unavailable, unavailable_from_error
 from empirica.core.mesh_endpoint import acting_as, acting_as_seat, auth_headers
-from empirica.core.orchestration.leak_guard import refusal
+from empirica.core.orchestration.leak_guard import first_secret, refusal
 
 
 def _default_resolve_cortex_creds() -> tuple[str | None, str | None]:
@@ -509,6 +509,8 @@ def handle_mailbox_reply_command(  # noqa: C901 — CLI handler with 7 validatio
         sys.stderr.write(f"mailbox reply: --payload is not valid JSON: {e}\n")
         return 1
     refused = refusal(title, summary, payload)
+    if not refused and first_secret(getattr(args, "commit_sha", None)):
+        refused = "--commit-sha holds what looks like a credential, not a commit"
     if refused:
         sys.stderr.write(f"mailbox reply: nothing was sent: {refused}\n")
         return 1
@@ -1275,6 +1277,9 @@ def handle_mailbox_archive_command(
 
     archive_url = f"{cortex_url.rstrip('/')}/v1/orchestration/{proposal_id}/archive"
     reason = getattr(args, "reason", None) or "archived via empirica mailbox archive"
+    if first_secret(reason):
+        sys.stderr.write("mailbox archive: nothing was sent: --reason holds what looks like a credential\n")
+        return 1
     body: dict = {"reason": reason}  # the key travels as the Bearer header only (goal 967f104c)
     # Omitted rather than sent as None when unresolvable: a null ai_id is not the
     # same request as an absent one, and single-participant archives must keep

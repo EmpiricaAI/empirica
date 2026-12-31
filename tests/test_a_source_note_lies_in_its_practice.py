@@ -9,6 +9,37 @@ import sys
 from tests.practice_box import _preflight, box  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
 
+def test_a_store_outside_a_practice_still_gets_its_note(box, tmp_path):  # noqa: F811
+    practice, run = box
+    _preflight(run)
+    db = practice / ".empirica" / "sessions" / "sessions.db"
+    with sqlite3.connect(db) as conn, sqlite3.connect(tmp_path / "store.db") as copy:
+        conn.backup(copy)
+        session = conn.execute("SELECT session_id FROM sessions ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+    added = run(
+        *(
+            "env",
+            f"EMPIRICA_SESSION_DB={tmp_path / 'store.db'}",
+            sys.executable,
+            "-m",
+            "empirica.cli.cli_core",
+            "source-add",
+        ),
+        *(
+            "--title",
+            "Doc",
+            "--url",
+            "https://127.0.0.1:9/doc",
+            "--session-id",
+            session,
+            "--noetic",
+            "--output",
+            "json",
+        ),
+    )
+    assert json.loads(added.stdout)["git_stored"] is True, (added.stdout + added.stderr)[-600:]
+
+
 def test_source_add_from_another_repository(box):  # noqa: F811
     practice, run = box
     _preflight(run)

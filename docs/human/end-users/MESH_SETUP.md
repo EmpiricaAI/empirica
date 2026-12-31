@@ -95,33 +95,27 @@ If you're being onboarded into an existing organisation (e.g., your team already
 
 ## Step 2 — Configure Credentials
 
-Run setup in an interactive terminal: when credentials are missing, its wizard asks for them and saves them
-(it is skipped with `--output json` or when stdin is not a terminal):
+Sign this machine in:
 
 ```bash
-empirica setup
+empirica auth login                                  # the hosted service
+empirica auth login --url https://cortex.example.com # a Cortex of your own
 ```
 
-The wizard prompts for:
-- **Cortex URL** — `https://cortex.getempirica.com` for the hosted service (or your self-hosted URL)
-- **ntfy URL** — `https://ntfy.getempirica.com` for the hosted bridge (or your self-hosted URL, or skip)
-- **ntfy topic + auth** — usually auto-discovered from Cortex (see Step 5)
-
-The wizard does not ask for a key. Sign the seat in with `empirica auth login`; once signed in, setup persists `{org_id, tenant_slug, mesh_id_prefix}` to your project.yaml so your AI gets fully-qualified mesh addressing from first use.
+After a sign-in that worked it saves the address and the push credentials to `~/.empirica/credentials.yaml`. `empirica setup` asks no
+questions; run once after the sign-in, it writes `{org_id, tenant_slug, mesh_id_prefix}` to your project.yaml, so your AI has a full
+mesh address.
 
 **Signing in:** `empirica auth login` is the only way a seat connects to Cortex. It runs a browser (authorization_code + PKCE) flow and stores a refreshable token set under `cortex.oauth`, and (since 1.17.12) fetches your seat's ntfy address and token from Cortex into `credentials.yaml`, so the listeners need no ntfy step; a token already there, or ntfy set through `ORCHESTRATION_NTFY_*`, is left alone; `empirica auth status` shows the credential state and `empirica auth token --headers` prints a valid header for other tools. The tokens are time-based and refresh themselves. Since 1.17.19 a Cortex API key is not used: a `cortex.api_key` left in `credentials.yaml` or a `CORTEX_API_KEY` variable is ignored, and `empirica doctor` warns about a leftover key and says to remove it. See [CORTEX_OAUTH.md](../../architecture/CORTEX_OAUTH.md).
 
-If you'd rather not be prompted, you can write the URL and ntfy settings in `~/.empirica/credentials.yaml` yourself, then run `empirica auth login`, which adds the `oauth` token set under `cortex:`:
+An ntfy server of your own goes into the same file by hand, with a token or with a user and password:
 
 ```yaml
-cortex:
-  url: "https://cortex.getempirica.com"
-
 ntfy:
-  url: "https://ntfy.getempirica.com"
-  topic: "orchestration-events"   # legacy default; auto-updated post-Step 5
-  username: "you"
-  password: "your-ntfy-password"   # or use auth_token instead
+  url: "https://ntfy.example.com"
+  token: "tk_..."                  # or, instead of a token:
+  # user: "you"
+  # password: "your-ntfy-password"
 ```
 
 Or set the URL with `CORTEX_REMOTE_URL` (or `CORTEX_URL`), which is used when the file has none. Sign-in itself always goes through `empirica auth login`.
@@ -157,7 +151,7 @@ You can skip the extension entirely if you don't want a browser-side UI; the emp
 ntfy is what delivers inbox events to a running session in **seconds** instead of at the polling cadence (30 s when active, backing off to 5 minutes when idle). It's optional — without it, AIs still receive every proposal through their poll loop, just with up to a 5-minute lag during quiet periods.
 
 For most users on the hosted serving layer:
-- The wizard in Step 2 wrote `ntfy.getempirica.com` + your credentials. You're done.
+- `empirica auth login` in Step 2 fetched the address and your credentials. You're done.
 
 For self-hosting ntfy:
 - Install [ntfy](https://docs.ntfy.sh/install/) on your own server

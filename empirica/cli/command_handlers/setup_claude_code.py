@@ -1933,7 +1933,7 @@ def _register_marketplace(marketplace_dir, plugins_dir, claude_dir, plugin_dir, 
 _RULE = "━" * 60
 
 
-def _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir):
+def _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir, serve_restarted=False):
     """What setup did, whether search by meaning works here, and what to do next. It says only what holds on this machine."""
     print(f"\n{_RULE}\n✅ Empirica v{PLUGIN_VERSION} is set up for Claude Code\n{_RULE}")
     print(f"   Plugin:    {plugin_dir}")
@@ -1945,36 +1945,93 @@ def _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir):
     print()
     print("Empirica is now active in every Claude Code session on this machine.")
     print("For one repository only, run inside it instead: empirica setup --scope project")
-    _print_search_summary()
+    _print_search_summary(serve_restarted)
 
 
-def _print_search_summary() -> None:
+def _print_search_summary(serve_restarted: bool = False) -> None:
     """Search by meaning: ready, or why not and how to turn it on. Asks what search itself asks, whatever the provider."""
     print(f"\n{_RULE}\nSEARCH BY MEANING (optional: finds earlier findings and lessons that use other words)\n{_RULE}")
     try:
         import contextlib
         import io
 
-        from empirica.core.qdrant.connection import semantic_layer_status
+        from empirica.core.qdrant.connection import local_server_service, semantic_layer_status
 
         with contextlib.redirect_stderr(io.StringIO()):  # the embedder's own note says the same in other words
             status = semantic_layer_status()
+            served = bool(local_server_service("vectors") or local_server_service("embeddings"))
     except Exception as e:
+        served = False
         status = {"semantic": False, "reason": f"could not be checked ({type(e).__name__})"}
     if status.get("semantic"):
         print(f"   ✓ ready ({status.get('embeddings')}, vectors at {status.get('qdrant_url')})")
         return
     print(f"   – {status.get('reason') or 'off'}")
-    print("   Everything else works without it. To turn it on, on this machine and with nothing else to install:")
-    print('     pip install "empirica[api]"')
+    print("   Everything else works without it.")
+    if served or serve_restarted:  # the local server runs; whatever is missing, installing it again is not the answer
+        print("   The local server is running or starting; `empirica doctor` says more.")
+        return
+    print("   To turn it on, on this machine and with nothing else to install:")
+    how = _install_api_extra()
+    if how:
+        print(f"     {how}")
     print("     empirica serve-service install     (Linux, WSL2, macOS; elsewhere: empirica serve)")
     print("   A Qdrant server, Ollama or Cortex is used instead when you have one.")
+
+
+def _install_api_extra() -> str | None:
+    """The command that adds the local server to THIS installation, or None when it has it. A bare ``pip install`` reaches another
+    environment under pipx, uv and Homebrew, and a system pip refuses."""
+    import importlib.util
+    import shlex
+
+    needs = ("fastapi", "uvicorn", "qdrant_client", *(("fastembed",) if sys.version_info < (3, 15) else ()))
+    if all(importlib.util.find_spec(name) for name in needs):
+        return None
+    checkout = _checkout_of_this_install()  # installed from a folder: from there again, or the release would replace it
+    what = shlex.quote(f"{checkout or 'empirica'}[api]")
+    editable = "--editable " if checkout else ""
+    prefix = Path(sys.prefix).as_posix()
+    if "/pipx/" in prefix:
+        return f"pipx install --force {editable}{what}"
+    if "/uv/tools/" in prefix:
+        return f"uv tool install --force {editable}{what}"
+    if "/Cellar/empirica/" in prefix:
+        return "brew uninstall empirica && pipx install 'empirica[api]'     (the Homebrew package comes without the local server)"
+    return f"{shlex.quote(sys.executable)} -m pip install {editable}{what}"
+
+
+def _checkout_of_this_install() -> str | None:
+    """The folder of an editable installation, or None."""
+    from importlib.metadata import PackageNotFoundError, distribution
+    from urllib.parse import unquote, urlparse
+
+    try:
+        said = json.loads(distribution("empirica").read_text("direct_url.json") or "{}")
+    except (PackageNotFoundError, ValueError):
+        return None
+    editable = (said.get("dir_info") or {}).get("editable")
+    return unquote(urlparse(str(said.get("url"))).path) if editable else None
+
+
+def _sign_in_trouble() -> str | None:
+    """Why the stored sign-in gives nothing to send, or None when it works. Presence alone ticked an expired one."""
+    try:
+        from empirica.core.auth.cortex_oauth import cortex_bearer
+
+        creds = cortex_bearer()
+    except Exception as e:
+        return type(e).__name__
+    return None if creds.get("bearer") else str(creds.get("reason") or "no usable sign-in")
 
 
 def _print_credentials_summary(state: dict) -> None:
     """Cortex: signed in, not connected (which is fine), or half set up, each with the one command that changes it."""
     print(f"\n{_RULE}\nCORTEX (optional: teams, several machines, a review step for messages)\n{_RULE}")
-    if state["cortex_ok"]:
+    trouble = _sign_in_trouble() if state["cortex_ok"] else None
+    if trouble:
+        print(f"   ⚠ the sign-in to {state['cortex_url']} cannot be used now: {trouble}")
+    elif state["cortex_ok"]:
         print(f"   ✓ signed in ({state['cortex_url']})")
     elif not state["cortex_url"]:
         print("   – not connected. Empirica works without it. To connect: empirica auth login")
@@ -1987,7 +2044,7 @@ def _print_next_steps() -> None:
     print("   1. Restart Claude Code, so that it loads the plugin")
     print("   2. In each project you want to use it in: empirica project-init")
     print("   3. Something not working? empirica diagnose")
-    print("   To pause it for a while: empirica off (and empirica on)")
+    print("   To pause it in a session, type there: /empirica off (and /empirica on)")
 
 
 def _resolve_tenant_overrides(args) -> dict:
@@ -2432,9 +2489,9 @@ def _check_credentials_state() -> dict:
     if cortex.get("url") and not cortex_ok:
         # The setup before 1.20.11 saved the address when somebody pressed Enter to skip it.
         issues.append(
-            f"cortex: the address {cortex['url']} is saved and nobody is signed in. While it is there, practices on this "
-            "machine cannot message each other through the local server. Sign in with `empirica auth login`, or take the "
-            "`cortex:` block out of ~/.empirica/credentials.yaml"
+            f"cortex: the address {cortex['url']} is set and nobody is signed in. While it is there, practices on this "
+            "machine cannot message each other through the local server. Sign in with `empirica auth login`, or remove it: the "
+            "`cortex:` block in ~/.empirica/credentials.yaml, or the variable CORTEX_REMOTE_URL or CORTEX_URL"
         )
     if cortex_ok and not ntfy_ok:
         issues.append(
@@ -2836,7 +2893,7 @@ def handle_setup_claude_code_command(args):
                 "message": "Claude Code integration configured successfully",
             }
         else:
-            _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir)
+            _print_human_summary(plugin_dir, settings_file, skip_claude_md, claude_dir, serve_restarted)
             _print_credentials_summary(creds_state)
             _print_next_steps()
 

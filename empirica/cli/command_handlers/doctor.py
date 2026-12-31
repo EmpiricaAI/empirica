@@ -2373,7 +2373,7 @@ def check_ntfy_creds() -> Check:
             "ntfy credentials configured",
             WARN,
             f"missing: {', '.join(missing)}",
-            "Run `empirica setup` wizard or hand-edit ~/.empirica/credentials.yaml",
+            "Run `empirica auth login`, which fetches them from Cortex; for an ntfy of your own, write the `ntfy:` block in ~/.empirica/credentials.yaml (url, topic, token)",
         )
     return Check(
         "ntfy credentials configured",

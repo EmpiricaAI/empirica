@@ -31,24 +31,27 @@ Moved from Cortex (src/cortex/leak_guard.py) on David's ruling of 2026-11-06.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Iterable
+
+#: Where a key can begin: not inside a word of ASCII letters, and also after a line break written as two characters, as a shell or a
+#: JSON text inside a JSON leaves it. ``\\b`` saw no beginning there, nor directly after a Chinese or Japanese character.
+_START = r"(?:(?<![A-Za-z0-9_])|(?<=\\[nrt]))"
 
 #: name -> (exact pattern for a gate, loose pattern for redaction).
 SHAPES: dict[str, tuple[re.Pattern[str], re.Pattern[str]]] = {
     "cortex_api_key": (
-        re.compile(r"\bctx_[a-z0-9_]{1,12}?_[a-z]{3}_[0-9a-f]{32}\b"),
-        re.compile(r"\bctx_[A-Za-z0-9_\-]{8,}"),
+        re.compile(_START + r"ctx_[a-z0-9_]{1,12}?_[a-z]{3}_[0-9a-f]{32}(?![A-Za-z0-9_])"),
+        re.compile(_START + r"ctx_[A-Za-z0-9_\-]{8,}"),
     ),
     "ntfy_token": (
-        re.compile(r"\btk_[a-z0-9]{24,}\b"),
-        re.compile(r"\btk_[A-Za-z0-9]{20,}"),
+        re.compile(_START + r"tk_[a-z0-9]{24,}(?![A-Za-z0-9_])"),
+        re.compile(_START + r"tk_[A-Za-z0-9]{20,}"),
     ),
     "jwt": (
         # The first part is bounded, or a long run of eyJ...-eyJ... takes time with the square of its length (200 KB, 13 s).
-        re.compile(r"\beyJ[A-Za-z0-9_-]{8,2048}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
-        re.compile(r"\beyJ[A-Za-z0-9_\-]{6,2048}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+"),
+        re.compile(_START + r"eyJ[A-Za-z0-9_-]{8,2048}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_])"),
+        re.compile(_START + r"eyJ[A-Za-z0-9_\-]{6,2048}\.[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]+"),
     ),
     # The scheme's length is bounded: unbounded, a long run of dotted text took time with the square of its length (100 KB, 34 s).
     "address_sign_in": (
@@ -96,14 +99,31 @@ def first_secret(*texts: str | None) -> tuple[int, str] | None:
     return None
 
 
+def _texts(value: object) -> Iterable[str]:
+    """Every text in a payload, keys included, as it was written. In its JSON a line break is the letters ``\\n``, and a key that
+    began a line was not seen (review of 1.20.11). A list of what is left and not recursion: a deep payload is refused or sent, never
+    a crash."""
+    left = [value]
+    while left:
+        one = left.pop()
+        if isinstance(one, dict):
+            left.extend(one.keys())
+            left.extend(one.values())
+        elif isinstance(one, (list, tuple, set)):
+            left.extend(one)
+        elif one is not None:
+            yield str(one)
+
+
 def refusal(title: str | None, summary: str | None, payload: dict | None) -> str | None:
     """Why a message with this text may not be sent, or None. The server asks it on arrival and the command line before sending: a
     credential that was sent has left the machine, whatever the server answers."""
-    hit = first_secret(title, summary, json.dumps(payload, default=str) if payload else "")
+    texts = [title, summary, *_texts(payload)]
+    hit = first_secret(*texts)
     if hit is None:
         return None
     return (
-        f"the {('title', 'summary', 'payload')[hit[0]]} contains what looks like a credential ({hit[1]}). A proposal is "
+        f"the {('title', 'summary', 'payload')[min(hit[0], 2)]} contains what looks like a credential ({hit[1]}). A proposal is "
         "stored, searchable and read back into other sessions, so credentials never "
         "ride in one: remove it and hand the credential over out of band."
     )
