@@ -2559,7 +2559,7 @@ written to git notes (breadcrumbs ref) for audit trail.
     )
     goals_mark_stale_parser.add_argument("--session-id", help="Session UUID (default: the active session)")
     goals_mark_stale_parser.add_argument(
-        "--reason", default="memory_compact", help="Reason for marking stale (default: memory_compact)"
+        "--reason", help="Why (without it none is made up, and one given before stays)"
     )
     goals_mark_stale_parser.add_argument("--output", choices=["human", "json"], default="human", help="Output format")
 

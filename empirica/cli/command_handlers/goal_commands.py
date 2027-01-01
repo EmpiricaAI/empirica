@@ -2340,7 +2340,7 @@ def handle_goals_mark_stale_command(args):
         from empirica.core.goals.repository import GoalRepository
 
         session_id = getattr(args, "session_id", None)
-        reason = getattr(args, "reason", "memory_compact")
+        reason = getattr(args, "reason", None)
         output_format = getattr(args, "output", "json")
         goal_id = getattr(args, "goal_id", None)
 
@@ -2357,6 +2357,7 @@ def handle_goals_mark_stale_command(args):
             db = SessionDatabase()
             _mark = _gse.event_mark(db.conn)
             ok = db.goals.abandon_goal(goal_id, reason)
+            reason = reason or "no reason given (--reason says why; one given before stays)"
             if ok:
                 _stamp_status_events(db.conn, goal_id, _mark, to_status="abandoned")
             db.close()
@@ -2402,6 +2403,7 @@ def handle_goals_mark_stale_command(args):
         # Mark goals stale
         repo = GoalRepository()
         try:
+            reason = reason or "marked by hand"
             count = repo.mark_goals_stale(session_id, stale_reason=reason)
         finally:
             repo.close()

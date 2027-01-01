@@ -62,7 +62,7 @@ CORE CONCEPTS
 3. Noetic vs Praxic Phases
    - Noetic:  Investigation (read, search, explore, log findings)
    - Praxic:  Action (write code, edit files, commit)
-   - The Sentinel gates praxic tools until CHECK passes
+   - The Sentinel holds larger changes until a transaction is open and says what it rests on
 
 4. Three-Vector Calibration
    - Self-assessed: Your PREFLIGHT/POSTFLIGHT predictions
@@ -110,7 +110,7 @@ Step 5: Run PREFLIGHT (opens a transaction)
 Step 6: Investigate (noetic phase)
    - Read code, search patterns, explore
    - Log sources as you discover them:
-     $ empirica source-add --title "API docs" --source-type doc --url "https://..."
+     $ empirica source-add --title "API docs" --source-type doc --url "https://..." --noetic
    - Log findings WITH source refs:
      $ empirica finding-log --finding "Discovered X works by Y" --impact 0.7 --source <source-id>
      $ empirica unknown-log --unknown "Need to investigate Z"
@@ -144,16 +144,16 @@ Step 10: POSTFLIGHT (closes the transaction)
 KEY CAPABILITIES
 
 Noetic Artifacts (breadcrumbs - log as you work):
-   $ empirica source-add --title "..." --source-type doc  # External sources
+   $ empirica source-add --title "..." --url "..." --noetic  # What you read
    $ empirica finding-log --finding "..." --source <id>   # What was learned (with provenance)
    $ empirica unknown-log --unknown "..."                 # What's unclear
-   $ empirica deadend-log --approach "..."                # Failed approaches
+   $ empirica deadend-log --approach "..." --why-failed "..."  # Failed approaches
    $ empirica assumption-log --assumption "..."           # Unverified beliefs
    $ empirica decision-log --choice "..." --evidence <id> # Choices (with evidence)
 
 Praxic Artifacts (goals - track progress):
    $ empirica goals-create --objective "..."     # Create goal
-   $ empirica goals-add-task --goal-id <ID>      # Add task
+   $ empirica goals-add-task --goal-id <ID> --description "..."  # Add task
    $ empirica goals-complete --goal-id <ID>      # Complete goal
    $ empirica goals-list                         # Show active goals
 
@@ -172,7 +172,7 @@ Calibration Reports:
    $ empirica calibration-report --learning-trajectory  # Self-referential delta
    $ empirica calibration-report --trajectory           # Trend over time
 
-Semantic Search (requires Qdrant):
+Search by meaning (`empirica setup` says whether it works here and how to turn it on):
    $ empirica project-search --task "query"      # Search past learnings
    $ empirica project-embed                      # Sync to vector store
 

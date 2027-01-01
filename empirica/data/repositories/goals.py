@@ -450,7 +450,7 @@ class GoalDataRepository(BaseRepository):
 
         restamp_goal_note(self.conn, goal_id, action)
 
-    def abandon_goal(self, goal_id: str, reason: str) -> bool:
+    def abandon_goal(self, goal_id: str, reason: str | None = None) -> bool:
         """Record that a goal is dead but was NOT delivered.
 
         The lifecycle was planned | in_progress | completed, with no terminal
@@ -466,7 +466,9 @@ class GoalDataRepository(BaseRepository):
         Note this is NOT what ``mark_goals_stale`` does — that annotates
         compaction metadata and leaves status untouched, despite the name.
 
-        Returns True only if a row actually changed.
+        Without a reason none is made up, and the one an abandoned goal already has stays.
+
+        Returns True only if the goal is abandoned afterwards.
         """
         from ..id_guard import resolve_id_prefix
 
@@ -476,14 +478,16 @@ class GoalDataRepository(BaseRepository):
             logger.warning(f"abandon_goal({goal_id!r}): {id_error}")
             return False
 
-        row = self._execute("SELECT goal_data FROM goals WHERE id = ?", (full_id,)).fetchone()
+        row = self._execute("SELECT goal_data, status FROM goals WHERE id = ?", (full_id,)).fetchone()
         goal_data = {}
         if row and row[0]:
             try:
                 goal_data = json.loads(row[0])
             except (ValueError, TypeError):
                 goal_data = {}
-        goal_data["abandoned_reason"] = reason
+        if not reason and row and row[1] == "abandoned":
+            return True
+        goal_data["abandoned_reason"] = reason or "no reason given"
         goal_data["abandoned_at"] = time.time()
 
         cur = self._execute(

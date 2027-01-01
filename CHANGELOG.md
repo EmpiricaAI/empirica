@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `goals-mark-stale --goal-id` makes up no reason any more. Without `--reason` it stored `memory_compact`, also over a reason given before.
+- Every command that `empirica onboard` prints is accepted as printed; three were refused.
 - The first transaction of the setup guide works by hand in an ordinary terminal. Outside Claude Code, `session-create` did not register the terminal, and every command after it asked for a session id.
 - A listener that starts while the network is down, or whose sign-in was renewed just before, keeps its practice's full address. It fell back to the short name, asked for messages under it and got none, which looked like an empty inbox. Where the address was never learned, the fetch counts as failed and is tried again.
 
