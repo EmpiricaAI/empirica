@@ -3,11 +3,11 @@ Concept graph command handlers (experimental).
 
 Part of Phase 2: Epistemic Prediction System - Concept Co-occurrence Graphs.
 
-NOTE: Implementation moved to empirica-prediction package.
-Install with: pip install empirica-prediction
+NOTE: Implementation moved to the empirica-prediction package, which is not published.
 """
 
 import json
+import sys
 from pathlib import Path
 
 
@@ -18,9 +18,11 @@ def _get_concept_graph():
 
         return ConceptGraph
     except ImportError:
-        print("Error: empirica-prediction package not installed.")
-        print("Install with: pip install empirica-prediction")
-        print("Or from source: pip install -e /path/to/empirica-prediction")
+        # No pip line: the package is not on PyPI, and whoever took the free name would be installed by our own advice.
+        print(
+            "Error: this command needs the separate empirica-prediction package, which is not published.",
+            file=sys.stderr,
+        )
         return None
 
 
@@ -62,7 +64,7 @@ def handle_concept_build(args):
     """Build concept graph from findings/unknowns."""
     ConceptGraph = _get_concept_graph()
     if not ConceptGraph:
-        return
+        return 1
 
     project_id = _get_project_id(args)
     if not project_id:
@@ -95,7 +97,7 @@ def handle_concept_stats(args):
     """Show concept graph statistics."""
     ConceptGraph = _get_concept_graph()
     if not ConceptGraph:
-        return
+        return 1
 
     project_id = _get_project_id(args)
     if not project_id:
@@ -136,7 +138,7 @@ def handle_concept_top(args):
     """Show top concepts by frequency."""
     ConceptGraph = _get_concept_graph()
     if not ConceptGraph:
-        return
+        return 1
 
     project_id = _get_project_id(args)
     if not project_id:
@@ -186,7 +188,7 @@ def handle_concept_related(args):
     """Find concepts related to a search term."""
     ConceptGraph = _get_concept_graph()
     if not ConceptGraph:
-        return
+        return 1
 
     project_id = _get_project_id(args)
     if not project_id:

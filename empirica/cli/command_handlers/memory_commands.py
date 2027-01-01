@@ -303,6 +303,14 @@ def handle_memory_value_command(args):
         return None
 
 
+def _pattern_risk(warnings: dict) -> tuple[str, float]:
+    """(low | medium | high, the mistake risk as a number) of what check_against_patterns found."""
+    mistake_risk = 0.5 if warnings.get("mistake_risk") else 0.0  # a sentence or None; a sentence counts as medium
+    if warnings.get("dead_end_matches"):
+        return "high", mistake_risk
+    return ("medium" if mistake_risk or warnings.get("calibration_bias") else "low"), mistake_risk
+
+
 def handle_pattern_check_command(args):
     """
     Handle pattern-check command: Real-time pattern sentinel.
@@ -337,18 +345,8 @@ def handle_pattern_check_command(args):
             threshold=args.threshold,
         )
 
-        # Compute risk level
-        dead_end_count = len(warnings.get("dead_end_matches", []))
-        # mistake_risk can be string or None in current implementation
-        mistake_risk_val = warnings.get("mistake_risk")
-        mistake_risk = 0.5 if mistake_risk_val else 0.0  # Treat non-None as medium risk
         calibration_bias = warnings.get("calibration_bias", {})
-
-        risk_level = "low"
-        if dead_end_count > 0 or mistake_risk > 0.5:
-            risk_level = "high"
-        elif mistake_risk > 0.3 or calibration_bias:
-            risk_level = "medium"
+        risk_level, mistake_risk = _pattern_risk(warnings)
 
         result = {
             "session_id": args.session_id,
@@ -360,6 +358,12 @@ def handle_pattern_check_command(args):
             "calibration_bias": calibration_bias,
             "recommendation": warnings.get("recommendation", "proceed"),
         }
+        not_searched = warnings.get("not_searched")
+        if not_searched:
+            result |= {"risk_level": "unknown", "recommendation": "not checked", "not_searched": not_searched}
+            if args.output != "json":
+                print(f"❔ Not checked against earlier dead ends and mistakes: {not_searched}")
+                return 1
 
         if args.output == "json":
             print(json.dumps(result, indent=2))

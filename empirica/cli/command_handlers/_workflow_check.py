@@ -1231,6 +1231,12 @@ def _check_enrich_patterns(result, check_project_id, vectors, reasoning):
         )
         if check_patterns and check_patterns.get("has_warnings"):
             result["patterns"] = check_patterns
+        elif check_patterns and check_patterns.get("not_searched"):
+            result["patterns"] = {
+                "state": "unavailable",
+                "reason": check_patterns["not_searched"],
+                "impact": "Earlier dead ends and mistakes were NOT compared with this approach. No warning here means nobody looked.",
+            }
     except Exception as e:
         logger.debug(f"CHECK pattern retrieval failed (optional): {e}")
 

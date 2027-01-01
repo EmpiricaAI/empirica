@@ -21,6 +21,7 @@ import hashlib
 import logging
 import os
 import time
+from contextvars import ContextVar
 from typing import Any
 
 from empirica.core.mistake_text import parse_mistake_text
@@ -200,6 +201,17 @@ def _retrieval_available() -> bool:
         return False
 
 
+#: Why the searches of one retrieval could not look, or None outside one. An empty answer of a search that did not run reads as
+#: "nothing known" to whoever gets it (2027-01-01: CHECK gave no warning about a logged dead end, and no word that nobody looked).
+_BLIND: ContextVar[list[str] | None] = ContextVar("blind_searches", default=None)
+
+
+def _could_not_look(why: str) -> None:
+    blind = _BLIND.get()
+    if blind is not None and why not in blind:
+        blind.append(why)
+
+
 def _search_memory_by_type(
     project_id: str, query_text: str, memory_type: str, limit: int = DEFAULT_LIMIT, min_score: float = DEFAULT_THRESHOLD
 ) -> list[dict]:
@@ -211,10 +223,12 @@ def _search_memory_by_type(
         from .vector_store import _check_qdrant_available, _get_embedding_safe, _get_qdrant_client, _memory_collection
 
         if not _check_qdrant_available():
+            _could_not_look("the vector library is not installed, or embeddings are disabled")
             return []
 
         qvec = _get_embedding_safe(query_text)
         if qvec is None:
+            _could_not_look("no embedding model answered")
             return []
 
         from qdrant_client.models import FieldCondition, Filter, MatchValue
@@ -239,6 +253,7 @@ def _search_memory_by_type(
         ]
     except Exception as e:
         logger.debug(f"_search_memory_by_type({memory_type}) failed: {e}")
+        _could_not_look(f"the vector store did not answer ({type(e).__name__})")
         return []
 
 
@@ -1299,6 +1314,8 @@ def retrieve_task_patterns(
         _skipped_phases.append(phase)
         return False
 
+    blind: list[str] = []
+    _BLIND.set(blind)
     if not _retrieval_available():
         return {
             "lessons": [],
@@ -1457,6 +1474,9 @@ def retrieve_task_patterns(
                 "transactions as failures."
             ),
         }
+    _BLIND.set(None)
+    if blind:
+        result["not_searched"] = "; ".join(blind)
     return _apply_context_budget(result, apply_budget)
 
 
@@ -1585,10 +1605,16 @@ def check_against_patterns(
         _skipped_phases.append(phase)
         return False
 
+    warnings: dict[str, Any] = {
+        "dead_end_matches": [],
+        "mistake_matches": [],
+        "mistake_risk": None,
+        "has_warnings": False,
+    }
     if not _retrieval_available():
-        return {"dead_end_matches": [], "mistake_matches": [], "mistake_risk": None, "has_warnings": False}
-
-    warnings = {"dead_end_matches": [], "mistake_matches": [], "mistake_risk": None, "has_warnings": False}
+        return {**warnings, "not_searched": "the vector library is not installed, or embeddings are disabled"}
+    blind: list[str] = []
+    _BLIND.set(blind)
 
     # Check if current approach matches known dead ends
     if current_approach:
@@ -1655,6 +1681,10 @@ def check_against_patterns(
             "skipped": _skipped_phases,
             "note": "CHECK retrieval exceeded its wall-clock budget; the phases listed were SKIPPED - this validation is partial and says so.",
         }
+
+    _BLIND.set(None)
+    if blind:
+        warnings["not_searched"] = "; ".join(blind)
 
     # Set has_warnings flag
     warnings["has_warnings"] = (

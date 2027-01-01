@@ -4,12 +4,12 @@ Trajectory analysis command handlers (experimental).
 Part of the epistemic prediction system for analyzing
 vector trajectories and detecting patterns.
 
-NOTE: Implementation moved to empirica-prediction package.
-Install with: pip install empirica-prediction
+NOTE: Implementation moved to the empirica-prediction package, which is not published.
 """
 
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 
@@ -20,9 +20,11 @@ def _get_historical_backfill():
 
         return HistoricalBackfill
     except ImportError:
-        print("Error: empirica-prediction package not installed.")
-        print("Install with: pip install empirica-prediction")
-        print("Or from source: pip install -e /path/to/empirica-prediction")
+        # No pip line: the package is not on PyPI, and whoever took the free name would be installed by our own advice.
+        print(
+            "Error: this command needs the separate empirica-prediction package, which is not published.",
+            file=sys.stderr,
+        )
         return None
 
 
@@ -209,7 +211,7 @@ def handle_trajectory_backfill(args):
     """Backfill trajectories from historical git notes."""
     HistoricalBackfill = _get_historical_backfill()
     if not HistoricalBackfill:
-        return
+        return 1
 
     backfill = HistoricalBackfill(repo_path=Path.cwd())
 

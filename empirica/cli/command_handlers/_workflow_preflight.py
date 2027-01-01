@@ -1400,6 +1400,12 @@ def _patterns_block(patterns) -> dict:
       empty       — retrieval ran and the graph had nothing for this context
       unavailable — retrieval could not run; `reason` says what failed
     """
+    if (
+        isinstance(patterns, dict)
+        and patterns.get("not_searched")
+        and not any(patterns.get(k) for k in ("lessons", "dead_ends", "prior_mistakes", "relevant_findings"))
+    ):
+        patterns = {"__retrieval_error__": patterns["not_searched"]}
     if isinstance(patterns, dict) and patterns.get("__retrieval_error__"):
         return {
             "state": "unavailable",

@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Four commands told you to `pip install empirica-prediction`. No such package is on PyPI, and whoever took the free name would have been installed by our own advice. They say now that the package is not published, and fail instead of ending with success.
+
 ### Fixed
 
+- `PREFLIGHT` and `CHECK` say when they could not look for earlier dead ends and mistakes, and why (`patterns.state` is `unavailable`). With the vector store down, `CHECK` said nothing and `PREFLIGHT` said there was nothing to find.
+- `pattern-check` no longer answers "Proceed with confidence" when it could not look, and `assess-component` no longer rates a file that does not exist.
 - `goals-mark-stale --goal-id` makes up no reason any more. Without `--reason` it stored `memory_compact`, also over a reason given before.
 - Every command that `empirica onboard` prints is accepted as printed; three were refused.
 - The first transaction of the setup guide works by hand in an ordinary terminal. Outside Claude Code, `session-create` did not register the terminal, and every command after it asked for a session id.

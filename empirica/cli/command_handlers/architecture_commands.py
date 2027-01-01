@@ -14,6 +14,9 @@ from empirica.core.architecture_assessment import ComponentAssessor
 def handle_assess_component_command(args):
     """Handle assess-component command."""
     project_root = Path(args.project_root).resolve()
+    if not (project_root / args.path).exists():  # an absolute path stays itself
+        print(f"assess-component: there is no {args.path} under {project_root}", file=sys.stderr)
+        return 1
     assessor = ComponentAssessor(str(project_root))
 
     assessment = assessor.assess(args.path)
