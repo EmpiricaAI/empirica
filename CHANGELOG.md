@@ -5,6 +5,12 @@ All notable changes to Empirica will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A listener that starts while the network is down, or whose sign-in was renewed just before, keeps its practice's full address. It fell back to the short name, asked for messages under it and got none, which looked like an empty inbox. Where the address was never learned, the fetch counts as failed and is tried again.
+
 ## [1.20.11] - 2026-12-31
 
 ### Highlights

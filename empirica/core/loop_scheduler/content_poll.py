@@ -209,12 +209,51 @@ _CANONICAL_AI_ID_CACHE: dict[tuple[str, str, str], str] = {}
 #: outages, prop_bxjntibm defect 1). Long enough that the poll paths do not hammer an unreachable roster.
 _CANONICAL_FAILURE_TTL_S = 30.0
 _CANONICAL_FAILED_AT: dict[tuple[str, str, str], float] = {}
+#: Those of them where the roster gave no answer at all, as opposed to one without this practice.
+_ROSTER_SILENT: set[tuple[str, str, str]] = set()
+
+
+class AddressUnresolved(ConnectionError):
+    """The roster did not answer and this machine never learned the practice's address. A fetch under the bare name returns nothing,
+    which read as an empty inbox (mesh-support prop_gyy346yd, 2026-12-31); this is a fetch that failed."""
 
 
 def reset_canonical_cache() -> None:
-    """Forget every resolved and every failed canonical lookup (tests; a caller that changed credentials)."""
+    """Forget every resolved and every failed canonical lookup, on disk too (tests; a caller that changed credentials)."""
     _CANONICAL_AI_ID_CACHE.clear()
     _CANONICAL_FAILED_AT.clear()
+    _ROSTER_SILENT.clear()
+    for known in _addresses_dir().glob("*.json"):
+        known.unlink(missing_ok=True)
+
+
+def _addresses_dir() -> Path:
+    return Path.home() / ".empirica" / "addresses"
+
+
+def _address_file(cortex_url: str, basename: str) -> Path:
+    """One file per Cortex, seat and practice: listeners restart together and would overwrite each other's lines in a shared one.
+    No credential is in the name or the file; the bearer changes and would lose the address each time."""
+    import hashlib
+
+    which = hashlib.sha256(f"{cortex_url.rstrip('/')}|{acting_as_seat() or ''}|{basename}".encode()).hexdigest()[:16]
+    return _addresses_dir() / f"{which}.json"
+
+
+def _remember_address(cortex_url: str, basename: str, canonical: str) -> None:
+    """Keep what the roster said for a start while the network is down. Written only when it changed."""
+    if _remembered_address(cortex_url, basename) != canonical:
+        save_state(
+            _address_file(cortex_url, basename), {"practice": basename, "cortex": cortex_url, "address": canonical}
+        )
+
+
+def _remembered_address(cortex_url: str, basename: str) -> str | None:
+    """The address the roster last gave for this practice, or None. For when the roster does not answer, never instead of it."""
+    known = load_state(_address_file(cortex_url, basename))
+    address = known.get("address") if isinstance(known, dict) else None
+    parts = address.split(".", 2) if isinstance(address, str) else []
+    return address if len(parts) == 3 and all(parts) and parts[2] == basename else None
 
 
 def joined_practice_canonical(cortex_url: str, api_key: str, basename: str, *, timeout: float = 10.0) -> str | None:
@@ -263,9 +302,10 @@ def _resolve_canonical_ai_id(
 
     ``fresh=True`` skips the short failure window and asks the roster again (a caller that retries on its own schedule).
 
-    On any failure → returns the basename unchanged. The listener's
-    existing fetch failure path will then surface 0-result warnings, so
-    the failure is loud rather than silent.
+    When the roster does not answer → the address it gave last time, kept on disk, so
+    a listener that starts during an outage has one. Never learned, or a roster
+    without this practice → the basename unchanged; ``_fetch_orch`` refuses to fetch
+    under it when the roster was silent.
 
     Idempotent: an input that is ALREADY a canonical form (contains a ``.`` —
     e.g. ``empirica.david.epistemic-dj``) is passed through unchanged, never
@@ -285,7 +325,7 @@ def _resolve_canonical_ai_id(
         return cached
     failed_at = _CANONICAL_FAILED_AT.get(cache_key)
     if failed_at is not None and not fresh and time.monotonic() - failed_at < _CANONICAL_FAILURE_TTL_S:
-        return basename
+        return (_remembered_address(cortex_url, basename) if cache_key in _ROSTER_SILENT else None) or basename
 
     try:
         req = urllib.request.Request(
@@ -319,21 +359,29 @@ def _resolve_canonical_ai_id(
                         break
                     _CANONICAL_AI_ID_CACHE[cache_key] = canonical
                     _CANONICAL_FAILED_AT.pop(cache_key, None)
+                    _ROSTER_SILENT.discard(cache_key)
+                    _remember_address(cortex_url, basename, canonical)
                     return canonical
         # Not in the caller's tenant: a practice joined as a member is listed under its owner (cortex f578439c).
         joined = None if own_unsynced else joined_practice_canonical(cortex_url, api_key, basename, timeout=timeout)
         if joined:
             _CANONICAL_AI_ID_CACHE[cache_key] = joined
             _CANONICAL_FAILED_AT.pop(cache_key, None)
+            _ROSTER_SILENT.discard(cache_key)
+            _remember_address(cortex_url, basename, joined)
             return joined
+        _ROSTER_SILENT.discard(cache_key)
     except Exception as e:
+        _ROSTER_SILENT.add(cache_key)
+        _CANONICAL_FAILED_AT[cache_key] = time.monotonic()
+        known = _remembered_address(cortex_url, basename)
         logger.warning(
-            "content_poll: canonical ai_id resolution failed for %s: %s "
-            "(falling back to basename — orchestration endpoints will "
-            "likely return 0 proposals)",
+            "content_poll: the roster did not answer for %s: %s (%s)",
             basename,
             e,
+            f"using the address it gave last time, {known}" if known else "its address was never learned here",
         )
+        return known or basename
 
     # Remember the miss for a short window only (see _CANONICAL_FAILURE_TTL_S). Callers that must not act on the basename
     # (the listener's subscribe tag) check the result is a 3-form and retry.
@@ -367,6 +415,8 @@ def _fetch_orch(
     listener callers omit them and get the historical behavior unchanged.
     """
     canonical = _resolve_canonical_ai_id(cortex_url, api_key, ai_id)
+    if "." not in canonical and (cortex_url, f"{api_key} {acting_as_seat() or ''}", ai_id) in _ROSTER_SILENT:
+        raise AddressUnresolved(f"the address of {ai_id!r} is not known here and the roster did not answer")
     query: dict[str, str] = {
         "ai_id": canonical,
         "related": "true" if related else "false",  # off → skip per-proposal Qdrant scroll
