@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import sys
+from pathlib import Path
 
 from empirica.utils.session_resolver import InstanceResolver as R
 
@@ -912,13 +913,39 @@ def _write_tty_session(session_id, project_path_override=None):
             instance_projects file points at the just-created project
             (the resolver can't yet see it because instance_projects /
             active_work haven't been written by this point in the flow).
+
+    The resolver knows a terminal's practice from what is written here, so for a person at a terminal it has no answer the
+    first time, and nothing was ever written: every command after session-create asked for a session id (2027-01-01). The
+    store the session went to names the practice. In a Claude Code conversation the resolver is asked first, as before.
     """
     try:
-        project_path = project_path_override or R.project_path()
+        if project_path_override:
+            project_path = project_path_override
+        elif _in_a_conversation():
+            project_path = R.project_path() or _practice_of_the_store()
+        else:
+            project_path = _practice_of_the_store() or R.project_path()
         if project_path:
             R.tty_write(empirica_session_id=session_id, project_path=project_path)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("session-create: this terminal was not registered (%s: %s)", type(e).__name__, e)
+
+
+def _in_a_conversation() -> bool:
+    from empirica.utils.session_resolver import get_claude_session_id
+
+    return bool(get_claude_session_id())
+
+
+def _practice_of_the_store() -> str | None:
+    """The folder whose ``.empirica`` holds the store sessions are written to, or None: the seat's own store is no practice."""
+    from empirica.config.path_resolver import get_session_db_path
+
+    parts = Path(get_session_db_path()).parts
+    if ".empirica" not in parts:
+        return None
+    root = Path(*parts[: parts.index(".empirica")])
+    return None if root == Path.home() else str(root)
 
 
 def _init_auto_capture(session_id, output_format):

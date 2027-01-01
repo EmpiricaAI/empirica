@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The first transaction of the setup guide works by hand in an ordinary terminal. Outside Claude Code, `session-create` did not register the terminal, and every command after it asked for a session id.
 - A listener that starts while the network is down, or whose sign-in was renewed just before, keeps its practice's full address. It fell back to the short name, asked for messages under it and got none, which looked like an empty inbox. Where the address was never learned, the fetch counts as failed and is tried again.
 
 ## [1.20.11] - 2026-12-31
